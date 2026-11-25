@@ -73,7 +73,7 @@ _MIME_NACH = {
 
 
 def mime_von(name: str, typ: str = "") -> str:
-    if typ == "html":
+    if typ in ("html", "werk"):
         return "text/html"
     endung = Path(name).suffix.lower()
     if endung in _MIME_NACH:
@@ -164,7 +164,7 @@ def _ffmpeg_vorschau(quelle: Path, ziel: Path, video: bool) -> bool:
     return _lauf(vorne + ["-i", str(quelle)] + skal, 30) and ziel.is_file()
 
 
-def _html_vorschau(quelle: Path, ziel: Path) -> bool:
+def _html_vorschau(quelle: Path, ziel: Path, werk: bool = False) -> bool:
     """Bildschirmfoto der ersten Bildschirmhoehe, 480 px breit.
 
     Ein eigener, kurzlebiger Chrome und nicht der Browser, mit dem Sarvis
@@ -186,7 +186,16 @@ def _html_vorschau(quelle: Path, ziel: Path) -> bool:
                     "--mute-audio", "--no-first-run",
                     f"--user-data-dir={tmp}/profil",
                     "--proxy-server=127.0.0.1:9",
-                    f"--window-size={BREITE},{BREITE * 3 // 2}",
+                    # Werkbank-Blatt (Folien): quer, 16:9 -- dann zeigt das
+                    # Foto genau die erste Folie, eingepasst vom Baustein.
+                    # Die virtuelle Zeit laesst das Skript fertig werden und
+                    # die Leiste nach ihren 3 s Ruhe verschwinden, ohne
+                    # dass wirklich gewartet wird. (Skripte abzuschalten
+                    # geht nicht: Mit --blink-settings=scriptEnabled=false
+                    # schreibt Chrome gar kein Bild, gemessen 25.11.2026.)
+                    *(["--virtual-time-budget=4000",
+                       f"--window-size={BREITE},{BREITE * 9 // 16}"] if werk
+                      else [f"--window-size={BREITE},{BREITE * 3 // 2}"]),
                     f"--screenshot={ziel}", quelle.as_uri()], 30)
     return ok and ziel.is_file()
 
@@ -216,6 +225,12 @@ def anreichern(kennung: str) -> dict:
     except OSError:
         return {}
     felder: dict = {"mime": mime_von(name, typ), "bytes": groesse}
+    # Welcher Werkbank-Baustein ("folien", ...) -- die Oberflaeche nimmt
+    # dann den Rahmen, in dem Skripte laufen duerfen (sarvis/werk/).
+    # Auch aus "extra": erneuern() behaelt nur extra und eltern.
+    werk = eintrag.get("werk") or (eintrag.get("extra") or {}).get("werk")
+    if typ == "werk" and werk:
+        felder["werk"] = str(werk)
     bis = float(eintrag.get("bis") or 0)
     ORDNER.mkdir(parents=True, exist_ok=True)
     titel = str(eintrag.get("titel") or pfad.stem)
@@ -241,8 +256,8 @@ def anreichern(kennung: str) -> dict:
 
         bild = ORDNER / f"{kennung}.png"
         gebaut = False
-        if typ == "html":
-            gebaut = _html_vorschau(pfad, bild)
+        if typ in ("html", "werk"):
+            gebaut = _html_vorschau(pfad, bild, werk=typ == "werk")
         elif pdf_quelle is not None:
             gebaut = _pdf_vorschau(pdf_quelle, bild)
         elif mime.startswith("image/") and "svg" not in mime:

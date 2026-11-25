@@ -653,7 +653,7 @@ def _blaetter_uebernehmen() -> None:
                 "INSERT OR IGNORE INTO ablage (schluessel, sorte, typ, titel,"
                 " datei, bytes, pfad, seit, geaendert)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (kennung, "html" if typ == "html" else "datei", typ,
+                (kennung, "html" if typ in ("html", "werk") else "datei", typ,
                  str(e.get("titel") or ""), str(e.get("datei") or ""),
                  groesse, pfad, float(e.get("seit") or time.time()),
                  float(e.get("seit") or time.time())))

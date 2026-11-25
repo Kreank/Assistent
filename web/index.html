@@ -509,6 +509,9 @@ body{display:flex;flex-direction:column;
 #blatt .vorschaurahmen{flex:1 1 auto;width:100%;border:0;border-radius:9px;
   background:#fff}
 #blatt .vorschaurahmen[hidden]{display:none}
+#blatt .werkrahmen{flex:1 1 auto;width:100%;border:0;border-radius:9px;
+  background:#05080D}
+#blatt .werkrahmen[hidden]{display:none}
 
 /* Der Lesetext. Eine Spalte mit Maximalbreite -- eine Zeile ueber die
    ganze Breite eines 27-Zoll-Schirms findet das Auge am Ende nicht
@@ -884,6 +887,20 @@ body{display:flex;flex-direction:column;
            Riegel oben bleibt fuer alles andere unangetastet. -->
       <iframe class="vorschaurahmen" hidden title="Vorschau"
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+              referrerpolicy="no-referrer"></iframe>
+      <!-- DER DRITTE RAHMEN: die Werkbank (sarvis/werk/, seit 25.11.2026).
+           Folien und spaeter Diagramme, Tabelle, Whiteboard -- Dinge, die
+           ohne Skript nicht gehen. allow-scripts, aber OHNE
+           allow-same-origin: Das Dokument steckt in einem leeren Ursprung
+           und kommt nicht an localStorage (Geraeteschluessel) oder
+           window.parent. Was laufen darf, entscheidet der Server per
+           Hash in der CSP: nur unsere festen Bausteine, nie Modellcode,
+           und kein Netz. Mit uns spricht der Baustein nur per
+           postMessage; sarvis.js prueft die Quelle und reicht weiter
+           (werkLeitung). -->
+      <iframe class="werkrahmen" hidden title="Werkbank"
+              sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+              allow="fullscreen" allowfullscreen
               referrerpolicy="no-referrer"></iframe>
     </div>
   </div>

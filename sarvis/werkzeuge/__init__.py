@@ -13,7 +13,7 @@ from claude_agent_sdk import create_sdk_mcp_server
 
 from .. import config
 
-from . import (vorschau, auftrag, bericht, dokument, eingang, versand, erinnern, fachdaten,
+from . import (vorschau, auftrag, bericht, dokument, eingang, versand, erinnern, fachdaten, folien,
                finanzen, google, kacheln, microsoft, lesen, medien, musik, programme,
                projekte, rechnen, rechner, system, telegram, unterwegs, verlauf,
                wetter, zeit)
@@ -83,6 +83,9 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     # Blaetter und Dateien -- dieselbe Familie wie Kachel und
     # Seite, nur groesser beziehungsweise zum Behalten.
     alle += dokument.werkzeuge(protokoll, leuchten)
+    # Folien -- der erste Baustein der Werkbank (sarvis/werk/), dazu
+    # werk_ansehen/werk_steuern fuer die Leitung (25.11.2026).
+    alle += folien.werkzeuge(protokoll, leuchten)
     # Dateien aufs Handy -- Erzeugtes UND was auf dem Server liegt.
     alle += versand.werkzeuge(protokoll, leuchten)
     alle += projekte.werkzeuge(protokoll, leuchten)

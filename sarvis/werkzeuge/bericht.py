@@ -101,7 +101,7 @@ BERICHTE_BEHALTEN = 30
 # Endungen, weil _aufraeumen sonst PDFs und Word-Dateien liegen liesse
 # und der Ordner nur noch waechst (werkzeuge/dokument.py legt sie hier
 # ab, nach demselben Muster und mit Absicht).
-_NAMENSMUSTER = re.compile(r"-\d{8}-\d{4}(-\d+)?\.(html|pdf|docx)$")
+_NAMENSMUSTER = re.compile(r"-\d{8}-\d{4}(-\d+)?\.(html|pdf|docx|pptx)$")
 
 # Hoechstens so viele Datenpunkte je Diagramm. Vierzig Saeulen auf 900
 # Punkten Breite sind rund zwanzig Punkte je Saeule -- darunter wird aus

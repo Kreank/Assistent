@@ -319,7 +319,7 @@ class Anzeige:
             return
         # Begleitfelder am Blatt (netz/begleiter.py) FEHLEN, wenn es sie
         # nicht gibt -- kein null. So steht es in DRAHT.md.
-        for leer in ("mime", "seiten", "pdf", "vorschau"):
+        for leer in ("mime", "seiten", "pdf", "vorschau", "werk"):
             if leer in felder and felder[leer] is None:
                 del felder[leer]
         self._traeger.senden(felder)
@@ -452,7 +452,7 @@ class Anzeige:
             text = text[:MARKDOWN_MAX] + "\n\n*(gekürzt — der Rest passt "
             text += "nicht auf ein Blatt)*"
         zusatz = {k: v for k, v in (extra or {}).items()
-                  if k in ("mime", "seiten", "pdf", "vorschau")}
+                  if k in ("mime", "seiten", "pdf", "vorschau", "werk")}
         groesse = int(bytes_ or (extra or {}).get("bytes") or 0)
         self._senden(art="blatt", kennung=str(kennung),
                      sorte=str(sorte or "markdown"), titel=str(titel or ""),
@@ -460,7 +460,8 @@ class Anzeige:
                      datei=str(datei or ""), bytes=groesse,
                      sekunden=round(float(sekunden), 1),
                      mime=zusatz.get("mime"), seiten=zusatz.get("seiten"),
-                     pdf=zusatz.get("pdf"), vorschau=zusatz.get("vorschau"))
+                     pdf=zusatz.get("pdf"), vorschau=zusatz.get("vorschau"),
+                     werk=zusatz.get("werk"))
         _mitschreiben("blatt", {
             "kennung": str(kennung), "sorte": str(sorte or "markdown"),
             "titel": str(titel or ""), "adresse": str(adresse or ""),
@@ -501,6 +502,15 @@ class Anzeige:
     def blatt_weg(self, kennung: str) -> None:
         """Ein Blatt zuklappen."""
         self._senden(art="blatt_weg", kennung=str(kennung))
+
+    def werk(self, kennung: str, befehl: str, daten: dict | None = None) -> None:
+        """Einen Befehl in ein offenes Werkbank-Blatt reichen (seit 25.11.2026).
+
+        Die Oberflaeche gibt ihn per postMessage an den Baustein weiter --
+        nur, wenn genau dieses Blatt offen ist. Siehe sarvis/werk/.
+        """
+        self._senden(art="werk", kennung=str(kennung), befehl=str(befehl),
+                     daten=dict(daten or {}))
 
     def kachel(self, name: str, kopf: str, punkte, sorte: str = "antwort",
                gross: str = "", stand: str = "", sekunden: float = 0.0,

@@ -94,6 +94,9 @@ EINTRAEGE_MAX = 400
 # ein Werkzeug es spaeter einmal hinlegt.
 TYPEN = {
     "html": ("text/html; charset=utf-8", False),
+    # Werkbank-Blatt (seit 25.11.2026, sarvis/werk/): HTML, in dem unsere
+    # festen Bausteine laufen duerfen. Eigene CSP, siehe _ausliefern.
+    "werk": ("text/html; charset=utf-8", False),
     "pdf": ("application/pdf", True),
     "word": ("application/vnd.openxmlformats-officedocument"
              ".wordprocessingml.document", True),
@@ -103,6 +106,8 @@ TYPEN = {
     # traegt zusaetzlich eine BOM, weil Excel nur darauf hoert.
     "csv": ("text/csv; charset=utf-8", True),
     "text": ("text/plain; charset=utf-8", True),
+    "pptx": ("application/vnd.openxmlformats-officedocument"
+             ".presentationml.presentation", True),
     # Alles andere, was datei_schicken vom Server holt -- Fotos, ZIPs,
     # Plaene. Der Inhaltstyp wird beim Ausliefern aus dem Namen geraten;
     # geschickt wird IMMER als Anhang, nie zum Anzeigen im Browser: Eine
@@ -315,6 +320,12 @@ async def _ausliefern(anfrage: web.Request) -> web.StreamResponse:
                                 ("html", "svg", "javascript", "xml")):
             art = geraten
     koepfe = dict(KOEPFE)
+    if eintrag.get("typ") == "werk":
+        # Die einzige Stelle, an der Skripte laufen duerfen: nur die mit
+        # bekanntem Hash, in einem leeren Ursprung, ohne Netz. Die Regel
+        # steht in sarvis/werk/__init__.py, nicht hier -- eine Quelle.
+        from .. import werk
+        koepfe["Content-Security-Policy"] = werk.CSP_KOPF
     if anhang:
         # Ein PDF im Rahmen anzuzeigen waere schoener, aber der Rahmen
         # ist ein sandbox-iframe ohne Skripte -- Chromes PDF-Betrachter
@@ -346,7 +357,7 @@ def dateien() -> list:
     """
     liste = []
     for kennung, e in _aufraeumen(_laden()).items():
-        if e.get("typ") == "html" or e.get("eltern"):
+        if e.get("typ") in ("html", "werk") or e.get("eltern"):
             continue
         datei = Path(e.get("pfad") or "")
         try:

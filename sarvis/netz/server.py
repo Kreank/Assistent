@@ -740,6 +740,13 @@ class Endpunkt:
         elif art == "hier":
             pass  # Lebenszeichen, aiohttp haelt die Verbindung selbst wach
 
+        elif art == "werk_stand":
+            # Was der Nutzer gerade in einem Werkbank-Blatt tut (seit
+            # 25.11.2026). Nur gemerkt, nicht ausgewertet -- Sarvis sieht
+            # es mit werk_ansehen nach. Gedeckelt in werk/leitung.py.
+            from ..werk import leitung
+            leitung.melden(str(m.get("kennung") or ""), m.get("daten"), o.name)
+
         # --- Gespraechsfaeden (seit 11.11.2026) ---------------------------
         # Es gibt EIN Hirn und damit einen aktiven Faden fuer alle. Wer
         # wechselt, wechselt fuer jede Oberflaeche; alle bekommen danach
