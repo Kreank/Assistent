@@ -651,7 +651,7 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   border-top:1px solid var(--linie2)}
 #blatt .rahmen{flex:1 1 auto;width:100%;border:0;background:#0B1219}
 #blatt .vorschaurahmen{flex:1 1 auto;width:100%;border:0;background:#fff}
-#blatt .werkrahmen{flex:1 1 auto;width:100%;border:0;background:#05080D}
+#blatt .werkraumrahmen{flex:1 1 auto;width:100%;border:0;background:#0E1116}
 
 /* Der Lesetext. Eine Spalte mit Maximalbreite -- eine Zeile über die
    ganze Breite eines 27-Zoll-Schirms findet das Auge nicht zurück. */
@@ -976,19 +976,15 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
       <iframe class="vorschaurahmen" hidden title="Vorschau"
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
               referrerpolicy="no-referrer"></iframe>
-      <!-- DER DRITTE RAHMEN: die Werkbank (sarvis/werk/, seit 25.11.2026).
-           Folien und spaeter Diagramme, Tabelle, Whiteboard -- Dinge, die
-           ohne Skript nicht gehen. allow-scripts, aber OHNE
-           allow-same-origin: Das Dokument steckt in einem leeren Ursprung
-           und kommt nicht an localStorage (Geraeteschluessel) oder
-           window.parent. Was laufen darf, entscheidet der Server per
-           Hash in der CSP: nur unsere festen Bausteine, nie Modellcode,
-           und kein Netz. Mit uns spricht der Baustein nur per
-           postMessage; sarvis.js prueft die Quelle und reicht weiter
-           (werkLeitung). -->
-      <iframe class="werkrahmen" hidden title="Werkbank"
-              sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-              allow="fullscreen" allowfullscreen
+      <!-- DER DRITTE RAHMEN: der Werkraum (werkraum.tech-artist.de, seit
+           25.11.2026). Dort baut der Werkmeister in einer abgesperrten Box;
+           Sascha sieht das Werkstueck und spricht mit ihm. Andere Herkunft
+           als diese Seite -- trotz allow-same-origin kein Zugriff auf
+           localStorage oder window.parent hier. sarvis.js laesst NUR
+           Adressen durch, die auf WERKRAUM_OK passen. -->
+      <iframe class="werkraumrahmen" hidden title="Werkraum"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"
+              allow="fullscreen; clipboard-write" allowfullscreen
               referrerpolicy="no-referrer"></iframe>
     </div>
   </div>

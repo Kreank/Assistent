@@ -133,9 +133,8 @@ Art dazu, lange bevor alle drei Oberflächen sie kennen. `radio` und
 | `freigabe` | `text`, `sekunden` | was gerade ohne Rückfrage durchgeht |
 | `kachel` | `name`, `sorte`, `kopf`, `gross`, `stand`, `punkte`, `form`, `spalten`, `weggelassen`, `sekunden` | eine Datenkachel |
 | `kachel_weg` | `name` | Kachel ausblenden |
-| `blatt` | `kennung`, `sorte`, `titel`, `adresse`, `inhalt`, `datei`, `bytes`, `sekunden`; optional `mime`, `seiten`, `pdf`, `vorschau`, `werk` | etwas zum Lesen |
+| `blatt` | `kennung`, `sorte`, `titel`, `adresse`, `inhalt`, `datei`, `bytes`, `sekunden`; optional `mime`, `seiten`, `pdf`, `vorschau` | etwas zum Lesen |
 | `blatt_weg` | `kennung` | Blatt zuklappen |
-| `werk` | `kennung`, `befehl`, `daten` | Befehl an ein offenes Werkbank-Blatt (seit 25.11.2026, siehe „Werkbank“) |
 | `geplant` | `eintraege` | Timer und geplante Aufgaben — immer die ganze Liste, Form wie `GET /geplant` |
 | `ton` | `daten`, `rate`, `runde` | gesprochenes Audio, satzweise (ein Satz ggf. in mehreren Blöcken, nahtlos anhängen) |
 | `ton_stopp` | `runde` | sofort still sein |
@@ -226,6 +225,7 @@ eine Zeile. Vier Sorten, ein Kasten:
 | `html` | `adresse` → `/blatt/<kennung>` | in einem Rahmen |
 | `datei` | dito, plus `datei` und `bytes` | ein Knopf zum Herunterladen |
 | `seite` | `adresse` → eine **Webseiten-Vorschau** (seit 13.11.2026) | eingebettet **mit** JavaScript, dazu „Im Browser öffnen“ |
+| `werkraum` | `adresse` → ein **Werkstück im Werkraum** (seit 25.11.2026) | eingebettet **mit** JavaScript, dazu „Groß öffnen“ — siehe „Werkraum“ |
 
 **`seite` ist die einzige Ausnahme von den Regeln unten** und genau
 begrenzt: `adresse` muss auf
@@ -288,70 +288,33 @@ recht nicht. Was stattdessen schützt, steht in
 `sarvis/netz/blaetter.py`: 192 Bit Zufall in der Kennung, sieben Tage
 Frist, kein Verzeichnis, und der Pfad wird nie aus der Adresse gebaut.
 
-### Werkbank: Blätter, in denen Skripte laufen (seit 25.11.2026)
+### Werkraum: Werkstücke des Werkmeisters (seit 25.11.2026)
 
-Erstes Beispiel: **Folien** (Werkzeug `folien_zeigen`). Später kommen
-weitere Bausteine dazu (Diagramme, Tabelle, Whiteboard), und zwar alle
-über **denselben Weg**. Hier ist nichts je Baustein zu bauen.
+Alles, wofür Code geschrieben wird, baut nicht Sarvis selbst, sondern der
+**Werkmeister**: Präsentationen, Tabellen, Diagramme, Designs, Whiteboards und
+kleine Werkzeuge. Er ist ein eigener Agent in einer abgesperrten Box
+(`/srv/storage/projects/werkraum`). Ein Werkstück kommt als `blatt` mit
+**`sorte: "werkraum"`**.
 
-Ein Werkbank-Blatt ist ein `blatt` der Sorte **`html`** mit dem Feld
-**`werk`** (z. B. `"folien"`). Fehlt `werk`, ist es ein gewöhnlicher Bericht.
-
-- **Anzeigen:** Ein Werkbank-Blatt gehört in einen Rahmen **mit** Skripten:
-  Web `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"`,
-  **ohne** `allow-same-origin`, dazu `allow="fullscreen"`. Die App nimmt
-  eine WebView mit JavaScript an.
-  Was dort laufen darf, entscheidet **der Server**: Sein
-  `Content-Security-Policy`-Kopf beginnt mit `sandbox allow-scripts …`. Der
-  Ursprung ist also leer, auch ohne iframe. Zugelassen sind nur Skripte mit
-  bekanntem sha256, also die festen Bausteine aus `sarvis/werk/`, nie
-  Modellausgabe. `connect-src 'none'`: Das Blatt lädt nichts und schickt
-  nichts weg.
-- **Ohne Skripte** (alte App, gewöhnlicher Rahmen) bleibt das Blatt
-  lesbar: Die Folien stehen dann untereinander. Eine Oberfläche, die `werk`
-  nicht kennt, darf es also einfach wie einen Bericht zeigen.
-- **`vorschau`** ist bei Werkbank-Blättern **quer** (480 × 270), damit genau
-  die erste Folie zu sehen ist.
-- `werk` steht wie die anderen Begleitfelder auch im Verlaufseintrag, in
-  `GET /ablage` und in `POST /ablage/oeffnen`.
-
-**Die Leitung** sorgt dafür, dass Sarvis mitsieht und eingreifen kann. Ein
-Baustein hat kein Netz. Er spricht nur mit der Oberfläche, die ihn umgibt,
-und die reicht über den Draht weiter:
-
-```
-Baustein ──postMessage──▶ Oberfläche ──werk_stand──▶ Server   (Werkzeug werk_ansehen)
-Baustein ◀──postMessage── Oberfläche ◀────werk────── Server   (Werkzeug werk_steuern)
-```
-
-- **Hinaus:** Der Baustein schickt `{werk: "stand", daten: {…}}`.
-  - **Web (iframe):** per `window.parent.postMessage`. Die Oberfläche
-    nimmt es **nur an, wenn `event.source` ihr Werkrahmen ist**. Der
-    Ursprung lautet `"null"` und taugt nicht zur Prüfung.
-  - **App (WebView):** Die App hängt vor dem Laden ein Objekt
-    **`SarvisWerk`** mit `postMessage(string)` ein (Android:
-    `WebViewCompat.addWebMessageListener(webView, "SarvisWerk", setOf("*"), …)`).
-    Der Baustein schickt dann JSON als Text.
-
-  Die Oberfläche schickt daraufhin
-  `{"art":"werk_stand","kennung":<Kennung des offenen Blatts>,"daten":{…}}`.
-  - Die **Kennung kommt von der Oberfläche**, nicht vom Baustein.
-  - `daten` höchstens 256 KB.
-  - Höchstens alle 300 ms, der letzte Stand gewinnt.
-- **Herein:** `{"art":"werk","kennung":…,"befehl":…,"daten":{…}}`.
-  - Nur weitergeben, wenn **genau dieses** Blatt offen ist.
-  - Hinein geht es als `{werk: "befehl", befehl, daten}`: Web per
-    `contentWindow.postMessage(…, "*")`, App per `replyProxy.postMessage(JSON)`
-    an den Listener von `SarvisWerk`.
-  - Unbekannte Befehle ignoriert der Baustein selbst.
-
-Folien melden `{folie, von, titel, ansicht: "vortrag"|"uebersicht", notizen}`
-und verstehen die Befehle:
-- `gehe` `{folie}`
-- `weiter`
-- `zurueck`
-- `uebersicht` `{an}`
-- `notizen` `{an}`
+- `adresse` **muss** auf `^https://werkraum\.tech-artist\.de/eintritt\?` passen,
+  sonst zeigst du nichts an. Der Link ist von Sarvis signiert und 10 Minuten
+  gültig. Danach hält der Werkraum seine eigene Anmeldung als Cookie,
+  30 Tage. Ein alter Link aus dem Verlauf funktioniert also weiter, solange
+  der Cookie gilt.
+- Zeigen: **WebView/iframe mit JavaScript, Cookies, Downloads und Vollbild**
+  (Web: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups
+  allow-popups-to-escape-sandbox allow-downloads allow-modals"`). Das ist
+  vertretbar, weil der Werkraum eine **andere Herkunft** ist. Die Oberfläche
+  dort ist unser eigener Code. Den Code des Werkmeisters liefert der Werkraum
+  seinerseits abgeschottet aus: leerer Ursprung, kein Netz.
+- Dazu ein Knopf **„Groß öffnen“**, der die `adresse` im Browser öffnet.
+- In der Seite sieht Sascha das Werkstück und spricht direkt mit dem
+  Werkmeister. Über Sarvis geht dasselbe per Stimme (`werkmeister_sagen`).
+- Wird der Werkmeister fertig oder hat er eine Frage, **spricht Sarvis von
+  selbst**. Das ist ein gewöhnlicher Satz plus Benachrichtigung, es gibt
+  keine neue Art.
+- Die Ablage bekommt dafür keinen Eintrag. Was zum Mitnehmen gebaut wurde,
+  holt Sarvis mit `werkstueck_holen` als gewöhnliches `datei`-Blatt.
 
 **Markdown ist die einzige Auszeichnung, und HTML ist keine.** Die
 Teilmenge: `#` bis `###`, `**fett**`, `*kursiv*`, `~~durchgestrichen~~`,
@@ -565,7 +528,6 @@ gerade **alles** fertig geworden ist.
 | `faden_wiederherstellen` | `faden` | aus dem Papierkorb zurückholen |
 | `papierkorb_leeren` | `faden` (optional) | endgültig löschen: mit `faden` nur dieses, ohne alles im Papierkorb |
 | `formular_antwort` | `eintrag`, `antworten` | ein ausgefülltes Formular abschicken (seit 13.11.2026) |
-| `werk_stand` | `kennung`, `daten` | was der Nutzer gerade in einem Werkbank-Blatt tut (seit 25.11.2026, siehe „Werkbank“) |
 
 <!-- /draht:hinaus -->
 
