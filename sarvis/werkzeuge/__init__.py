@@ -13,10 +13,10 @@ from claude_agent_sdk import create_sdk_mcp_server
 
 from .. import config
 
-from . import (vorschau, auftrag, bericht, dokument, eingang, versand, erinnern, fachdaten, folien,
+from . import (vorschau, auftrag, bericht, dokument, eingang, versand, erinnern, fachdaten,
                finanzen, google, kacheln, microsoft, lesen, medien, musik, programme,
                projekte, rechnen, rechner, system, telegram, unterwegs, verlauf,
-               wetter, zeit)
+               werkraum, wetter, zeit)
 
 SERVER = "sarvis"
 
@@ -83,9 +83,9 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     # Blaetter und Dateien -- dieselbe Familie wie Kachel und
     # Seite, nur groesser beziehungsweise zum Behalten.
     alle += dokument.werkzeuge(protokoll, leuchten)
-    # Folien -- der erste Baustein der Werkbank (sarvis/werk/), dazu
-    # werk_ansehen/werk_steuern fuer die Leitung (25.11.2026).
-    alle += folien.werkzeuge(protokoll, leuchten)
+    # Der Werkraum (25.11.2026): alles, wofuer Code geschrieben wird, baut der
+    # Werkmeister in seiner abgesperrten Box. Sarvis gibt nur Auftraege.
+    alle += werkraum.werkzeuge(protokoll, leuchten, sagen, melden)
     # Dateien aufs Handy -- Erzeugtes UND was auf dem Server liegt.
     alle += versand.werkzeuge(protokoll, leuchten)
     alle += projekte.werkzeuge(protokoll, leuchten)

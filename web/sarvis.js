@@ -1877,10 +1877,9 @@ function blattZeigen(m) {
   const vrahmen = el.querySelector('.vorschaurahmen');
   vrahmen.hidden = true;
   vrahmen.removeAttribute('src');
-  const wrahmen = el.querySelector('.werkrahmen');
-  wrahmen.hidden = true;
-  wrahmen.removeAttribute('src');
-  werkJetzt = '';
+  const wraum = el.querySelector('.werkraumrahmen');
+  wraum.hidden = true;
+  wraum.removeAttribute('src');
   laden.hidden = true;
   laden.removeAttribute('href');
   laden.removeAttribute('target');
@@ -1899,18 +1898,8 @@ function blattZeigen(m) {
     // ist authentifiziert, aber was ueber ihn kommt, ist Modellausgabe.
     const adresse = String(m.adresse || '');
     if (!adresse.startsWith('/blatt/')) { blattZu(); return; }
-    if (m.werk) {
-      // Werkbank-Blatt: der Rahmen, in dem unsere Bausteine laufen
-      // duerfen. Ob wirklich etwas laeuft, entscheidet die CSP des
-      // Servers -- nicht dieses Feld.
-      el.querySelector('.dazu').textContent = WERK_NAMEN[m.werk] || 'Werkbank';
-      wrahmen.src = adresse;
-      wrahmen.hidden = false;
-      werkJetzt = kennung;
-    } else {
-      rahmen.src = adresse;
-      rahmen.hidden = false;
-    }
+    rahmen.src = adresse;
+    rahmen.hidden = false;
   } else if (sorte === 'datei') {
     const name = String(m.datei || 'datei');
     const gross = menge(m.bytes);
@@ -1932,6 +1921,20 @@ function blattZeigen(m) {
       + `<p>Du findest sie auch später oben unter „Dateien“.</p>`;
     // Die Liste nachziehen, damit sie dort sofort steht.
     setTimeout(dateienLaden, 300);
+  } else if (sorte === 'werkraum') {
+    // Ein Werkstueck aus dem Werkraum (sarvis/werkzeuge/werkraum.py). Nur
+    // der signierte Eintritt dort, keine andere Adresse.
+    const adresse = String(m.adresse || '');
+    if (!WERKRAUM_OK.test(adresse)) { blattZu(); return; }
+    el.querySelector('.dazu').textContent = 'Werkraum';
+    laden.href = adresse;
+    laden.removeAttribute('download');
+    laden.target = '_blank';
+    laden.rel = 'noopener';
+    laden.textContent = 'Groß öffnen';
+    laden.hidden = false;
+    wraum.src = adresse;
+    wraum.hidden = false;
   } else if (sorte === 'seite') {
     // Eine Webseiten-Vorschau (werkzeuge/vorschau.py). Nicht gerahmt --
     // der Rahmen laesst keine Skripte zu, und eine React-Seite ohne
@@ -1985,54 +1988,15 @@ function blattZu() {
   const vrahmen = el.querySelector('.vorschaurahmen');
   vrahmen.hidden = true;
   vrahmen.removeAttribute('src');
-  const wrahmen = el.querySelector('.werkrahmen');
-  wrahmen.hidden = true;
-  wrahmen.removeAttribute('src');
-  werkJetzt = '';
+  const wraum = el.querySelector('.werkraumrahmen');
+  wraum.hidden = true;
+  wraum.removeAttribute('src');
   el.querySelector('.text').innerHTML = '';
 }
 
-/* --- Die Werkbank-Leitung (seit 25.11.2026) ------------------------------
- * Ein Baustein im Werkrahmen hat kein Netz. Was er Sarvis melden will,
- * schickt er per postMessage hierher; wir pruefen, dass es WIRKLICH aus
- * dem Werkrahmen kommt (event.source -- der Ursprung ist "null" und taugt
- * nicht), deckeln die Groesse und reichen es als werk_stand weiter. Die
- * Kennung kommt von uns, nicht vom Baustein: Er kann nicht fuer ein
- * anderes Blatt sprechen. Umgekehrt kommt Sarvis' Befehl als "werk" und
- * geht nur hinein, wenn genau dieses Blatt offen ist. */
-let werkJetzt = '';
-const WERK_NAMEN = { folien: 'Folien' };
-const WERK_STAND_MAX = 256 * 1024;
-let werkLetzter = 0, werkWartet = null;
+// Der Werkraum: nur der signierte Eintritt, sonst nichts (seit 25.11.2026).
+const WERKRAUM_OK = /^https:\/\/werkraum\.tech-artist\.de\/eintritt\?[A-Za-z0-9=&._%-]+$/;
 
-window.addEventListener('message', e => {
-  const wrahmen = document.querySelector('#blatt .werkrahmen');
-  if (!wrahmen || !werkJetzt || e.source !== wrahmen.contentWindow) return;
-  const m = e.data;
-  if (!m || typeof m !== 'object' || m.werk !== 'stand'
-      || !m.daten || typeof m.daten !== 'object') return;
-  let roh;
-  try { roh = JSON.stringify(m.daten); } catch { return; }
-  if (roh.length > WERK_STAND_MAX) return;
-  // Hoechstens alle 300 ms -- ein Whiteboard meldet beim Zeichnen
-  // dauernd; der letzte Stand gewinnt.
-  const nachricht = { art: 'werk_stand', kennung: werkJetzt, daten: JSON.parse(roh) };
-  const warten = 300 - (Date.now() - werkLetzter);
-  clearTimeout(werkWartet);
-  if (warten <= 0) { werkLetzter = Date.now(); senden(nachricht); }
-  else werkWartet = setTimeout(() => { werkLetzter = Date.now(); senden(nachricht); }, warten);
-});
-
-function werkBefehl(m) {
-  const wrahmen = document.querySelector('#blatt .werkrahmen');
-  if (!wrahmen || !werkJetzt || String(m.kennung || '') !== werkJetzt) return;
-  if (!wrahmen.contentWindow) return;
-  // "*" als Ziel: Der Rahmen hat einen leeren Ursprung, einen Namen fuer
-  // ihn gibt es nicht. Was hinein geht, kommt von Sarvis und ist nicht
-  // geheim.
-  wrahmen.contentWindow.postMessage({ werk: 'befehl', befehl: String(m.befehl || ''),
-                                      daten: m.daten || {} }, '*');
-}
 
 function hintergrundZeigen() {
   const kasten = document.getElementById('hintergrund');
@@ -2190,7 +2154,6 @@ function empfangen(m) {
     // Nicht oeffnen, sondern anbieten -- siehe seiteZeigen().
     case 'blatt':      blattZeigen(m); break;
     case 'blatt_weg':  blattWeg(m.kennung); break;
-    case 'werk':       werkBefehl(m); break;
     case 'browser':    seiteZeigen(m.adresse); break;
     case 'web_bild':   blickZeigen(m); break;
     // Der Bildstrom. Kommt nur, solange wir ihn angefordert haben --
@@ -3229,8 +3192,7 @@ async function ablageHolen(schl) {
   document.getElementById('ablage').hidden = true;
   blattZeigen({ kennung: schl, sorte: a.sorte === 'html' ? 'html'
     : a.sorte === 'markdown' ? 'markdown' : 'datei',
-    titel: a.titel, adresse: a.adresse, datei: a.datei, bytes: a.bytes, inhalt: a.inhalt,
-    werk: a.werk });
+    titel: a.titel, adresse: a.adresse, datei: a.datei, bytes: a.bytes, inhalt: a.inhalt });
 }
 
 document.getElementById('dateienknopf').addEventListener('click', () => {
@@ -3535,7 +3497,7 @@ function formularKarte(e) {
 
 function blattKarte(e) {
   const d = e.daten || {};
-  const art = d.sorte === 'html' ? (WERK_NAMEN[d.werk] || 'Bericht') : d.sorte === 'datei' ? 'Datei'
+  const art = d.sorte === 'werkraum' ? 'Werkstück' : d.sorte === 'html' ? 'Bericht' : d.sorte === 'datei' ? 'Datei'
     : d.sorte === 'seite' ? 'Webseite' : 'Blatt';
   const kopf = sicher(e.text || d.titel || d.datei || art);
   const vor = d.sorte === 'seite' ? String(d.adresse || '')
@@ -3665,9 +3627,11 @@ eintraegeEl.addEventListener('click', e => {
   const eintrag = F.alle.find(x => String(x.id) === auf.dataset.oeffnen);
   if (!eintrag) return;
   const d = eintrag.daten || {};
-  if (d.sorte === 'seite') {
+  if (d.sorte === 'seite' || d.sorte === 'werkraum') {
+    // Werkraum: Der Eintritt im Verlauf ist laengst abgelaufen -- der
+    // Werkraum laesst trotzdem herein, wenn sein Cookie noch gilt (30 Tage).
     blattZeigen({ kennung: d.kennung || ('verlauf-' + eintrag.id),
-                  sorte: 'seite', titel: eintrag.text || d.titel,
+                  sorte: d.sorte, titel: eintrag.text || d.titel,
                   adresse: d.adresse });
   } else if (d.sorte === 'markdown') {
     blattZeigen({ kennung: 'verlauf-' + eintrag.id, sorte: 'markdown',

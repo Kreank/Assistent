@@ -424,7 +424,7 @@ class Sarvis:
         if not e:
             return
         self._zug_karten[schl] = e["id"]
-        if art != "blatt" or f.get("sorte") == "seite":
+        if art != "blatt" or f.get("sorte") in ("seite", "werkraum"):
             # Eine Vorschau-Seite ist ein Link, keine Datei -- nichts abzulegen.
             return
         # Und in die Ablage: Ein Blatt soll man wiederfinden, auch wenn
