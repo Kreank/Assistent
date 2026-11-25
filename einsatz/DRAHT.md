@@ -313,6 +313,7 @@ kleine Werkzeuge. Er ist ein eigener Agent in einer abgesperrten Box
 - Wird der Werkmeister fertig oder hat er eine Frage, **spricht Sarvis von
   selbst**. Das ist ein gewöhnlicher Satz plus Benachrichtigung, es gibt
   keine neue Art.
+- **Werkraum selbst öffnen** (Startseite, dort legt Sascha selbst an): `POST /werkraum/eintritt` mit Geräteschlüssel, Körper `{}` oder `{"id": "<werkstück>"}` → `{"adresse", "sorte": "werkraum"}`. Zeigen wie ein `werkraum`-Blatt.
 - Die Ablage bekommt dafür keinen Eintrag. Was zum Mitnehmen gebaut wurde,
   holt Sarvis mit `werkstueck_holen` als gewöhnliches `datei`-Blatt.
 

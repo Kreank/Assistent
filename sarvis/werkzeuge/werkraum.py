@@ -346,6 +346,25 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
                    else "Gerade ist keine Oberfläche offen.")
 
     @tool(
+        "werkraum_oeffnen",
+        "Öffnet den Werkraum selbst (die Startseite): Dort legt Sascha selbst neue "
+        "Werkstücke an, ein Whiteboard sofort, eine Präsentation oder Tabelle mit "
+        "dem Werkmeister im Chat daneben, und sieht alle bisherigen. Für 'mach den "
+        "Werkraum auf', 'ich will selber was bauen', 'neues Whiteboard'.",
+        {"type": "object", "properties": {}},
+    )
+    async def werkraum_oeffnen(args):
+        if not sicht.ueber_netz():
+            return _fehler("Gerade ist keine Oberfläche offen.")
+        try:
+            d = await rufen("POST", "/api/eintritt", {"id": ""})
+        except Exception as e:
+            return _kaputt(e)
+        sicht.blatt("werkraum-start", sorte="werkraum", titel="Werkraum",
+                    adresse=d["adresse"])
+        return _ok("Der Werkraum liegt vor Sascha. Sag nur einen kurzen Satz.")
+
+    @tool(
         "werkstueck_holen",
         "Holt ein Erzeugnis des Werkmeisters (PowerPoint, Excel, PDF, Bild …) als "
         "Datei zu Sascha, zum Behalten oder Weiterschicken. Ohne 'datei' alle.",
@@ -394,4 +413,4 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
         return _ok("Liegt bei Sascha: " + ", ".join(geholt) + ".")
 
     return [werkmeister_auftrag, werkmeister_sagen, werkstueck_ansehen,
-            werkstueck_oeffnen, werkstueck_holen]
+            werkstueck_oeffnen, werkraum_oeffnen, werkstueck_holen]

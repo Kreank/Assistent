@@ -456,6 +456,28 @@ class Endpunkt:
         return self._json({"eintraege": liste,
                            "von_dir": await asyncio.to_thread(von_dir)})
 
+    async def _werkraum_eintritt(self, anfrage: web.Request) -> web.Response:
+        """Ein signierter Eintritt in den Werkraum (seit 25.11.2026).
+
+        Fuer den Knopf "Werkraum" in der Oberflaeche: Wer hier mit
+        Geraeteschluessel fragt, bekommt einen 10-Minuten-Link, optional
+        gleich zu einem Werkstueck ({"id": ...}). Ausgestellt wird er vom
+        Werkraum selbst (werkzeuge/werkraum.py), Sarvis reicht nur durch.
+        """
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        try:
+            m = await anfrage.json()
+        except Exception:
+            m = {}
+        from ..werkzeuge import werkraum
+        try:
+            d = await werkraum.rufen("POST", "/api/eintritt",
+                                     {"id": str((m or {}).get("id") or "")[:40]}, zeit=15)
+        except Exception as e:
+            return self._json({"fehler": f"Werkraum nicht erreichbar ({type(e).__name__})"}, 503)
+        return self._json({"adresse": d.get("adresse", ""), "sorte": "werkraum"})
+
     async def _ablage_oeffnen(self, anfrage: web.Request) -> web.Response:
         """Ein Stueck aus der Ablage holen -- und seine Adresse erneuern.
 
@@ -869,6 +891,7 @@ class Endpunkt:
         app.router.add_get("/gedaechtnis", self._gedaechtnis)
         app.router.add_post("/gedaechtnis/vergessen", self._gedaechtnis_vergessen)
         app.router.add_post("/ablage/oeffnen", self._ablage_oeffnen)
+        app.router.add_post("/werkraum/eintritt", self._werkraum_eintritt)
         app.router.add_post("/blatt/haken", self._blatt_haken)
         app.router.add_get("/push/schluessel", self._push_schluessel)
         app.router.add_post("/push/abo", self._push_abo)
