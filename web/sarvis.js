@@ -1473,6 +1473,9 @@ function kachelZeigen(m) {
     kachelraum.appendChild(el);
     S.kacheln.set(m.name, el);
   }
+  // Nur Zustandskacheln stehen über der Eingabe; Antwortkacheln sind
+  // schon Karte im Verlauf (index.html, #kacheln).
+  el.classList.toggle('zustand', m.sorte === 'zustand');
   // Die WIRKLICH vorhandene Innenbreite, nicht eine geratene: Am Rechner
   // rund 264, auf dem Handy rund 364. Die gerechneten Formen legen ihr
   // Inneres darin aus -- siehe den Kopf dieses Abschnitts. Der leere
@@ -1918,7 +1921,7 @@ function blattZeigen(m) {
       ? `<img class="vorschau" alt="" src="${attr(adresse)}">` : '';
     text.innerHTML = bild + `<p>Diese Datei liegt für dich bereit. `
       + `<strong>${sicher(name)}</strong>${gross ? ' · ' + sicher(gross) : ''}</p>`
-      + `<p>Du findest sie auch später oben unter „Dateien“.</p>`;
+      + `<p>Du findest sie auch später oben unter „Ablage“.</p>`;
     // Die Liste nachziehen, damit sie dort sofort steht.
     setTimeout(dateienLaden, 300);
   } else if (sorte === 'werkraum') {
@@ -1964,6 +1967,7 @@ function blattZeigen(m) {
   clearTimeout(el._uhr);
   const sek = Number(m.sekunden) || 0;
   if (sek > 0) el._uhr = setTimeout(() => blattWeg(kennung), sek * 1000);
+  panelMerken(m);   // Reiter in der Arbeitsfläche (Dateiende)
 }
 
 function blattWeg(kennung) {
@@ -2008,7 +2012,9 @@ function hintergrundZeigen() {
   // ist die Bühne mit ihrer Ecke nicht zu sehen.
   const zahl = Math.max(S.hgGesamt, S.hintergrund.length);
   leiste.hidden = false;
-  leiste.style.color = S.hgFertig ? 'rgb(120,226,140)' : 'rgba(255,196,120,.92)';
+  // Die Farbe steht in index.html (#hgleiste, .fertig) -- dort passt
+  // sie sich dem hellen und dunklen Erscheinungsbild an.
+  leiste.classList.toggle('fertig', S.hgFertig);
   leiste.textContent = S.hgFertig ? 'Im Hintergrund: fertig'
     : `Im Hintergrund${zahl > 1 ? ' · ' + zahl : ''}: ${S.hintergrund.join(' · ')}`;
   kasten.classList.add('an');
@@ -3145,7 +3151,26 @@ async function dateienLaden() {
   if (!document.getElementById('ablage').hidden) ablageMalen();
 }
 
-const ABLAGE_ZEICHEN = { markdown: '&#128221;', html: '&#128202;', datei: '&#128196;' };
+/* Symbole im Material-Stil (24er Raster), als Inline-SVG -- keine
+ * Schrift, kein Netz. Nur für das Rendern von Listen und Karten. */
+const SYM_PFADE = {
+  blatt: 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z',
+  bericht: 'M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z',
+  datei: 'M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z',
+  seite: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.92 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.987 7.987 0 0 1 5.08 16zm2.95-8H5.08a7.987 7.987 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z',
+  anhang: 'M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z',
+  stift: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  archiv: 'M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z',
+  zurueck: 'M20.55 5.22l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.15.55L3.46 5.22C3.17 5.57 3 6.01 3 6.5V19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.49-.17-.93-.45-1.28zM12 9.5l5.5 5.5H14v2h-4v-2H6.5L12 9.5zM5.12 5l.82-1h12l.93 1H5.12z',
+  runter: 'M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z',
+  verlauf: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z',
+  ring: 'M7 18h2V6H7v12zm4 4h2V2h-2v20zm-8-8h2v-4H3v4zm12 4h2V6h-2v12zm4-8v4h2v-4h-2z',
+  werkraum: 'M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37l-1.34-1.34a.996.996 0 0 0-1.41 0L9 12.25 11.75 15l8.96-8.96a.996.996 0 0 0 0-1.41z',
+  zu: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+  schild: 'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z',
+};
+const sym = name => `<svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><path d="${SYM_PFADE[name]}"/></svg>`;
+const ABLAGE_ZEICHEN = { markdown: sym('blatt'), html: sym('bericht'), datei: sym('datei') };
 
 function ablageMalen() {
   const gesehen = Number(localStorage.getItem('sarvis-dateien-gesehen') || 0);
@@ -3161,7 +3186,7 @@ function ablageMalen() {
       const neu = d.sorte !== 'markdown' && d.seit > gesehen ? ' neu' : '';
       return `<button type="button" class="datei${d.vorhanden ? '' : ' weg'}${neu}" `
         + `data-schluessel="${attr(d.schluessel)}"${d.vorhanden ? '' : ' disabled'}>`
-        + `<span class="art">${ABLAGE_ZEICHEN[d.sorte] || ABLAGE_ZEICHEN.datei}</span>`
+        + `<span class="art s-${d.sorte === 'html' ? 'html' : d.sorte === 'markdown' ? 'markdown' : 'datei'}">${ABLAGE_ZEICHEN[d.sorte] || ABLAGE_ZEICHEN.datei}</span>`
         + `<span class="name">${name}${unter}</span>`
         + `<span class="neben">${d.vorhanden ? groesse : 'nicht mehr da<br>'}${zeitDeutsch(d.seit)}</span>`
         + `</button>`;
@@ -3170,9 +3195,9 @@ function ablageMalen() {
   }
   if (!ablageFilter || ablageFilter === 'dir') {
     html += '<h3>Von dir geschickt</h3>' + (hin.length ? hin.map(d =>
-      `<div class="datei"><span class="art">&#128206;</span><span class="name">${sicher(d.datei)}</span>`
+      `<div class="datei"><span class="art s-dir">${sym('anhang')}</span><span class="name">${sicher(d.datei)}</span>`
       + `<span class="neben">${menge(d.bytes)}<br>${zeitDeutsch(d.seit)}</span></div>`).join('')
-      : '<div class="leer">Noch nichts — Büroklammer unten, Einfügen oder Teilen.</div>');
+      : '<div class="leer">Noch nichts — Büroklammer im Eingabefeld, Einfügen oder Teilen.</div>');
   }
   document.querySelector('#ablage .liste').innerHTML = html;
 }
@@ -3280,13 +3305,17 @@ function faedenZeigen(m) {
 
 function fadenZeile(f) {
   const zurueck = f.archiviert;
-  return `<div class="faden${f.id === F.aktiv ? ' aktiv' : ''}" data-faden="${attr(f.id)}">`
-    + `<div class="was"><div class="name">${sicher(fadenTitel(f))}</div>`
-    + `<div class="wann">${wannKurz(f.zuletzt)}${f.eintraege ? ' · ' + f.eintraege : ''}</div></div>`
-    + `<button type="button" data-tun="umbenennen" title="Umbenennen" aria-label="Umbenennen">&#9998;</button>`
+  // Wie eine Zeile in Gmail: Titel links, Zeit rechts; die beiden
+  // Aktionen erscheinen beim Zeigen an der Stelle der Zeit (index.html).
+  const wieviel = f.eintraege ? ` · ${f.eintraege} Einträge` : '';
+  return `<div class="faden${f.id === F.aktiv ? ' aktiv' : ''}" data-faden="${attr(f.id)}" `
+    + `title="${attr(fadenTitel(f) + wieviel)}">`
+    + `<div class="name">${sicher(fadenTitel(f))}</div>`
+    + `<div class="wann">${wannKurz(f.zuletzt)}</div>`
+    + `<div class="tun"><button type="button" data-tun="umbenennen" title="Umbenennen" aria-label="Umbenennen">${sym('stift')}</button>`
     + `<button type="button" data-tun="${zurueck ? 'zurueck' : 'archivieren'}" `
     + `title="${zurueck ? 'Aus dem Archiv holen' : 'Archivieren'}" `
-    + `aria-label="${zurueck ? 'Aus dem Archiv holen' : 'Archivieren'}">${zurueck ? '&#8634;' : '&#128451;'}</button>`
+    + `aria-label="${zurueck ? 'Aus dem Archiv holen' : 'Archivieren'}">${sym(zurueck ? 'zurueck' : 'archiv')}</button></div>`
     + `</div>`;
 }
 
@@ -3296,10 +3325,10 @@ function fadenlisteMalen() {
   const offen = F.liste.filter(f => !f.archiviert && passt(f));
   const archiv = F.liste.filter(f => f.archiviert && passt(f));
   let html = offen.map(fadenZeile).join('')
-    || `<div class="leer" style="padding:6px 8px;font-size:12px;opacity:.5">${wort ? 'Kein Titel passt.' : 'Noch keine Gespräche.'}</div>`;
+    || `<div class="leer">${wort ? 'Kein Titel passt.' : 'Noch keine Gespräche.'}</div>`;
   if (archiv.length) {
     const auf = F.archivAuf || !!wort;
-    html += `<h3 class="archivkopf" style="cursor:pointer">Archiv · ${archiv.length} ${auf ? '&#9662;' : '&#9656;'}</h3>`
+    html += `<h3 class="archivkopf${auf ? ' auf' : ''}">Archiv · ${archiv.length} ${sym('runter')}</h3>`
       + (auf ? archiv.map(fadenZeile).join('') : '');
   }
   if (wort.length >= 2 && F.treffer.length) {
@@ -3503,7 +3532,12 @@ function blattKarte(e) {
   const vor = d.sorte === 'seite' ? String(d.adresse || '')
     : d.sorte === 'markdown' ? klartext(d.inhalt).slice(0, 240)
     : d.sorte === 'datei' ? [d.datei, menge(d.bytes)].filter(Boolean).join(' · ') : '';
-  return `<div class="karte"><div class="art">${art}</div><div class="kopf">${kopf}</div>`
+  const zeichen = d.sorte === 'werkraum' ? ['seite', 'werkraum']
+    : d.sorte === 'html' ? ['html', 'bericht'] : d.sorte === 'datei' ? ['datei', 'datei']
+    : d.sorte === 'seite' ? ['seite', 'seite'] : ['markdown', 'blatt'];
+  return `<div class="karte"><div class="zeile1">`
+    + `<span class="dateisymbol s-${zeichen[0]}">${sym(zeichen[1])}</span>`
+    + `<div class="kopftext"><div class="kopf">${kopf}</div><div class="art">${art}</div></div></div>`
     + (vor ? `<div class="vorschau">${sicher(vor)}</div>` : '')
     + `<div class="tun"><button type="button" data-oeffnen="${e.id}">`
     + `${d.sorte === 'datei' ? 'Holen' : 'Öffnen'}</button></div></div>`;
@@ -3570,9 +3604,10 @@ function eintragEl(e) {
   } else if (e.sorte === 'blatt') {
     innen = blattKarte(e);
   } else if (e.sorte === 'datei') {
-    innen = `<div class="karte"><div class="art">Geschickt</div>`
-      + `<div class="kopf">&#128206; ${sicher(d.datei || e.text)}</div>`
-      + (d.bytes ? `<div class="vorschau">${menge(d.bytes)}</div>` : '') + `</div>`;
+    innen = `<div class="karte"><div class="zeile1">`
+      + `<span class="dateisymbol s-datei">${sym('anhang')}</span>`
+      + `<div class="kopftext"><div class="kopf">${sicher(d.datei || e.text)}</div>`
+      + `<div class="art">Geschickt${d.bytes ? ' · ' + menge(d.bytes) : ''}</div></div></div></div>`;
   } else if (e.sorte !== 'kachel') {
     if (e.sorte === 'meldung') el.classList.add('meldung');
     if (e.sorte === 'auftrag') {
@@ -3682,7 +3717,7 @@ function ansicht(welche) {
   document.body.classList.toggle('ansicht-ring', ring);
   document.body.classList.toggle('ansicht-verlauf', !ring);
   const k = document.getElementById('ansichtknopf');
-  k.innerHTML = ring ? '&#128172;' : '&#9678;';
+  k.innerHTML = ring ? sym('verlauf') : sym('ring');
   k.title = ring ? 'Zum Verlauf' : 'Zum Ring (Sprechansicht)';
   try { localStorage.setItem('sarvis-ansicht', ring ? 'ring' : 'verlauf'); } catch { /* egal */ }
   if (!ring) nachUnten();
@@ -3797,3 +3832,242 @@ pushProbe.addEventListener('click', async () => {
       : `Nichts angekommen (Fehler: ${a.fehler || 0}, entfernt: ${a.entfernt || 0}). Schalte es aus und wieder an.`);
   } catch { pushHinweis('Probe ging nicht raus.'); }
 });
+
+// =====================================================================
+// Erscheinungsbild (seit 25.11.2026)
+// =====================================================================
+/* Dunkel ist Standard. "Hell" und "Wie das Gerät" wählt man unten in
+ * der Seitenleiste; die Farben selbst stehen als Tokens in index.html.
+ * Die Bühne mit dem Ring bleibt immer dunkel. */
+const THEMA_FARBE = { dunkel: '#131314', hell: '#ffffff' };
+function themaSetzen(wert) {
+  if (!['dunkel', 'hell', 'system'].includes(wert)) wert = 'dunkel';
+  document.documentElement.dataset.thema = wert;
+  const hell = wert === 'hell'
+    || (wert === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = hell ? THEMA_FARBE.hell : THEMA_FARBE.dunkel;
+  const wahl = document.getElementById('thema');
+  if (wahl) wahl.value = wert;
+}
+(() => {
+  let gemerkt = 'dunkel';
+  try { gemerkt = localStorage.getItem('sarvis-thema') || 'dunkel'; } catch { /* egal */ }
+  themaSetzen(gemerkt);
+  const wahl = document.getElementById('thema');
+  if (wahl) wahl.addEventListener('change', () => {
+    themaSetzen(wahl.value);
+    try { localStorage.setItem('sarvis-thema', wahl.value); } catch { /* egal */ }
+  });
+  if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+    if (document.documentElement.dataset.thema === 'system') themaSetzen('system');
+  });
+})();
+
+// =====================================================================
+// Arbeitsfläche: Reiter der offenen Sachen (seit 25.11.2026)
+// =====================================================================
+/* Rechts neben dem Gespräch (am Handy über ihm) liegt, was man ansieht:
+ * das Blatt und Sarvis' Browser. Wer zu sehen ist, entscheiden weiter
+ * blattZeigen()/blattZu() und der Blick -- hier wird nur mitgeschrieben,
+ * WAS offen ist, damit mehrere Sachen als Reiter darüber stehen und man
+ * zurückwechseln kann. Ob die Fläche auf ist, macht CSS allein (:has). */
+const PANEL = { reiter: [], zeigt: '', blatt: '' };
+const PANEL_HOECHSTENS = 6;
+const panelEl = document.getElementById('panel');
+const reiterEl = document.getElementById('reiter');
+
+function reiterMalen() {
+  reiterEl.hidden = PANEL.reiter.length < 2;
+  reiterEl.innerHTML = PANEL.reiter.map(r =>
+    `<div class="reiter${r.schluessel === PANEL.zeigt ? ' an' : ''}" data-reiter="${attr(r.schluessel)}" `
+    + `title="${attr(r.titel)}"><span class="nm">${sicher(r.titel)}</span>`
+    + `<button type="button" class="x" data-reiter-zu="${attr(r.schluessel)}" aria-label="Schließen">${sym('zu')}</button></div>`
+  ).join('');
+  panelEl.dataset.zeigt = PANEL.zeigt === 'blick' ? 'blick' : (PANEL.zeigt ? 'blatt' : '');
+}
+
+function reiterSetzen(schluessel, titel, m) {
+  const alt = PANEL.reiter.find(r => r.schluessel === schluessel);
+  if (alt) { alt.titel = titel; if (m) alt.m = m; }
+  else {
+    PANEL.reiter.push({ schluessel, titel, m });
+    if (PANEL.reiter.length > PANEL_HOECHSTENS) PANEL.reiter.shift();
+  }
+  PANEL.zeigt = schluessel;
+  reiterMalen();
+}
+
+function reiterWeg(schluessel) {
+  PANEL.reiter = PANEL.reiter.filter(r => r.schluessel !== schluessel);
+  if (PANEL.zeigt !== schluessel) { reiterMalen(); return; }
+  // Das Nächste zeigen: das zuletzt geöffnete, das noch da ist.
+  const naechst = PANEL.reiter[PANEL.reiter.length - 1];
+  PANEL.zeigt = '';
+  reiterMalen();
+  if (naechst) reiterZeigen(naechst.schluessel);
+}
+
+function reiterZeigen(schluessel) {
+  const r = PANEL.reiter.find(x => x.schluessel === schluessel);
+  if (!r) return;
+  if (schluessel !== 'blick' && r.m && PANEL.blatt !== schluessel) {
+    blattZeigen(r.m);          // ruft panelMerken() und setzt PANEL.zeigt
+    return;
+  }
+  PANEL.zeigt = schluessel;
+  reiterMalen();
+}
+
+// Aus blattZeigen(): ein Blatt ist aufgegangen.
+function panelMerken(m) {
+  const kennung = String(m.kennung || '');
+  PANEL.blatt = kennung;
+  reiterSetzen(kennung, String(m.titel || 'Blatt'), m);
+}
+
+// Zugehen merkt man am hidden-Attribut -- so bleiben blattZu(), Escape,
+// blatt_weg, der Blick-Knopf und fernsichtAus() unberührt.
+new MutationObserver(() => {
+  const blatt = document.getElementById('blatt');
+  if (blatt.hidden && PANEL.blatt) {
+    const k = PANEL.blatt; PANEL.blatt = '';
+    reiterWeg(k);
+  }
+}).observe(document.getElementById('blatt'), { attributes: true, attributeFilter: ['hidden'] });
+new MutationObserver(() => {
+  const blick = document.getElementById('blick');
+  const offen = PANEL.reiter.some(r => r.schluessel === 'blick');
+  if (!blick.hidden && !offen) reiterSetzen('blick', 'Sarvis’ Browser');
+  else if (!blick.hidden && PANEL.zeigt !== 'blick' && live) reiterZeigen('blick');
+  else if (blick.hidden && offen) reiterWeg('blick');
+}).observe(document.getElementById('blick'), { attributes: true, attributeFilter: ['hidden', 'class'] });
+// Ein neues Standbild holt den Browser nach vorn.
+new MutationObserver(() => {
+  if (!document.getElementById('blick').hidden && PANEL.zeigt !== 'blick') reiterZeigen('blick');
+}).observe(document.getElementById('blickbild'), { attributes: true, attributeFilter: ['alt'] });
+
+reiterEl.addEventListener('click', e => {
+  const zu = e.target.closest('[data-reiter-zu]');
+  if (zu) {
+    const k = zu.dataset.reiterZu;
+    if (k === 'blick') document.getElementById('blickzu').click();
+    else if (k === PANEL.blatt) blattZu();
+    else reiterWeg(k);
+    return;
+  }
+  const r = e.target.closest('[data-reiter]');
+  if (r) reiterZeigen(r.dataset.reiter);
+});
+
+/* Die Breite der Arbeitsfläche am linken Rand ziehen (nur am Rechner).
+ * Gemerkt als Anteil, damit sie beim nächsten Fenster passt. */
+(() => {
+  const mitte = document.getElementById('mitte');
+  const griff = document.getElementById('griff');
+  try {
+    const b = Number(localStorage.getItem('sarvis-panelbreite'));
+    if (b >= 25 && b <= 80) mitte.style.setProperty('--panelbreite', b + '%');
+  } catch { /* egal */ }
+  let zieht = false;
+  griff.addEventListener('pointerdown', e => {
+    zieht = true; griff.setPointerCapture(e.pointerId); mitte.classList.add('zieht');
+    e.preventDefault();
+  });
+  griff.addEventListener('pointermove', e => {
+    if (!zieht) return;
+    const r = mitte.getBoundingClientRect();
+    const anteil = Math.max(25, Math.min(80, (r.right - e.clientX) / r.width * 100));
+    mitte.style.setProperty('--panelbreite', anteil.toFixed(1) + '%');
+  });
+  const ende = () => {
+    if (!zieht) return;
+    zieht = false; mitte.classList.remove('zieht');
+    try { localStorage.setItem('sarvis-panelbreite',
+      parseFloat(mitte.style.getPropertyValue('--panelbreite')) || 56); } catch { /* egal */ }
+  };
+  griff.addEventListener('pointerup', ende);
+  griff.addEventListener('pointercancel', ende);
+})();
+
+// =====================================================================
+// Werkraum selbst öffnen (Seitenleiste)
+// =====================================================================
+/* POST /werkraum/eintritt mit Geräteschlüssel gibt einen frischen,
+ * signierten 10-Minuten-Link zur Startseite (DRAHT.md, "Werkraum").
+ * Gezeigt wird er wie ein werkraum-Blatt -- dieselbe Prüfung
+ * (WERKRAUM_OK) in blattZeigen() gilt auch hier. */
+document.getElementById('werkraumknopf').addEventListener('click', async () => {
+  const knopf = document.getElementById('werkraumknopf');
+  knopf.disabled = true;
+  try {
+    const r = await fetch('/werkraum/eintritt', { method: 'POST', cache: 'no-store',
+      headers: mitSchluessel({ 'Content-Type': 'application/json' }), body: '{}' });
+    const a = await r.json().catch(() => ({}));
+    if (!r.ok || !a.adresse) { hinweis(a.fehler || `Der Werkraum ist gerade nicht erreichbar (${r.status}).`); return; }
+    blattZeigen({ kennung: 'werkraum', sorte: 'werkraum', titel: 'Werkraum', adresse: a.adresse });
+    schubladeZu();
+  } catch {
+    hinweis('Der Werkraum ist gerade nicht erreichbar.');
+  } finally {
+    knopf.disabled = false;
+  }
+});
+
+// =====================================================================
+// Statuszeile: was Sarvis gerade tut (statt Ring und Werkzeugkranz)
+// =====================================================================
+/* Gelesen wird nur, was die Leitung ohnehin in S schreibt: zustand,
+ * geglaettet (Pegel), glut (Werkzeuglichter), freigabe, nachhoeren und
+ * der Untertitel. Kein neuer Draht, kein neuer Zustand. Geschrieben wird
+ * nur, wenn sich etwas ändert. */
+const WERKZEUG_SATZ = {
+  Timer: 'stellt einen Timer', 'Gedächtnis': 'erinnert sich', Telegram: 'schaut in Telegram',
+  Websuche: 'sucht im Web', Programme: 'startet ein Programm', Musik: 'kümmert sich um Musik',
+  Dateien: 'sieht in den Dateien nach', Projekte: 'schaut in die Projekte',
+  'Aufträge': 'prüft die Aufträge', Kalender: 'liest den Kalender', 'E-Mail': 'liest E-Mails',
+  Aufgaben: 'sieht die Aufgaben durch', Kontakte: 'sucht im Adressbuch', Drive: 'sucht in Drive',
+  Tabellen: 'arbeitet in Tabellen', Entwicklung: 'arbeitet am Code', Finanzen: 'rechnet die Finanzen durch',
+};
+const ZUSTAND_SATZ = { hoert: 'Hört zu …', denkt: 'Denkt nach …', spricht: 'Spricht …',
+                       fragt: 'Wartet auf deine Antwort' };
+const statusEl = document.getElementById('status');
+const statusWas = statusEl.querySelector('.was');
+const freigabeEl = document.getElementById('freigabeleiste');
+const bedienungEl = document.getElementById('bedienung');
+let statusAlt = '', freigabeAlt = null;
+
+function werkzeugJetzt() {
+  let name = '', hoch = 0.12;
+  S.glut.forEach((v, k) => { if (v > hoch) { hoch = v; name = k; } });
+  return name;
+}
+
+function statusMalen() {
+  const z = S.zustand in ZUSTAND_SATZ ? S.zustand : 'ruhig';
+  const wz = werkzeugJetzt();
+  let text = '';
+  if (wz && z !== 'hoert' && z !== 'fragt') text = `Sarvis ${WERKZEUG_SATZ[wz] || 'nutzt ' + wz} …`;
+  else if (z !== 'ruhig') text = ZUSTAND_SATZ[z];
+  else if (S.nachhoeren > 0) text = 'Hört noch kurz zu – einfach weitersprechen';
+  else if (S.hervor > 0 && S.wer === 'du' && S.untertitel) text = S.untertitel;
+  const zust = text ? (wz && z === 'ruhig' ? 'denkt' : z) : 'ruhig';
+  const schl = zust + '|' + text;
+  if (schl !== statusAlt) {
+    statusAlt = schl;
+    statusEl.hidden = !text;
+    statusEl.dataset.zustand = zust;
+    statusWas.textContent = text;
+    bedienungEl.dataset.zustand = z;
+  }
+  const pegel = z === 'hoert' ? Math.min(1, S.geglaettet * 1.6) : 0;
+  bedienungEl.style.setProperty('--pegel', pegel.toFixed(2));
+  if (S.freigabe !== freigabeAlt) {
+    freigabeAlt = S.freigabe;
+    freigabeEl.hidden = !S.freigabe;
+    freigabeEl.innerHTML = S.freigabe ? sym('schild') + sicher('Ohne Rückfrage: ' + S.freigabe) : '';
+    freigabeEl.title = S.freigabe || '';
+  }
+  requestAnimationFrame(statusMalen);
+}
+requestAnimationFrame(statusMalen);
