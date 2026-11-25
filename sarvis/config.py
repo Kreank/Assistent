@@ -1191,6 +1191,9 @@ WERKZEUG_STUFEN = {
     "werkstueck_ansehen": "still",
     "werkstueck_oeffnen": "still",
     "werkraum_oeffnen":   "still",
+    # Loeschen fragt (wie vergessen/faden_loeschen), Zurueckholen nicht.
+    "werkstueck_loeschen": "fragen",
+    "werkstueck_wiederherstellen": "still",
     "werkstueck_holen":   "still",
     # Name -> still (Eingang/Ablage), Pfad -> schutz.versenden_stufe.
     # Siehe hirn._pfadstufe.

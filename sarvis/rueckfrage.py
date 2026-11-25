@@ -352,6 +352,12 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
     if werkzeug == "merken":
         return f"Soll ich mir merken: {_kuerzen(e.get('inhalt'))}?"
 
+    if werkzeug == "werkstueck_loeschen":
+        name = _kuerzen(e.get("werkstueck"), 60)
+        was = f"das Werkstück „{name}“" if name else "das zuletzt benutzte Werkstück"
+        return (f"Soll ich {was} in den Papierkorb legen? Es lässt sich 30 Tage "
+                "lang zurückholen.")
+
     if werkzeug == "vergessen":
         return (f"Soll ich alles zu {_kuerzen(e.get('stichwort'), 50)} aus "
                 "dem Gedächtnis löschen?")

@@ -539,5 +539,51 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
                    "ansicht.png zeigt, wie es aussieht. Für einen Arbeiter oder ein Projekt "
                    "diesen Ordner angeben.")
 
-    return [werkmeister_auftrag, werkmeister_sagen, werkstueck_ansehen,
+    @tool(
+        "werkstueck_loeschen",
+        "Legt ein Werkstück in den Papierkorb des Werkraums ('lösch das "
+        "Test-Whiteboard'). Dort bleibt es 30 Tage und lässt sich mit "
+        "werkstueck_wiederherstellen zurückholen. Das System fragt Sascha vorher.",
+        {"type": "object", "properties": {
+            "werkstueck": {"type": "string", "description": "Titel oder Titelwort"},
+        }, "required": ["werkstueck"]},
+    )
+    async def werkstueck_loeschen(args):
+        try:
+            sid, titel = await _welches(args.get("werkstueck"))
+            if not sid:
+                return _fehler("Ich finde kein passendes Werkstück.")
+            await rufen("POST", f"/api/stueck/{sid}/loeschen", {})
+        except Exception as e:
+            return _kaputt(e)
+        if _zuletzt["id"] == sid:
+            _zuletzt.update(id="", titel="")
+        vermerken(f"werkstueck_loeschen: {titel}")
+        return _ok(f"„{titel}“ liegt im Papierkorb, 30 Tage zurückholbar.")
+
+    @tool(
+        "werkstueck_wiederherstellen",
+        "Holt ein gelöschtes Werkstück aus dem Papierkorb des Werkraums zurück.",
+        {"type": "object", "properties": {
+            "werkstueck": {"type": "string", "description": "Titel oder Titelwort"},
+        }, "required": ["werkstueck"]},
+    )
+    async def werkstueck_wiederherstellen(args):
+        try:
+            korb = await rufen("GET", "/api/papierkorb")
+        except Exception as e:
+            return _kaputt(e)
+        wort = str(args.get("werkstueck") or "").lower()
+        treffer = [x for x in korb or [] if wort in str(x.get("titel", "")).lower()]
+        if not treffer:
+            return _fehler("Im Papierkorb liegt nichts dazu. Darin: "
+                           + (", ".join(x.get("titel", "") for x in korb or []) or "nichts"))
+        try:
+            await rufen("POST", f"/api/stueck/{treffer[0]['id']}/wiederherstellen", {})
+        except Exception as e:
+            return _kaputt(e)
+        vermerken(f"werkstueck_wiederherstellen: {treffer[0].get('titel')}")
+        return _ok(f"„{treffer[0].get('titel')}“ ist wieder da.")
+
+    return [werkstueck_loeschen, werkstueck_wiederherstellen, werkmeister_auftrag, werkmeister_sagen, werkstueck_ansehen,
             werkstueck_oeffnen, werkraum_oeffnen, werkstueck_holen]
