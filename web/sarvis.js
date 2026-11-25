@@ -1473,6 +1473,9 @@ function kachelZeigen(m) {
     kachelraum.appendChild(el);
     S.kacheln.set(m.name, el);
   }
+  // Nur Zustandskacheln stehen über der Eingabe; Antwortkacheln sind
+  // schon Karte im Verlauf (index.html, #kacheln).
+  el.classList.toggle('zustand', m.sorte === 'zustand');
   // Die WIRKLICH vorhandene Innenbreite, nicht eine geratene: Am Rechner
   // rund 264, auf dem Handy rund 364. Die gerechneten Formen legen ihr
   // Inneres darin aus -- siehe den Kopf dieses Abschnitts. Der leere
@@ -1918,7 +1921,7 @@ function blattZeigen(m) {
       ? `<img class="vorschau" alt="" src="${attr(adresse)}">` : '';
     text.innerHTML = bild + `<p>Diese Datei liegt für dich bereit. `
       + `<strong>${sicher(name)}</strong>${gross ? ' · ' + sicher(gross) : ''}</p>`
-      + `<p>Du findest sie auch später oben unter „Dateien“.</p>`;
+      + `<p>Du findest sie auch später oben unter „Ablage“.</p>`;
     // Die Liste nachziehen, damit sie dort sofort steht.
     setTimeout(dateienLaden, 300);
   } else if (sorte === 'werkraum') {
@@ -1964,6 +1967,7 @@ function blattZeigen(m) {
   clearTimeout(el._uhr);
   const sek = Number(m.sekunden) || 0;
   if (sek > 0) el._uhr = setTimeout(() => blattWeg(kennung), sek * 1000);
+  panelMerken(m);   // Reiter in der Arbeitsfläche (Dateiende)
 }
 
 function blattWeg(kennung) {
@@ -3161,6 +3165,9 @@ const SYM_PFADE = {
   runter: 'M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z',
   verlauf: 'M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z',
   ring: 'M7 18h2V6H7v12zm4 4h2V2h-2v20zm-8-8h2v-4H3v4zm12 4h2V6h-2v12zm4-8v4h2v-4h-2z',
+  werkraum: 'M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37l-1.34-1.34a.996.996 0 0 0-1.41 0L9 12.25 11.75 15l8.96-8.96a.996.996 0 0 0 0-1.41z',
+  zu: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+  schild: 'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z',
 };
 const sym = name => `<svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><path d="${SYM_PFADE[name]}"/></svg>`;
 const ABLAGE_ZEICHEN = { markdown: sym('blatt'), html: sym('bericht'), datei: sym('datei') };
@@ -3525,7 +3532,8 @@ function blattKarte(e) {
   const vor = d.sorte === 'seite' ? String(d.adresse || '')
     : d.sorte === 'markdown' ? klartext(d.inhalt).slice(0, 240)
     : d.sorte === 'datei' ? [d.datei, menge(d.bytes)].filter(Boolean).join(' · ') : '';
-  const zeichen = d.sorte === 'html' ? ['html', 'bericht'] : d.sorte === 'datei' ? ['datei', 'datei']
+  const zeichen = d.sorte === 'werkraum' ? ['seite', 'werkraum']
+    : d.sorte === 'html' ? ['html', 'bericht'] : d.sorte === 'datei' ? ['datei', 'datei']
     : d.sorte === 'seite' ? ['seite', 'seite'] : ['markdown', 'blatt'];
   return `<div class="karte"><div class="zeile1">`
     + `<span class="dateisymbol s-${zeichen[0]}">${sym(zeichen[1])}</span>`
@@ -3855,3 +3863,211 @@ function themaSetzen(wert) {
     if (document.documentElement.dataset.thema === 'system') themaSetzen('system');
   });
 })();
+
+// =====================================================================
+// Arbeitsfläche: Reiter der offenen Sachen (seit 25.11.2026)
+// =====================================================================
+/* Rechts neben dem Gespräch (am Handy über ihm) liegt, was man ansieht:
+ * das Blatt und Sarvis' Browser. Wer zu sehen ist, entscheiden weiter
+ * blattZeigen()/blattZu() und der Blick -- hier wird nur mitgeschrieben,
+ * WAS offen ist, damit mehrere Sachen als Reiter darüber stehen und man
+ * zurückwechseln kann. Ob die Fläche auf ist, macht CSS allein (:has). */
+const PANEL = { reiter: [], zeigt: '', blatt: '' };
+const PANEL_HOECHSTENS = 6;
+const panelEl = document.getElementById('panel');
+const reiterEl = document.getElementById('reiter');
+
+function reiterMalen() {
+  reiterEl.hidden = PANEL.reiter.length < 2;
+  reiterEl.innerHTML = PANEL.reiter.map(r =>
+    `<div class="reiter${r.schluessel === PANEL.zeigt ? ' an' : ''}" data-reiter="${attr(r.schluessel)}" `
+    + `title="${attr(r.titel)}"><span class="nm">${sicher(r.titel)}</span>`
+    + `<button type="button" class="x" data-reiter-zu="${attr(r.schluessel)}" aria-label="Schließen">${sym('zu')}</button></div>`
+  ).join('');
+  panelEl.dataset.zeigt = PANEL.zeigt === 'blick' ? 'blick' : (PANEL.zeigt ? 'blatt' : '');
+}
+
+function reiterSetzen(schluessel, titel, m) {
+  const alt = PANEL.reiter.find(r => r.schluessel === schluessel);
+  if (alt) { alt.titel = titel; if (m) alt.m = m; }
+  else {
+    PANEL.reiter.push({ schluessel, titel, m });
+    if (PANEL.reiter.length > PANEL_HOECHSTENS) PANEL.reiter.shift();
+  }
+  PANEL.zeigt = schluessel;
+  reiterMalen();
+}
+
+function reiterWeg(schluessel) {
+  PANEL.reiter = PANEL.reiter.filter(r => r.schluessel !== schluessel);
+  if (PANEL.zeigt !== schluessel) { reiterMalen(); return; }
+  // Das Nächste zeigen: das zuletzt geöffnete, das noch da ist.
+  const naechst = PANEL.reiter[PANEL.reiter.length - 1];
+  PANEL.zeigt = '';
+  reiterMalen();
+  if (naechst) reiterZeigen(naechst.schluessel);
+}
+
+function reiterZeigen(schluessel) {
+  const r = PANEL.reiter.find(x => x.schluessel === schluessel);
+  if (!r) return;
+  if (schluessel !== 'blick' && r.m && PANEL.blatt !== schluessel) {
+    blattZeigen(r.m);          // ruft panelMerken() und setzt PANEL.zeigt
+    return;
+  }
+  PANEL.zeigt = schluessel;
+  reiterMalen();
+}
+
+// Aus blattZeigen(): ein Blatt ist aufgegangen.
+function panelMerken(m) {
+  const kennung = String(m.kennung || '');
+  PANEL.blatt = kennung;
+  reiterSetzen(kennung, String(m.titel || 'Blatt'), m);
+}
+
+// Zugehen merkt man am hidden-Attribut -- so bleiben blattZu(), Escape,
+// blatt_weg, der Blick-Knopf und fernsichtAus() unberührt.
+new MutationObserver(() => {
+  const blatt = document.getElementById('blatt');
+  if (blatt.hidden && PANEL.blatt) {
+    const k = PANEL.blatt; PANEL.blatt = '';
+    reiterWeg(k);
+  }
+}).observe(document.getElementById('blatt'), { attributes: true, attributeFilter: ['hidden'] });
+new MutationObserver(() => {
+  const blick = document.getElementById('blick');
+  const offen = PANEL.reiter.some(r => r.schluessel === 'blick');
+  if (!blick.hidden && !offen) reiterSetzen('blick', 'Sarvis’ Browser');
+  else if (!blick.hidden && PANEL.zeigt !== 'blick' && live) reiterZeigen('blick');
+  else if (blick.hidden && offen) reiterWeg('blick');
+}).observe(document.getElementById('blick'), { attributes: true, attributeFilter: ['hidden', 'class'] });
+// Ein neues Standbild holt den Browser nach vorn.
+new MutationObserver(() => {
+  if (!document.getElementById('blick').hidden && PANEL.zeigt !== 'blick') reiterZeigen('blick');
+}).observe(document.getElementById('blickbild'), { attributes: true, attributeFilter: ['alt'] });
+
+reiterEl.addEventListener('click', e => {
+  const zu = e.target.closest('[data-reiter-zu]');
+  if (zu) {
+    const k = zu.dataset.reiterZu;
+    if (k === 'blick') document.getElementById('blickzu').click();
+    else if (k === PANEL.blatt) blattZu();
+    else reiterWeg(k);
+    return;
+  }
+  const r = e.target.closest('[data-reiter]');
+  if (r) reiterZeigen(r.dataset.reiter);
+});
+
+/* Die Breite der Arbeitsfläche am linken Rand ziehen (nur am Rechner).
+ * Gemerkt als Anteil, damit sie beim nächsten Fenster passt. */
+(() => {
+  const mitte = document.getElementById('mitte');
+  const griff = document.getElementById('griff');
+  try {
+    const b = Number(localStorage.getItem('sarvis-panelbreite'));
+    if (b >= 25 && b <= 80) mitte.style.setProperty('--panelbreite', b + '%');
+  } catch { /* egal */ }
+  let zieht = false;
+  griff.addEventListener('pointerdown', e => {
+    zieht = true; griff.setPointerCapture(e.pointerId); mitte.classList.add('zieht');
+    e.preventDefault();
+  });
+  griff.addEventListener('pointermove', e => {
+    if (!zieht) return;
+    const r = mitte.getBoundingClientRect();
+    const anteil = Math.max(25, Math.min(80, (r.right - e.clientX) / r.width * 100));
+    mitte.style.setProperty('--panelbreite', anteil.toFixed(1) + '%');
+  });
+  const ende = () => {
+    if (!zieht) return;
+    zieht = false; mitte.classList.remove('zieht');
+    try { localStorage.setItem('sarvis-panelbreite',
+      parseFloat(mitte.style.getPropertyValue('--panelbreite')) || 56); } catch { /* egal */ }
+  };
+  griff.addEventListener('pointerup', ende);
+  griff.addEventListener('pointercancel', ende);
+})();
+
+// =====================================================================
+// Werkraum selbst öffnen (Seitenleiste)
+// =====================================================================
+/* POST /werkraum/eintritt mit Geräteschlüssel gibt einen frischen,
+ * signierten 10-Minuten-Link zur Startseite (DRAHT.md, "Werkraum").
+ * Gezeigt wird er wie ein werkraum-Blatt -- dieselbe Prüfung
+ * (WERKRAUM_OK) in blattZeigen() gilt auch hier. */
+document.getElementById('werkraumknopf').addEventListener('click', async () => {
+  const knopf = document.getElementById('werkraumknopf');
+  knopf.disabled = true;
+  try {
+    const r = await fetch('/werkraum/eintritt', { method: 'POST', cache: 'no-store',
+      headers: mitSchluessel({ 'Content-Type': 'application/json' }), body: '{}' });
+    const a = await r.json().catch(() => ({}));
+    if (!r.ok || !a.adresse) { hinweis(a.fehler || `Der Werkraum ist gerade nicht erreichbar (${r.status}).`); return; }
+    blattZeigen({ kennung: 'werkraum', sorte: 'werkraum', titel: 'Werkraum', adresse: a.adresse });
+    schubladeZu();
+  } catch {
+    hinweis('Der Werkraum ist gerade nicht erreichbar.');
+  } finally {
+    knopf.disabled = false;
+  }
+});
+
+// =====================================================================
+// Statuszeile: was Sarvis gerade tut (statt Ring und Werkzeugkranz)
+// =====================================================================
+/* Gelesen wird nur, was die Leitung ohnehin in S schreibt: zustand,
+ * geglaettet (Pegel), glut (Werkzeuglichter), freigabe, nachhoeren und
+ * der Untertitel. Kein neuer Draht, kein neuer Zustand. Geschrieben wird
+ * nur, wenn sich etwas ändert. */
+const WERKZEUG_SATZ = {
+  Timer: 'stellt einen Timer', 'Gedächtnis': 'erinnert sich', Telegram: 'schaut in Telegram',
+  Websuche: 'sucht im Web', Programme: 'startet ein Programm', Musik: 'kümmert sich um Musik',
+  Dateien: 'sieht in den Dateien nach', Projekte: 'schaut in die Projekte',
+  'Aufträge': 'prüft die Aufträge', Kalender: 'liest den Kalender', 'E-Mail': 'liest E-Mails',
+  Aufgaben: 'sieht die Aufgaben durch', Kontakte: 'sucht im Adressbuch', Drive: 'sucht in Drive',
+  Tabellen: 'arbeitet in Tabellen', Entwicklung: 'arbeitet am Code', Finanzen: 'rechnet die Finanzen durch',
+};
+const ZUSTAND_SATZ = { hoert: 'Hört zu …', denkt: 'Denkt nach …', spricht: 'Spricht …',
+                       fragt: 'Wartet auf deine Antwort' };
+const statusEl = document.getElementById('status');
+const statusWas = statusEl.querySelector('.was');
+const freigabeEl = document.getElementById('freigabeleiste');
+const bedienungEl = document.getElementById('bedienung');
+let statusAlt = '', freigabeAlt = null;
+
+function werkzeugJetzt() {
+  let name = '', hoch = 0.12;
+  S.glut.forEach((v, k) => { if (v > hoch) { hoch = v; name = k; } });
+  return name;
+}
+
+function statusMalen() {
+  const z = S.zustand in ZUSTAND_SATZ ? S.zustand : 'ruhig';
+  const wz = werkzeugJetzt();
+  let text = '';
+  if (wz && z !== 'hoert' && z !== 'fragt') text = `Sarvis ${WERKZEUG_SATZ[wz] || 'nutzt ' + wz} …`;
+  else if (z !== 'ruhig') text = ZUSTAND_SATZ[z];
+  else if (S.nachhoeren > 0) text = 'Hört noch kurz zu – einfach weitersprechen';
+  else if (S.hervor > 0 && S.wer === 'du' && S.untertitel) text = S.untertitel;
+  const zust = text ? (wz && z === 'ruhig' ? 'denkt' : z) : 'ruhig';
+  const schl = zust + '|' + text;
+  if (schl !== statusAlt) {
+    statusAlt = schl;
+    statusEl.hidden = !text;
+    statusEl.dataset.zustand = zust;
+    statusWas.textContent = text;
+    bedienungEl.dataset.zustand = z;
+  }
+  const pegel = z === 'hoert' ? Math.min(1, S.geglaettet * 1.6) : 0;
+  bedienungEl.style.setProperty('--pegel', pegel.toFixed(2));
+  if (S.freigabe !== freigabeAlt) {
+    freigabeAlt = S.freigabe;
+    freigabeEl.hidden = !S.freigabe;
+    freigabeEl.innerHTML = S.freigabe ? sym('schild') + sicher('Ohne Rückfrage: ' + S.freigabe) : '';
+    freigabeEl.title = S.freigabe || '';
+  }
+  requestAnimationFrame(statusMalen);
+}
+requestAnimationFrame(statusMalen);

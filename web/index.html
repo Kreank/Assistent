@@ -15,14 +15,16 @@
 
    Aufbau: links die Gespräche (am breiten Schirm fest, sonst eine
    Schublade), in der Mitte EINE Spalte mit dem Verlauf und darunter das
-   Eingabefeld, rechts die Sprechansicht mit dem Ring. Alles Seltene
+   Eingabefeld, rechts -- nur wenn etwas offen ist -- die Arbeitsfläche
+   (Blatt, Werkraum, Sarvis' Browser). Ring und Werkzeugkranz gibt es in
+   der Web-App nicht mehr (25.11.2026). Alles Seltene
    (Benachrichtigungen, Aussehen, Gerät) liegt unten in der Seitenleiste
    unter „Einstellungen“.
 
    Farben als Tokens. Dunkel ist Standard; „Hell“ und „Wie das Gerät“
-   wählt man in den Einstellungen (sarvis.js setzt data-thema). Die
-   Bühne mit dem Ring bleibt in beiden Modi dunkel -- der Ring und die
-   Kacheln sind für dunklen Grund gemalt (hud.py). */
+   wählt man in den Einstellungen (sarvis.js setzt data-thema). Kacheln
+   und Sarvis' Browser bleiben in beiden Modi dunkel -- die Kacheln sind
+   für dunklen Grund gemalt (hud.py). */
 :root{
   --grund:#131314; --flaeche1:#1e1f20; --flaeche2:#282a2c; --flaeche3:#333537;
   --schrift:#e3e3e3; --schrift2:#c4c7c5; --schrift3:#8e918f; --linie:#444746;
@@ -67,8 +69,8 @@
     color-scheme:light;
   }
 }
-/* Die Bühne und die Kacheln: immer dunkel, siehe oben. */
-#buehne,.kachelkarte{
+/* Kacheln: immer dunkel, siehe oben. */
+#buehne,.kachelkarte,#kacheln,#blick{
   --grund:#0e1116; --flaeche1:#171a20; --flaeche2:#22262d; --flaeche3:#2c3038;
   --schrift:#e3e3e3; --schrift2:#c4c7c5; --schrift3:#8e918f; --linie:#3a3f47;
   --primaer:#a8c7fa; --auf-primaer:#062e6f; color-scheme:dark;
@@ -124,18 +126,18 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   font:600 11px/16px var(--schrift-familie);text-align:center}
 #dateienknopf .wort{display:none}
 
-/* --- Die Mitte: Verlauf | Bühne, darunter die Eingabe ---------------
-   Ein Raster, damit Blatt und Ablage über Verlauf UND Bühne liegen
-   können, ohne die Eingabe zu verdecken -- man kann weiter reden,
-   während man liest. */
+/* --- Die Mitte: Verlauf | Arbeitsfläche, darunter die Eingabe -------
+   Ein Raster. Am Handy legt sich die Arbeitsfläche über den Verlauf,
+   lässt aber die Eingabe frei -- man kann weiter reden, während man
+   liest. Am Rechner steht sie rechts daneben, sobald etwas offen ist;
+   die Spalte entsteht aus CSS allein (:has), ohne Buchhaltung in JS. */
 #mitte{flex:1 1 auto;min-height:0;display:grid;position:relative;
   grid-template-columns:minmax(0,1fr);
-  grid-template-rows:minmax(0,1fr) auto auto}
+  grid-template-rows:minmax(0,1fr) auto auto;--panelbreite:56%}
 #gespraech{grid-row:1;grid-column:1;min-width:0;min-height:0;display:flex;flex-direction:column}
-#buehne{grid-row:1;grid-column:1}
 #seite{grid-row:2;grid-column:1}
 #bedienung{grid-row:3;grid-column:1}
-#blatt,#ablage,#ziehfeld{grid-row:1;grid-column:1 / -1;z-index:9}
+#panel,#ablage,#ziehfeld{grid-row:1;grid-column:1 / -1;z-index:9}
 #ablage{z-index:10}#ziehfeld{z-index:12}
 
 /* =====================================================================
@@ -151,6 +153,12 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   background:var(--flaeche3);color:var(--schrift);font:500 14px/1 var(--schrift-familie);
   box-shadow:none;transition:box-shadow .15s,background .15s}
 #faeden .neu:hover{box-shadow:var(--schatten)}
+.navpunkt{display:flex;align-items:center;gap:12px;height:44px;margin:0 0 8px;padding:0 16px 0 14px;
+  border:0;border-radius:22px;background:transparent;color:var(--schrift);font-size:14px;text-align:left}
+.navpunkt:hover{background:color-mix(in srgb,var(--schrift) 6%,transparent)}
+.navpunkt svg{width:20px;height:20px;color:var(--schrift2)}
+.navpunkt.an{background:var(--primaer-c);color:var(--auf-primaer-c)}
+.navpunkt.an svg{color:inherit}
 .suchfeld{position:relative;margin:0 0 8px}
 .suchfeld svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);
   width:20px;height:20px;color:var(--schrift3);pointer-events:none}
@@ -470,11 +478,9 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
 #ablage .filter button.an{background:var(--primaer-c);border-color:transparent;color:var(--auf-primaer-c)}
 
 /* =====================================================================
-   Die Bühne: Ring, Kacheln, Untertitel
+   Die alte Bühne: unsichtbar (siehe Markup), Kacheln, Status
    ===================================================================== */
-#buehne{position:relative;min-height:0;min-width:0;display:flex;flex-direction:column;
-  background:var(--grund);color:var(--schrift)}
-#ring{position:relative;flex:1 1 auto;min-height:0;width:100%;display:block}
+#buehne{display:none !important}
 
 /* Kacheln sind NICHT anklickbar. In hud.py steht dafür
    Qt.WindowTransparentForInput, und der Grund dahinter ist kein
@@ -487,17 +493,53 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
    abgeschnitten (eine gekürzte Liste, die sich für vollständig ausgibt,
    ist ein Fehler). pointer-events bleibt für die Kacheln selbst aus --
    erlaubt ist nur das Scrollen des Behälters. */
-#kacheln{position:relative;flex:0 1 auto;max-height:46%;
-  display:flex;flex-direction:column;gap:10px;padding:0 16px 8px;
-  pointer-events:auto;touch-action:pan-y;overflow-y:auto;
-  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent;
-  /* Ein weicher Rand unten statt einer mitten in der Überschrift
-     abgeschnittenen Kachel. mask statt Verlauf darüber, weil die
-     Kacheln durchscheinend sind. */
-  mask-image:linear-gradient(to bottom,#000 calc(100% - 20px),transparent);
-  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 20px),transparent)}
+/* Zustandskacheln als Streifen über der Eingabe; mehr als Platz ist,
+   wird waagerecht gescrollt -- NICHT abgeschnitten (eine gekürzte
+   Liste, die sich für vollständig ausgibt, ist ein Fehler). */
+#kacheln{display:flex;gap:10px;max-width:760px;margin:0 auto;max-height:180px;
+  pointer-events:auto;touch-action:pan-x pan-y;overflow:auto;
+  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+#kacheln:has(> .kachel.zustand){padding:0 0 8px}
 #kacheln > *{pointer-events:none;flex:0 0 auto}
-#kacheln .kachel{pointer-events:none}
+#kacheln .kachel{pointer-events:none;width:min(280px,80vw);max-height:170px;overflow:hidden}
+/* Antwortkacheln stehen als Karte im Verlauf -- hier nicht doppelt. */
+#kacheln .kachel:not(.zustand){display:none}
+
+/* --- Statuszeile: was Sarvis gerade tut -------------------------------- */
+#statuszeile{max-width:760px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px 12px;
+  align-items:center;padding:0 12px}
+#statuszeile:has(> :not([hidden])){padding-bottom:8px}
+#status{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;
+  font-size:14px;color:var(--schrift2);animation:auf .2s ease-out}
+#status .was{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status .welle{flex:0 0 auto;display:flex;align-items:center;gap:3px;height:16px}
+#status .welle i{display:block;width:3px;height:6px;border-radius:2px;background:var(--primaer);
+  animation:welle 1s ease-in-out infinite}
+#status .welle i:nth-child(2){animation-delay:.15s}
+#status .welle i:nth-child(3){animation-delay:.3s}
+#status .welle i:nth-child(4){animation-delay:.45s}
+@keyframes welle{0%,100%{height:5px;opacity:.5}50%{height:15px;opacity:1}}
+#status[data-zustand="hoert"] .welle i{background:var(--sarvis);animation:none;
+  height:calc(5px + var(--pegel,0) * 12px * var(--f,1));transition:height .08s}
+#status[data-zustand="hoert"] .welle i:nth-child(2){--f:1.3}
+#status[data-zustand="hoert"] .welle i:nth-child(3){--f:.9}
+#status[data-zustand="hoert"] .welle i:nth-child(4){--f:.6}
+#status[data-zustand="fragt"] .welle i{background:var(--fehler);animation-duration:1.6s}
+#status[data-zustand="ruhig"] .welle{display:none}
+/* Der Text schimmert, während gedacht wird -- wie bei Gemini. */
+#status[data-zustand="denkt"] .was{background:linear-gradient(90deg,var(--schrift3) 0%,var(--schrift) 40%,var(--schrift3) 80%);
+  background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:schimmer 1.8s linear infinite}
+@keyframes schimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+#freigabeleiste{display:inline-flex;align-items:center;gap:6px;max-width:100%;height:28px;
+  padding:0 12px 0 8px;border-radius:14px;font-size:13px;background:var(--fehler-c);color:var(--fehler);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#freigabeleiste svg{width:16px;height:16px}
+/* Das Mikrofon zeigt den Zustand mit: hört (cyan, Pegel), spricht. */
+#bedienung[data-zustand="hoert"] #reden:not(:disabled){background:var(--sarvis);color:#002025;
+  box-shadow:0 0 0 calc(3px + var(--pegel,0) * 10px) color-mix(in srgb,var(--sarvis) 25%,transparent)}
+#bedienung[data-zustand="spricht"] #reden:not(:disabled){animation:sprechpuls 1.4s ease-in-out infinite}
+@keyframes sprechpuls{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--primaer) 25%,transparent)}}
 .kachel{background:#1b1f26;border:1px solid;border-radius:16px;overflow:hidden;
   padding:12px 14px 13px;font-size:12px;color:#e3e3e3;animation:auf .22s ease-out}
 .kachel .strich{height:3px;margin:-12px -14px 10px;border-radius:0}
@@ -592,11 +634,10 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap}
 
 /* --- Der Blick in Sarvis' eigenen Browser ---------------------------
-   Er hat einen auf dem Server, unsichtbar. Es legt sich ÜBER die Bühne,
-   nicht daneben, und geht nicht von selbst weg -- man sieht es sich an. */
-#blick{position:absolute;inset:8px;z-index:8;display:flex;flex-direction:column;
-  background:#171a20;border-radius:16px;overflow:hidden;box-shadow:var(--schatten-hoch);
-  animation:auf .18s ease-out}
+   Er hat einen auf dem Server, unsichtbar. Er steht in der
+   Arbeitsfläche und geht nicht von selbst weg -- man sieht es sich an. */
+#blick{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;
+  background:#0e1116;color:var(--schrift);overflow:hidden}
 /* Der Bildplatz trägt das Bild UND den Klickring darüber. Er muss
    position:relative sein, sonst läge der Ring relativ zur Bühne. */
 #blick .bildplatz{flex:1 1 auto;min-height:0;position:relative;display:flex;outline:none}
@@ -616,16 +657,16 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   border:2px solid rgba(0,229,255,.95);border-radius:50%;
   pointer-events:none;animation:klickauf .45s ease-out forwards}
 @keyframes klickauf{from{transform:scale(.35);opacity:1}to{transform:scale(1.5);opacity:0}}
-#blick .leiste{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;
-  background:#22262d}
+#blick .leiste{order:-1;flex:0 0 auto;display:flex;align-items:center;gap:10px;
+  min-height:64px;padding:8px 12px 8px 16px;background:#171a20;border-bottom:1px solid #2c3038}
 #blick .was{min-width:0;flex:1 1 auto}
-#blick .titel{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#blick .titel{font:500 16px/1.3 var(--schrift-titel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #blick .ort{font-size:12px;color:var(--schrift3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #blickzu{flex:0 0 auto;height:36px;padding:0 16px;border-radius:18px;border:0;
   background:var(--flaeche3);color:var(--schrift);font-size:13px;font-weight:500}
 
 /* =====================================================================
-   Blatt und Ablage: Flächen, die sich über Verlauf und Bühne legen
+   Arbeitsfläche (Blatt, Blick) und Ablage
    =====================================================================
    ANKLICKBAR, und das ist eine Ausnahme mit Ansage. Kacheln sind es
    nicht ("kein Klick, der an der Rückfrage vorbeiläuft"). Ein Blatt ist
@@ -633,17 +674,39 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
    lesen. Was hier geklickt wird, verändert aber nichts -- es scrollt,
    es lädt herunter, es macht zu. Es gibt keinen Weg von hier zurück in
    Sarvis' Auftragsschleife, und genau daran darf sich nichts ändern. */
-#blatt,#ablage{display:flex;flex-direction:column;min-height:0;min-width:0;
+#panel{display:none;position:relative;flex-direction:column;min-height:0;min-width:0;
+  margin:0 8px 8px;border-radius:24px;background:var(--grund);border:1px solid var(--linie2);
+  box-shadow:var(--schatten-hoch);overflow:hidden;animation:auf .18s ease-out}
+#panel:has(> #blatt:not([hidden])),#panel:has(> #blick:not([hidden])){display:flex}
+/* Nur das gewählte Stück zeigen (sarvis.js setzt data-zeigt). */
+#panel[data-zeigt="blick"] > #blatt,#panel[data-zeigt="blatt"] > #blick{display:none}
+#blatt{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;min-width:0}
+/* Reiter der offenen Sachen, wie bei Claude. Erst ab zweien. */
+#reiter{flex:0 0 auto;display:flex;gap:6px;padding:10px 12px 0;overflow-x:auto;scrollbar-width:none}
+#reiter::-webkit-scrollbar{display:none}
+#reiter .reiter{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;height:32px;max-width:220px;
+  padding:0 4px 0 12px;border-radius:16px;border:1px solid var(--linie);background:transparent;
+  color:var(--schrift2);font-size:13px;cursor:pointer}
+#reiter .reiter.an{background:var(--primaer-c);border-color:transparent;color:var(--auf-primaer-c)}
+#reiter .reiter .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#reiter .reiter .x{width:24px;height:24px;border:0;border-radius:50%;background:none;color:inherit;
+  display:inline-flex;align-items:center;justify-content:center;padding:0;opacity:.75}
+#reiter .reiter .x:hover{opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}
+#reiter .reiter .x svg{width:16px;height:16px}
+#griff{display:none}
+#ablage{display:flex;flex-direction:column;min-height:0;min-width:0;
   margin:0 8px 8px;border-radius:24px;background:var(--grund);border:1px solid var(--linie2);
   box-shadow:var(--schatten-hoch);overflow:hidden;animation:auf .18s ease-out}
 #blatt .leiste,#ablage .leiste{flex:0 0 auto;display:flex;align-items:center;gap:8px;
   min-height:64px;padding:8px 12px 8px 8px}
+#blatt .leiste{padding-left:20px}
 #blatt .was,#ablage .was{min-width:0;flex:1 1 auto}
 #blatt .titel,#ablage .titel{font:500 18px/1.3 var(--schrift-titel);color:var(--schrift);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #blatt .dazu,#ablage .dazu{font-size:13px;color:var(--schrift3);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #blatt .dazu:empty{display:none}
+#blattzu{order:3}
 #blatt .laden{flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;height:40px;
   padding:0 20px 0 16px;border-radius:20px;background:var(--primaer);color:var(--auf-primaer);
   font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap}
@@ -747,22 +810,26 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
 /* =====================================================================
    Breiten
    ===================================================================== */
-/* Schmal: entweder Verlauf ODER Ring (Knopf oben). */
-@media (max-width:999px){
-  body.ansicht-verlauf #buehne{display:none}
-  body.ansicht-ring #gespraech{display:none}
-  body.ansicht-ring #reden{width:56px;height:56px}
-}
-/* Breit: beides nebeneinander, der Ring als Sprechansicht rechts --
-   eine eigene, abgerundete Fläche wie ein Seitenfenster in Google. */
+/* Den Umschalter Verlauf/Ring gibt es nicht mehr -- es gibt keinen Ring.
+   Das Element bleibt, weil sarvis.js es beschriftet. */
+#ansichtknopf{display:none !important}
+/* Breit: Die Arbeitsfläche steht rechts neben dem Gespräch, sobald etwas
+   offen ist; ihre Breite lässt sich am linken Rand ziehen. */
 @media (min-width:1000px){
-  #mitte{grid-template-columns:minmax(0,1fr) min(36vw,440px)}
-  #buehne{grid-column:2;grid-row:1 / -1;margin:0 12px 12px 4px;border-radius:24px;overflow:hidden}
-  #ansichtknopf{display:none}
+  #mitte:has(> #panel > #blatt:not([hidden])),#mitte:has(> #panel > #blick:not([hidden])){
+    grid-template-columns:minmax(360px,1fr) min(var(--panelbreite),calc(100% - 380px))}
+  #panel{grid-column:2;grid-row:1 / -1;margin:0 12px 12px 4px}
+  #griff{display:block;position:absolute;left:0;top:0;bottom:0;width:10px;cursor:col-resize;z-index:3;
+    touch-action:none}
+  #griff::after{content:"";position:absolute;left:3px;top:50%;width:4px;height:40px;margin-top:-20px;
+    border-radius:2px;background:var(--linie);opacity:0;transition:opacity .15s}
+  #griff:hover::after,#mitte.zieht #griff::after{opacity:1}
+  #mitte.zieht{user-select:none;cursor:col-resize}
+  #mitte.zieht iframe{pointer-events:none}
   #dateienknopf{width:auto;border-radius:20px;padding:0 14px 0 10px;gap:8px}
   #dateienknopf .wort{display:inline;font-size:14px;font-weight:500}
   #dateienneu{position:static;margin-left:-2px}
-  #blatt,#ablage,#ziehfeld{grid-column:1 / 2}
+  #ablage,#ziehfeld{grid-column:1 / 2}
   #kopf{padding-left:16px}
 }
 @media (min-width:1000px) and (max-width:1199px){ #kopf{padding-left:8px} }
@@ -785,18 +852,13 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   #verlauf{padding:4px 16px 12px}
   #bedienung{padding:4px 12px calc(10px + env(safe-area-inset-bottom))}
   .hilfe{display:none}
-  #blatt,#ablage{margin:0;border-radius:20px 20px 0 0}
+  #panel,#ablage{margin:0;border-radius:20px 20px 0 0}
   #blatt .text{padding:16px 18px 28px}
   #blatt .laden{padding:0 16px}
 }
 
-/* Hochkant: Die Bühne teilt sich -- Ring oben, Kacheln darunter. Der
-   Blick nimmt so viel Höhe, wie das Bild braucht, nicht die ganze Bühne
-   (ein Querformat in einem hohen Kasten hinterlässt sonst Schwarz). */
 @media (max-width:700px){
-  #blick{position:relative;inset:auto;margin:0 8px 6px;flex:0 0 auto;max-height:64%}
-  #blick .bildplatz{flex:0 1 auto;max-height:48vh}
-  #blickbild{flex:0 1 auto;max-height:48vh;object-position:center}
+  #blickbild{object-position:center}
 
   /* KEINE Fernsicht auf dem Handy, und zwar gar nicht erst als
      Schalter. Sarvis' Browser ist 1280 Punkte breit; auf einem hochkant
@@ -837,6 +899,8 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   </div>
   <button id="fadenneu2" class="neu" type="button">
     <svg class="sym" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>Neues Gespräch</button>
+  <button id="werkraumknopf" class="navpunkt" type="button" title="Whiteboard, Präsentation und mehr — selbst anlegen und mit dem Werkmeister bauen">
+    <svg class="sym" viewBox="0 0 24 24"><path d="M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37l-1.34-1.34a.996.996 0 0 0-1.41 0L9 12.25 11.75 15l8.96-8.96a.996.996 0 0 0 0-1.41z"/></svg>Werkraum</button>
   <div class="suchfeld">
     <svg class="sym" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.22-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
     <input id="fadensuche" type="search" placeholder="Gespräche durchsuchen" autocomplete="off" aria-label="Gespräche durchsuchen">
@@ -906,29 +970,17 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   <div id="hgleiste" hidden></div>
 </section>
 
-<div id="buehne">
+<!-- Die alte Bühne (Ring, Werkzeugkranz, Untertitel) gibt es in der
+     Web-App nicht mehr zu sehen (25.11.2026). Die Elemente bleiben im
+     Baum, weil sarvis.js weiter hineinmalt -- der Zustand erscheint jetzt
+     dezent über dem Eingabefeld (#status) und am Mikrofon-Knopf. -->
+<div id="buehne" aria-hidden="true">
   <canvas id="ring"></canvas>
   <div id="hintergrund"><div class="kopf"></div></div>
   <div id="untertitel"></div>
-  <div id="kacheln"></div>
-  <!-- Derselbe Kasten für das Einzelbild UND für den Live-Strom.
-       Zwei nebeneinander hätten beide halbiert, und es ist ohnehin
-       dasselbe Ding: Sarvis' Browser, einmal stehend, einmal in
-       Bewegung. Der Strom verdrängt das Standbild, nicht umgekehrt. -->
-  <div id="blick" hidden>
-    <div class="bildplatz" tabindex="-1">
-      <img id="blickbild" alt="">
-      <div id="klickring" hidden></div>
-    </div>
-    <div class="leiste">
-      <div class="was"><div class="titel"></div><div class="ort"></div></div>
-      <span id="liveperle" hidden>live</span>
-      <button id="blickzu" type="button">Schließen</button>
-    </div>
-  </div>
 </div>
 
-  <div id="seite">
+<div id="seite">
     <div class="was"><div class="ort"></div><div class="dazu"></div></div>
     <a class="auf" target="_blank" rel="noopener noreferrer">Öffnen</a>
   </div>
@@ -936,6 +988,14 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
        Kasten (Markdown, eine ganze Seite, eine Datei) -- der Kasten ist
        derselbe, weil es fuer den Nutzer dasselbe ist: etwas, das
        dasteht, bis er es zumacht. -->
+  <!-- Die Arbeitsfläche rechts (am Handy: ganzer Schirm), wie das
+       Artefakt-Fenster in der Claude-Web-App. Darin liegt, was man
+       ansieht statt hört: das Blatt (Markdown, Bericht, Datei, Vorschau,
+       Werkraum) und Sarvis' Browser. Mehrere offene Sachen stehen als
+       Reiter darüber. Ist nichts offen, ist sie zu. -->
+  <section id="panel" aria-label="Arbeitsfläche">
+  <div id="griff" title="Breite ziehen" aria-hidden="true"></div>
+  <div id="reiter" hidden></div>
   <div id="blatt" hidden>
     <div class="leiste">
       <button id="blattzu" class="symbolknopf" type="button" title="Schließen" aria-label="Schließen">
@@ -988,6 +1048,22 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
               referrerpolicy="no-referrer"></iframe>
     </div>
   </div>
+  <!-- Derselbe Kasten für das Einzelbild UND für den Live-Strom.
+       Zwei nebeneinander hätten beide halbiert, und es ist ohnehin
+       dasselbe Ding: Sarvis' Browser, einmal stehend, einmal in
+       Bewegung. Der Strom verdrängt das Standbild, nicht umgekehrt. -->
+  <div id="blick" hidden>
+    <div class="bildplatz" tabindex="-1">
+      <img id="blickbild" alt="">
+      <div id="klickring" hidden></div>
+    </div>
+    <div class="leiste">
+      <div class="was"><div class="titel"></div><div class="ort"></div></div>
+      <span id="liveperle" hidden>live</span>
+      <button id="blickzu" type="button">Schließen</button>
+    </div>
+  </div>
+  </section>
   <!-- Die Ablage: alles, was Sarvis geschickt hat, und alles, was du
        ihm geschickt hast. Kommt vom Server (GET /dateien) -- ein Blatt
        geht nur an verbundene Oberflaechen, die Liste holt nach, was
@@ -1011,6 +1087,22 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   <div id="ziehfeld" hidden>Loslassen — geht an Sarvis</div>
 
 <div id="bedienung">
+  <!-- Zustandskacheln (Timer, laufende Dinge): Sie kommen nicht in den
+       Verlauf (DRAHT.md, "Karten"), also stehen sie hier, schmal über der
+       Eingabe. Antwortkacheln stehen schon als Karte im Verlauf und
+       werden hier nicht doppelt gezeigt.
+
+       NICHT ANKLICKBAR. In hud.py steht dafür
+       Qt.WindowTransparentForInput: "kein Klick, der an der Rückfrage
+       vorbeiläuft". Erlaubt ist nur das Scrollen des Behälters. -->
+  <div id="kacheln"></div>
+  <!-- Was Sarvis gerade tut, wie in Gemini über dem Feld: hört zu, denkt
+       nach, sucht im Web … Und was ohne Rückfrage durchgeht (Freigabe) --
+       eine Freigabe, die man nicht sieht, ist keine Zusage mehr. -->
+  <div id="statuszeile">
+    <div id="status" hidden><span class="welle" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="was"></span></div>
+    <div id="freigabeleiste" hidden></div>
+  </div>
   <div class="eingabe">
     <form id="tippen">
       <input id="dateiwahl" type="file" multiple hidden>
