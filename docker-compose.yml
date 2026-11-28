@@ -138,6 +138,12 @@ services:
       - /home/server3070/tools/blender-4.5.13-linux-x64:/opt/blender:ro
       - /srv/data/sarvis-handbuch:/opt/handbuch:ro
 
+      # Der Waechter (Sicherheits-Dashboard) -- nur lesend, fuer das
+      # Werkzeug waechter_lage und den Morgenbericht (28.11.2026). Als
+      # ORDNER, nicht als Datei: Der Sammler tauscht zustand.json per
+      # os.replace aus, ein Datei-Bind saehe ewig den ersten Stand.
+      - /srv/data/waechter:/srv/data/waechter:ro
+
       # Die Anmeldung der Claude-Code-CLI. Kommt von aussen (einmalig
       # `docker compose run --rm sarvis claude` und dann anmelden) und
       # muss einen Neubau ueberleben.

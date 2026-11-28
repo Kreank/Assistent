@@ -133,8 +133,8 @@ def _befehl_ganz_unter(befehl: str, freigegeben: str) -> bool:
     pfade = _pfade_im_befehl(befehl)
     if not pfade:
         from . import schutz
-        return _unter(schutz.arbeitsordner(), freigegeben)
-    return all(_unter(_ordner(p), freigegeben) for p in pfade)
+        return _unter_freigabe(schutz.arbeitsordner(), freigegeben)
+    return all(_unter_freigabe(_ordner(p), freigegeben) for p in pfade)
 
 
 def _heikle_wurzeln(werkzeug: str, eingabe: dict) -> list[str]:
@@ -163,6 +163,36 @@ def _heikle_wurzeln(werkzeug: str, eingabe: dict) -> list[str]:
             and schutz._heikler_ort_erwaehnt(str(e.get("befehl") or ""))):
         treffer.append("\x00")    # unverortbar -- keine Freigabe deckt das
     return treffer
+
+
+# Hausstandard: Code in /srv/storage/projects/<name>, Daten in
+# /srv/data/<name>. Fuer Sascha ist das EIN Werkzeug. Am 28.11. galt
+# "Befehle im Waechter" nur fuer den Code -- der naechste Befehl, der
+# den Zustand las, fragte trotz eben erteilter Freigabe erneut.
+_PROJEKTE = Path("/srv/storage/projects")
+_DATEN = Path("/srv/data")
+
+
+def _datenordner(freigegeben: str) -> str:
+    """Der Datenordner zu einer Freigabe genau auf einen Projektordner."""
+    if not freigegeben:
+        return ""
+    try:
+        p = Path(freigegeben).resolve()
+    except (OSError, ValueError):
+        return ""
+    if p.parent != _PROJEKTE:
+        return ""
+    daten = _DATEN / p.name
+    return str(daten) if daten.is_dir() else ""
+
+
+def _unter_freigabe(kind: str, freigegeben: str) -> bool:
+    """Wie _unter -- aber ein Projektordner deckt seinen Datenordner mit."""
+    if _unter(kind, freigegeben):
+        return True
+    daten = _datenordner(freigegeben)
+    return bool(daten) and _unter(kind, daten)
 
 
 def _unter(kind: str, eltern: str) -> bool:
@@ -237,7 +267,7 @@ class Freigaben:
                                       freigegeben):
                     return True
                 continue
-            if _unter(wo, freigegeben):
+            if _unter_freigabe(wo, freigegeben):
                 return True
         return False
 
@@ -304,7 +334,9 @@ class Freigaben:
         name = config.FREIGABE_NAMEN.get(werkzeug, werkzeug.replace("_", " "))
         if not wo:
             return name
-        return f"{name} in {schutz.sprechbar(wo, 'dativ')}"
+        # Sichtbar, was mitgilt -- sonst gilt still mehr, als gesagt wurde.
+        mit = " samt seinen Daten" if _datenordner(wo) else ""
+        return f"{name} in {schutz.sprechbar(wo, 'dativ')}{mit}"
 
     # Dieselben Wortformen braucht auch die Rueckfrage, wenn sie die
     # Freigabe anbietet -- sonst kuendigt sie etwas anderes an, als

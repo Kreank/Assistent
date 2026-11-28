@@ -169,4 +169,109 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         teile.append("\nNicht abgedeckt: " + "; ".join(inv.get("nicht_abgedeckt") or []))
         return {"content": [{"type": "text", "text": "\n".join(teile)}]}
 
-    return [system_pruefen]
+    @tool(
+        "waechter_lage",
+        "Die Sicherheitslage des Servers aus dem Wächter (Saschas "
+        "Sicherheits-Dashboard): Gesamtampel, die Lage in Klartext, "
+        "Zugriffe und Zugriffsversuche der letzten 24 Stunden, was der "
+        "Türsteher (CrowdSec) abgewehrt hat, ob Fremde mehr als die "
+        "Startseite bekommen haben, Sicherungen, Tools mit Auffälligkeiten. "
+        "Nur lesend. Benutze das für 'war was auffällig / hat jemand "
+        "versucht einzubrechen / wie steht der Server' und für den "
+        "Abschnitt Zugriffsversuche im morgendlichen Sicherheitsbericht "
+        "— NICHT Bash, dein Bash sieht die Wächter-Daten nicht.",
+        {"type": "object", "properties": {}},
+    )
+    async def waechter_lage(args):
+        if leuchten:
+            leuchten("System")
+        return {"content": [{"type": "text", "text": waechter_text()}]}
+
+    return [system_pruefen, waechter_lage]
+
+
+# --- Waechter --------------------------------------------------------------
+# Der Waechter-Sammler laeuft auf dem Host (Cron, alle 2 Min.) und schreibt
+# zustand.json atomar. Der Ordner ist read-only in den Container gehaengt
+# -- als Ordner, nicht als Datei: os.replace tauscht die Datei aus, und ein
+# Datei-Bind haelt am alten Inode fest (er saehe ewig den ersten Stand).
+WAECHTER = Path("/srv/data/waechter/zustand.json")
+WAECHTER_ALT_MIN = 30
+_AMPEL = {"gruen": "grün", "gelb": "gelb", "rot": "rot", "grau": "ruht"}
+
+
+def waechter_text() -> str:
+    try:
+        d = json.loads(WAECHTER.read_text())
+    except (OSError, ValueError):
+        return ("Die Wächter-Daten sind nicht lesbar "
+                f"({WAECHTER}). So sagen, nicht raten.")
+    z = []
+    kopf = f"Wächter-Stand {d.get('erzeugt', '?')}"
+    try:
+        stand = datetime.fromisoformat(d["erzeugt"])
+        alter = (datetime.now(stand.tzinfo) - stand).total_seconds() / 60
+        if alter > WAECHTER_ALT_MIN:
+            kopf += (f" — ACHTUNG, {alter:.0f} Minuten alt, der Sammler "
+                     "läuft offenbar nicht. Das erwähnen.")
+    except (KeyError, ValueError, TypeError):
+        pass
+    z.append(kopf)
+    z.append(f"Gesamtampel: {_AMPEL.get(d.get('ampel'), d.get('ampel'))}")
+    for satz in d.get("lage") or []:
+        z.append(f"- {satz}")
+
+    zg = d.get("zugriffe") or {}
+    if zg:
+        z.append(f"\nZugriffe 24 h: {zg.get('gesamt_24h')} Anfragen, davon "
+                 f"{zg.get('besucher_24h')} echte Besucher, "
+                 f"{zg.get('verdaechtig_24h')} verdächtig, "
+                 f"{zg.get('abgewiesen_24h')} abgewiesen, "
+                 f"{zg.get('fehler_24h')} Serverfehler.")
+        spitzen = sorted(zg.get("stunden") or [],
+                         key=lambda x: x.get("verdaechtig") or 0, reverse=True)[:3]
+        if spitzen:
+            z.append("Meiste verdächtige Anfragen: " + "; ".join(
+                f"{str(x.get('stunde'))[11:16]} Uhr ({x.get('verdaechtig')})"
+                for x in spitzen))
+
+    t = d.get("tuersteher") or {}
+    if t:
+        z.append(f"\nTürsteher: {'aktiv' if t.get('aktiv') else 'AUS'}"
+                 f"{', nur Probebetrieb' if t.get('probebetrieb') else ''}; "
+                 f"{t.get('gesperrt_aktuell')} Adressen gesperrt, "
+                 f"{t.get('erkennungen_24h')} Angriffe erkannt in 24 h "
+                 f"({t.get('erkennungen_7d')} in 7 Tagen).")
+        for a in (t.get("erkennungen_arten") or [])[:6]:
+            z.append(f"- {a.get('klartext') or a.get('szenario')}: {a.get('anzahl')}")
+
+    b = d.get("beute") or {}
+    if b:
+        z.append(f"\nMehr als die Startseite an Fremde (24 h): "
+                 f"{b.get('erbeutet_24h')} Antworten. Prüf die Liste: Öffentliche "
+                 "Seiten (Startseite, Impressum, Bilder, Anmeldeseite) sind "
+                 "harmlos, Seiten HINTER einem Login wären ein echtes Problem.")
+        zaehl = {}
+        for f in b.get("faelle") or []:
+            if f.get("eigen"):
+                continue
+            k = f"{f.get('adresse')}{f.get('pfad')}"
+            zaehl[k] = zaehl.get(k, 0) + 1
+        for k, n in sorted(zaehl.items(), key=lambda x: -x[1])[:10]:
+            z.append(f"- {k} ({n}×)")
+
+    auff = [x for x in d.get("tools") or [] if x.get("ampel") in ("gelb", "rot")]
+    if auff:
+        z.append("\nTools mit Auffälligkeiten:")
+        for x in auff:
+            befunde = "; ".join(x.get("befunde") or []) or "siehe Wächter"
+            z.append(f"- {x.get('name')} ({_AMPEL.get(x.get('ampel'))}): {befunde}")
+    alt = [s_ for s_ in d.get("sicherungen") or [] if s_.get("ampel") != "gruen"]
+    if alt:
+        z.append("\nSicherungen zu alt: " + "; ".join(
+            f"{s_.get('name')} ({(s_.get('alter_stunden') or 0) / 24:.0f} Tage)" for s_ in alt))
+    sy = d.get("system") or {}
+    z.append(f"\nServer: {sy.get('updates_offen')} Updates offen, "
+             f"Neustart {'nötig' if sy.get('neustart_noetig') else 'nicht nötig'}; "
+             f"Adresse (DNS): {(d.get('dns') or {}).get('klartext', '?')}.")
+    return "\n".join(z)

@@ -263,6 +263,7 @@ class Sarvis:
         self.durchgang = 0
         self.verschiebt = False      # Anzeige gerade im Verschiebemodus?
         self.antwort = None          # offene Rueckfrage (Future)
+        self._frage_sperre = None    # asyncio.Lock, erst in der Schleife
         # Woher die Weckwort-Bloecke kommen. Lokal das Mikrofon, im
         # Netzbetrieb eine Oberflaeche, die ihres offenhaelt -- meldet
         # sich keine, wartet er still. Der Traeger wird nachgereicht,
@@ -867,6 +868,23 @@ class Sarvis:
         einen gewoehnlichen Zuruf "Ja" oder "Nein", siehe DRAHT.md). Hier
         wird sie geschlossen, wie auch immer die Frage ausging.
         """
+        # Eine Frage nach der anderen. Es gibt nur EIN Antwortfenster
+        # (self.antwort) und EINE offene Karte. Am 28.11. stellte ein
+        # Helfer zwei Befehle gleichzeitig: zwei Fragen, zweimal "ja" --
+        # das erste beantwortete beide Fenster, das zweite fiel ins Leere,
+        # galt als neuer Zuruf und brach die ganze Arbeit ab. Danach
+        # wurde dasselbe ein drittes Mal gefragt.
+        if self._frage_sperre is None:
+            self._frage_sperre = asyncio.Lock()
+        async with self._frage_sperre:
+            # Wer gewartet hat, ist vielleicht schon gedeckt: durch die
+            # Freigabe, die die Frage davor erteilt hat.
+            if self.freigaben.erlaubt(werkzeug, eingabe):
+                print(f"  ~ {werkzeug}: während des Wartens freigegeben")
+                return "ja", ""
+            return await self._nachfragen_einzeln(werkzeug, eingabe)
+
+    async def _nachfragen_einzeln(self, werkzeug: str, eingabe: dict):
         self._frage_eintrag = 0
         entscheidung, wortlaut = "nein", ""
         try:

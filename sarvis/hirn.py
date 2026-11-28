@@ -257,8 +257,15 @@ class Hirn:
         e = eingabe or {}
         if werkzeug in ("Bash", "PowerShell"):
             befehl = str(e.get("command") or "")
-            return (schutz.befehl_stufe(befehl), "befehl_ausfuehren",
-                    {"befehl": befehl})
+            # Die Beschreibung, die das Modell selbst mitgibt, geht mit:
+            # Sie sagt, WOZU der Befehl dient -- das kann kein Muster aus
+            # der Kommandozeile lesen. Vorher wurde sie hier verworfen,
+            # und die Rueckfrage riet aus dem Befehl ("Soll ich einen
+            # Befehl auf zustand.json')) print(...) ausfuehren?", 28.11.).
+            neu = {"befehl": befehl}
+            if str(e.get("description") or "").strip():
+                neu["beschreibung"] = str(e["description"]).strip()
+            return (schutz.befehl_stufe(befehl), "befehl_ausfuehren", neu)
 
         # Sarvis' eigenes Versandwerkzeug. Ein blosser Name ("das
         # Angebot") sucht nur in Eingang und Ablage -- still. Erst ein

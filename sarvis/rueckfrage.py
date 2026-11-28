@@ -252,8 +252,10 @@ _EINGEBAUT = {
                                            "muster": "pattern"}),
     "Grep":       ("ordner_durchsuchen",  {"pfad": "path",
                                            "muster": "pattern"}),
-    "Bash":       ("befehl_ausfuehren",   {"befehl": "command"}),
-    "PowerShell": ("befehl_ausfuehren",   {"befehl": "command"}),
+    "Bash":       ("befehl_ausfuehren",   {"befehl": "command",
+                                           "beschreibung": "description"}),
+    "PowerShell": ("befehl_ausfuehren",   {"befehl": "command",
+                                           "beschreibung": "description"}),
 }
 
 
@@ -347,7 +349,22 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
     if werkzeug == "befehl_ausfuehren":
         # Absicht statt Kommandozeile. Den vollen Befehl vorzulesen war
         # nicht zu beantworten, nur zu ertragen.
-        return f"Soll ich {schutz.absicht(e.get('befehl'))}?"
+        #
+        # Zwei Teile, weil Sascha genau diese zwei wissen will (28.11.):
+        # WAS er vorhat -- am besten in den Worten des Modells, das den
+        # Zweck kennt -- und was dabei PASSIERT (nur lesen, loeschen,
+        # installieren ...). Vorher blieb nur das Raten aus der
+        # Kommandozeile, und "ich weiss meistens nicht, was er genau
+        # ausfuehren will. ich kann es mir nur denken."
+        befehl = e.get("befehl")
+        wirkung = schutz.wirkung(befehl)
+        zweck = schutz.beschreibung_sprechbar(e.get("beschreibung"))
+        if zweck:
+            return f"{zweck}. {wirkung} Darf ich?"
+        was = schutz.absicht(befehl)
+        if "lösch" in was and "gelöscht" in wirkung:
+            wirkung = ""          # "foo löschen? Dabei wird foo gelöscht."
+        return f"Soll ich {was}? {wirkung}".strip()
 
     if werkzeug == "merken":
         return f"Soll ich mir merken: {_kuerzen(e.get('inhalt'))}?"
@@ -987,8 +1004,8 @@ def genauer(werkzeug: str, eingabe: dict) -> str | None:
     if deutsch is not None:
         return genauer(deutsch, umbenannt)
     if werkzeug == "befehl_ausfuehren":
-        return (f"Er würde {schutz.absicht_lang(e.get('befehl'))}. "
-                "Soll ich?")
+        return (f"Im Einzelnen: {schutz.absicht_lang(e.get('befehl'))}. "
+                f"{schutz.wirkung(e.get('befehl'))} Soll ich?")
     if werkzeug in ("datei_lesen", "datei_schreiben", "ordner_ansehen",
                     "ordner_durchsuchen", "datei_schicken"):
         return (f"Es geht um {schutz.sprechbar(e.get('pfad'))}. "

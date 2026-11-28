@@ -1249,7 +1249,7 @@ _ABSICHTEN = (
     (r"^(npm|pnpm|yarn)\s+(install|i|add)\b", "", "Pakete installieren"),
     (r"^pip\s+install\b", "", "Pakete installieren"),
     (r"^(npm|pnpm|yarn)\b", "", "einen npm-Befehl ausführen"),
-    (r"^(python|py)\b", "", "ein Python-Skript ausführen"),
+    (r"^(python3?(\.\d+)?|py)\b", "", "ein Python-Skript ausführen"),
     # Alles Weitere kam beim Bauen des Finanzdashboards vor -- und wurde
     # mangels Muster als nackte Kommandozeile vorgelesen.
     (r"^(for|while|foreach|ForEach-Object)\b", "",
@@ -1257,6 +1257,13 @@ _ABSICHTEN = (
     (r"^if\b", "", "eine Bedingung prüfen"),
     (r"^(cat|head|tail|more)\b", "{} lesen", "eine Datei lesen"),
     (r"^echo\b", "", "etwas ausgeben"),
+    (r"^find\b", "in {} nach Dateien suchen", "nach Dateien suchen"),
+    (r"^sed\b.*\s-i", "", "Text in einer Datei ersetzen"),
+    (r"^(curl|wget)\b", "", "eine Webadresse abrufen"),
+    (r"^(sudo\s+)?systemctl\b", "", "einen Systemdienst steuern"),
+    (r"^(journalctl)\b", "", "das Systemprotokoll lesen"),
+    (r"^(ssh|scp|rsync)\b", "", "mit einem anderen Rechner arbeiten"),
+    (r"^(apt|apt-get)\b", "", "Systempakete verwalten"),
     (r"^(pytest|py\.test)\b", "", "die Tests laufen lassen"),
     (r"^(node|npx)\b", "", "ein Node-Programm ausführen"),
     (r"^ng\b", "", "das Angular-Werkzeug aufrufen"),
@@ -1336,6 +1343,15 @@ def _schritte(befehl: str) -> list:
     # drei sinnlose Schritte ("einen Befehl mit do ausfuehren").
     roh = re.split(r"&&|\|\|", str(befehl or ""))
     schritte = [t.strip() for t in roh if t.strip()]
+    # Ein fuehrendes "cd X;" dagegen IST ein eigener Schritt. Ohne das
+    # Abtrennen wurde aus 'cd /srv/storage/projects/waechter; grep ...'
+    # die Frage "Soll ich einen Befehl auf waechter; im Ordner projects
+    # ausfuehren?" (28.11.) -- der Ordnerwechsel als Ziel verkauft.
+    getrennt = []
+    for t in schritte:
+        m = re.match(r"^(cd\s+[^;]+);\s*(.+)$", t, re.IGNORECASE | re.DOTALL)
+        getrennt += [m.group(1).strip(), m.group(2).strip()] if m else [t]
+    schritte = getrennt
     ohne_cd = [t for t in schritte if not re.match(r"^cd\b", t, re.IGNORECASE)]
     return ohne_cd or schritte or [""]
 
@@ -1373,9 +1389,16 @@ def absicht_lang(befehl: str) -> str:
 
 def _eine_absicht(befehl: str) -> str:
     """Ein einzelner Schritt in Worten."""
-    b = " ".join(str(befehl or "").split())
+    b = _ohne_vorsatz(" ".join(str(befehl or "").split()))
     erster = b.split("|")[0].strip()
     pfade = re.findall(r"[a-zA-Z]:[\\/][^\s\"';|]*", b)
+    if sys.platform != "win32":
+        # Auf Linux gab es hier gar keine Pfade -- der Regex kennt nur
+        # Laufwerksbuchstaben. Uebrig blieb das erste Argument, und das
+        # war bei 'python3 -c "...open('/srv/data/x.json')..."' ein
+        # Stueck Python-Code, das dann vorgelesen wurde.
+        pfade += [x.rstrip(")(,'\"") for x in _POSIX_PFAD.findall(
+            _SCHEMA.sub(" ", b)) if len(x) > 1]
     # "was in X liegt" verlangt Dativ, "X lesen" Akkusativ.
     # Kein voller Pfad? Dann taugt das erste Argument als Ziel.
     teile = erster.split(None, 1)
@@ -1383,13 +1406,27 @@ def _eine_absicht(befehl: str) -> str:
     ziel_dativ = sprechbar(roh, "dativ") if roh else ""
     ziel = sprechbar(roh) if roh else ""
 
+    if re.match(r"^(grep|egrep|rg|ack|ag|findstr|Select-String|sls)\b", erster,
+                re.IGNORECASE):
+        # Das erste Argument einer Suche ist das MUSTER, nicht der Ort.
+        # Vorher: "Soll ich in fail2ban\ suchen?" (28.11.).
+        # Den ganzen Schritt, nicht "erster": Der ist an "|" abgeschnitten,
+        # und das steht bei grep mitten im Muster ("a\\|b").
+        return _suche_sagen(b.split(None, 1)[1] if len(b.split()) > 1 else "", pfade)
+
+    if re.match(r"^(python3?(\.\d+)?|py|node)\s+(-\w+\s+)*-[ce]\b", erster,
+                re.IGNORECASE) and pfade:
+        # Ein Einzeiler mit Code: Vorgelesen wird, WORAN er arbeitet,
+        # nie der Code selbst.
+        return f"mit einem kurzen Skript {sprechbar(pfade[0], 'akkusativ')} auswerten"
+
     for muster, mit_ziel, ohne_ziel in _ABSICHTEN:
         if re.match(muster, erster, re.IGNORECASE):
             if ziel and mit_ziel:
                 dativ = " in {}" in mit_ziel or mit_ziel.startswith("in {}")
                 return mit_ziel.format(ziel_dativ if dativ else ziel)
             return ohne_ziel
-    if ziel and _wie_pfad(roh):
+    if ziel and _wie_pfad(roh) and re.fullmatch(r"[\w./\\:~ -]+", roh):
         return f"einen Befehl auf {ziel} ausführen"
     # Letzter Ausweg: wenigstens das Programm nennen, das gerufen wird.
     # Die Kommandozeile vorzulesen war der Versuch davor und ist an der
@@ -1401,6 +1438,205 @@ def _eine_absicht(befehl: str) -> str:
     return "einen Befehl auf deinem Rechner ausführen"
 
 
+def _suche_sagen(rest: str, pfade: list) -> str:
+    """'grep -rn "a\\|b" ordner' -> 'in ordner nach „a“ und „b“ suchen'."""
+    try:
+        stuecke = shlex.split(rest)
+    except ValueError:
+        stuecke = rest.split()
+    muster = next((w for w in stuecke if w and not w.startswith("-")), "")
+    begriffe = [w for w in re.split(r"\\?\||\s+", muster)
+                if re.fullmatch(r"[\wÄÖÜäöüß.\- ]{2,30}", w)]
+    if 1 <= len(begriffe) <= 3:
+        was = " und ".join(f"„{w}“" for w in begriffe)
+    else:
+        was = "mehreren Begriffen" if "|" in muster else "einem Begriff"
+    wo = f"in {sprechbar(pfade[0], 'dativ')} " if pfade else ""
+    return f"{wo}nach {was} suchen"
+
+
 def kurz_befehl(befehl: str, laenge: int = 90) -> str:
     b = " ".join(str(befehl or "").split())
     return b if len(b) <= laenge else b[: laenge - 1] + "…"
+
+
+
+# --- Was ein Befehl bewirkt ----------------------------------------------
+# Sascha, 28.11.2026: "der user will wissen, was er machen will und evtl
+# was der ausgang dessen ist (programm installieren, datei verschieben,
+# datei loeschen, oder oder oder)". Die Absicht sagt das Erste, diese
+# Funktion das Zweite.
+#
+# Bewusst VORSICHTIG: "Das liest nur" steht nur da, wenn JEDER Schritt
+# auf der Leseliste steht und nichts umgeleitet wird. Wer das hoert,
+# sagt leichter ja -- eine falsche Entwarnung waere schlimmer als gar
+# keine. Was nicht sicher einzuordnen ist, wird auch so gesagt.
+
+_W_LOESCHT = (
+    r"^(rm|rmdir|unlink|shred|del|erase|Remove-Item|ri)\b",
+    r"^find\b.*\s-delete\b",
+    r"^git\s+(clean|reset\s+--hard)\b",
+    r"^docker\s+(rm|rmi|volume\s+rm|image\s+rm|system\s+prune|container\s+prune)\b",
+    r"^docker(-|\s+)compose\b.*\bdown\b.*\s-v\b",
+    r"\b(DROP\s+(TABLE|DATABASE)|DELETE\s+FROM|TRUNCATE)\b",
+    r"\bos\.(remove|unlink|rmdir)\(|\bshutil\.rmtree\(|\.unlink\(",
+)
+_W_INSTALLIERT = (
+    r"^(sudo\s+)?(apt|apt-get|dnf|yum|brew|winget|choco|snap)\s+(install|upgrade|remove|purge)\b",
+    r"^(pip3?|python3?\s+-m\s+pip|uv\s+pip)\s+(install|uninstall)\b",
+    r"^uv\s+(add|remove|sync)\b",
+    r"^(npm|pnpm|yarn)\s+(install|i|add|ci|remove|uninstall)\b",
+    r"^docker\s+pull\b",
+)
+_W_DIENST = (
+    r"^docker(-|\s+)compose\b.*\b(up|down|restart|stop|start|build|kill|rm)\b",
+    r"^docker\s+(run|start|stop|restart|kill|build)\b",
+    r"^(sudo\s+)?systemctl\s+(start|stop|restart|reload|enable|disable)\b",
+    r"^(kill|pkill|killall|Stop-Process|taskkill)\b",
+    r"^(Start-Process|start|nohup|uvicorn|gunicorn|ng\s+serve|npm\s+(run\s+)?start)\b",
+)
+_W_HINAUS = (
+    r"^git\s+push\b",
+    r"^(curl|wget|Invoke-WebRequest|Invoke-RestMethod)\b.*(-X\s*(POST|PUT|DELETE|PATCH)|--data|\s-d\s|\s-F\s|--form|-Method\s+(Post|Put|Delete))",
+    r"^(scp|rsync|sftp|ssh)\b",
+)
+_W_VERSCHIEBT = (
+    r"^(mv|cp|Move-Item|Copy-Item|move|copy|ren|Rename-Item|rsync)\b",
+)
+_W_AENDERT = (
+    r"^(Set-Content|Add-Content|Out-File|Clear-Content|New-Item|tee|touch|mkdir|md|ln|chmod|chown|truncate)\b",
+    r"^sed\b.*\s-i",
+    r"^git\s+(commit|checkout|switch|merge|rebase|pull|stash|add|restore|reset|tag|cherry-pick|am|apply)\b",
+    r"\bopen\([^)]*,\s*['\"][wax]",
+    r"\.write_(text|bytes)\(|\.write\(|json\.dump\(",
+    r"\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|ALTER\s+TABLE|CREATE\s+TABLE)\b",
+)
+# Programme, die nur hinsehen. Pipe-Verben zaehlen mit, weil jeder Teil
+# einer Pipe einzeln geprueft wird.
+_W_LIEST = (
+    r"^(ls|dir|tree|pwd|cd|cat|head|tail|less|more|wc|stat|file|du|df|free|uptime|date|whoami|id|hostname|uname|env$|printenv|which|where|type|echo|printf|true)\b",
+    r"^(grep|egrep|rg|ack|ag|sort|uniq|cut|tr|column|jq|yq|diff|cmp|basename|dirname|realpath|readlink|nl|fold|xxd|od|md5sum|sha256sum|base64)\b",
+    r"^sed\b(?!.*\s-i)",
+    r"^awk\b(?!.*(system\(|>))",
+    r"^find\b(?!.*\s-(delete|exec|execdir|ok|fprint))",
+    r"^(ps|top\s+-b|pgrep|lsof|ss|netstat|ip\s+(a|addr|r|route)|nvidia-smi|lsblk|mount$|journalctl)\b",
+    r"^docker\s+(ps|logs|inspect|images|stats|version|info)\b",
+    r"^docker(-|\s+)compose\b.*\b(ps|logs|config|images|ls)\b(?!.*\b(up|down|restart|stop|start|build|kill|rm)\b)",
+    r"^(sudo\s+)?systemctl\s+(status|is-active|is-enabled|list-units|list-timers|cat|show)\b",
+    r"^git\s+(status|log|diff|show|branch|remote|rev-parse|ls-files|blame|describe)\b",
+    r"^(Get-\w+|Select-Object|Sort-Object|Format-\w+|Measure-Object|Out-String|Select-String|Test-Path|Resolve-Path|Split-Path|gci)\b",
+    r"^(python3?|py|node)\s+(--version|-V|version)\b",
+)
+# Ein Einzeiler, der nur liest -- Code wird nicht ausgefuehrt, nur
+# angesehen. Alles, was schreiben, starten oder ins Netz gehen kann,
+# macht ihn zum "unbekannten Skript".
+_W_SKRIPT_HEIKEL = re.compile(
+    r"subprocess|os\.system|os\.popen|\bexec\(|\beval\(|requests\.|urllib|"
+    r"socket|http\.client|shutil|os\.(remove|unlink|rename|replace|mkdir|"
+    r"makedirs|chmod)|\.write|open\([^)]*,\s*['\"][wax+]|json\.dump\(|"
+    r"sqlite3|child_process|fs\.(write|unlink|rm|rename|mkdir)|fetch\(",
+    re.IGNORECASE)
+
+
+def _ziel_in(teil: str) -> str:
+    pfade = pfade_im_befehl(teil)
+    return sprechbar(pfade[-1]) if pfade else ""
+
+
+def _ohne_vorsatz(teil: str) -> str:
+    """'sudo rm x', 'xargs -0 rm', 'nohup x', 'FOO=1 rm' -> der eigentliche Befehl."""
+    alt = None
+    while alt != teil:
+        alt = teil
+        teil = re.sub(r"^(sudo(\s+-\S+)*|xargs(\s+-\S+)*|nohup|time|nice(\s+-n\s*\d+)?"
+                      r"|timeout\s+\S+|env|\w+=\S*)\s+", "", teil).strip()
+    return teil
+
+
+def wirkung(befehl: str) -> str:
+    """Ein Satz: Was passiert, wenn dieser Befehl laeuft?
+
+    Der staerkste Eingriff gewinnt: Wer liest UND loescht, loescht.
+    """
+    b = " ".join(str(befehl or "").split())
+    if not b:
+        return ""
+    # Zerlegt wird ohne den Inhalt von Anfuehrungszeichen -- sonst
+    # zerfaellt 'grep "a\\|b" x' an der Pipe im Muster. Was IN den
+    # Zeichen steht (sh -c "rm x", Python-Code), pruefen die Muster ueber
+    # den ganzen Befehl, und ein "sh -c" steht auf keiner Leseliste.
+    ohne_text = re.sub(r'"(?:\\.|[^"\\])*"|\'[^\']*\'', '"…"', b)
+    teile = [_ohne_vorsatz(t) for t in _zerlegen(ohne_text)]
+
+    def trifft(muster, im_ganzen=False):
+        ziele = [b] if im_ganzen else teile
+        return [t for t in ziele
+                if any(re.search(m, t, re.IGNORECASE) for m in muster)]
+
+    # Nur, wenn der Text in Anfuehrungszeichen wirklich als Befehl
+    # laeuft (sh -c, ssh host "..."). Sonst schlug 'echo "a|rm b"' Alarm.
+    shell_innen = re.search(r"\b(sh|bash|zsh|dash|su)\b\s+(-\w+\s+)*-c\b|^ssh\b", b)
+    innen = [] if not shell_innen else [_ohne_vorsatz(t) for t in _zerlegen(
+        " ".join(re.findall(r'"([^"]*)"|\'([^\']*)\'', b) and
+                 [x for paar in re.findall(r'"([^"]*)"|\'([^\']*)\'', b) for x in paar if x]))]
+    treffer = (trifft(_W_LOESCHT) or trifft(_W_LOESCHT[-2:], im_ganzen=True)
+               or [t for t in innen if any(re.search(m, t, re.IGNORECASE)
+                                            for m in _W_LOESCHT[:5])])
+    if treffer:
+        wo = _ziel_in(treffer[0])
+        return (f"Dabei wird {wo} gelöscht." if wo
+                else "Dabei wird etwas gelöscht.")
+    if trifft(_W_INSTALLIERT):
+        return "Dabei wird ein Programm oder Paket installiert oder entfernt."
+    if trifft(_W_HINAUS):
+        return "Dabei geht etwas an einen anderen Rechner oder Dienst hinaus."
+    if trifft(_W_DIENST):
+        return "Dabei wird ein Programm oder Dienst gestartet, gestoppt oder neu gestartet."
+    treffer = trifft(_W_VERSCHIEBT)
+    if treffer:
+        return "Dabei werden Dateien verschoben oder kopiert."
+    umgeleitet = [z for z in _umleitungsziele(b)
+                  if z.strip("\"'") not in ("/dev/null", "nul", "$null", "&1", "&2")
+                  and not z.startswith("&")]
+    if umgeleitet:
+        return f"Dabei wird in {sprechbar(umgeleitet[0].strip(chr(34) + chr(39)))} geschrieben."
+    if trifft(_W_AENDERT) or trifft(_W_AENDERT[3:], im_ganzen=True):
+        return "Dabei werden Dateien verändert."
+
+    def liest(t: str) -> bool:
+        if any(re.match(m, t, re.IGNORECASE) for m in _W_LIEST):
+            return True
+        # Python-/Node-Einzeiler: harmlos nur ohne alles, was handeln kann.
+        if re.match(r"^(python3?(\.\d+)?|py|node)\s+(-\w+\s+)*-[ce]\b", t, re.IGNORECASE):
+            return not _W_SKRIPT_HEIKEL.search(t)
+        return False
+
+    # Den GANZEN Befehl fuer Einzeiler, damit Code mit ";" darin nicht
+    # in Bruchstuecke zerfaellt, die einzeln harmlos aussehen.
+    if re.match(r"^(python3?(\.\d+)?|py|node)\s+(-\w+\s+)*-[ce]\b", b, re.IGNORECASE):
+        if not _W_SKRIPT_HEIKEL.search(b):
+            return "Das liest nur, verändert wird nichts."
+        return "Was das Skript genau tut, kann ich am Befehl nicht sicher ablesen."
+    if teile and all(liest(t) for t in teile):
+        return "Das liest nur, verändert wird nichts."
+    return "Ob dabei etwas verändert wird, kann ich am Befehl nicht sicher ablesen."
+
+
+def beschreibung_sprechbar(text) -> str:
+    """Die Beschreibung des Modells -- vorlesbar gemacht, oder "".
+
+    Sie ist die beste Quelle fuer das WOZU, aber sie kommt vom Modell:
+    Steht doch ein Pfad oder Code darin, wird der Pfad zum Ordnernamen
+    und Code verworfen -- dann gilt die eigene Deutung.
+    """
+    t = " ".join(str(text or "").split()).strip().rstrip(".!:;")
+    if not t or len(t) > 160:
+        return ""
+    # Code oder Kommandozeile statt Beschreibung? Dann lieber nicht.
+    if re.search(r"[`$|<>{}\[\]=]|&&|\s--?\w|\w\(", t):
+        return ""
+    t = _POSIX_PFAD.sub(lambda m: sprechbar(m.group(1)), t)
+    t = re.sub(r"[a-zA-Z]:[\\/][^\s\"';|]*", lambda m: sprechbar(m.group(0)), t)
+    if not re.search(r"[A-Za-zÄÖÜäöüß]{3}", t):
+        return ""
+    return t[0].upper() + t[1:]
