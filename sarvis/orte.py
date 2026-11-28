@@ -220,10 +220,3 @@ VERLAUF_ORDNER = _aus_umgebung(
     "SARVIS_VERLAUF",
     Path.home() / ".claude" / "projects" / _verlauf_slug(WURZEL),
 )
-
-# --- Windows-Reste --------------------------------------------------------
-# Bleibt stehen, damit hinweis.py und einrichten.py importierbar bleiben.
-# Auf Linux zeigt es ins Leere, und das ist folgenlos: hinweis.py prueft
-# vorher sys.platform, einrichten.py wird auf dem Server nicht gerufen.
-VERKNUEPFUNG = (Path.home() / "AppData/Roaming/Microsoft/Windows"
-                / "Start Menu/Programs/Sarvis.lnk")

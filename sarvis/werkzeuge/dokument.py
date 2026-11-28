@@ -5,11 +5,8 @@ wird gesprochen. Es gibt aber Antworten, die gesprochen nichts wert
 sind -- eine Aufstellung mit acht Posten, eine Anleitung in Schritten,
 ein Angebot, das jemand behalten soll. Dafuer sind diese drei Werkzeuge.
 
-DIE ABGRENZUNG, dieselbe Linie wie in kacheln.py und bericht.py, um
-zwei Faelle erweitert:
+DIE ABGRENZUNG, dieselbe Linie wie in bericht.py:
 
-    kachel_zeigen       Ein paar Zeilen neben der Engine, im
-                        Vorbeigehen. Zwoelf Datenpunkte, keine Struktur.
     blatt_zeigen        Eine formatierte Antwort im Gespraech:
                         Ueberschriften, Listen, eine kleine Tabelle.
                         Bleibt Text, wird nichts, was auf der Platte

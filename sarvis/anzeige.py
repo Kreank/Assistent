@@ -1,13 +1,16 @@
 """Zustandsmeldungen an die Anzeige.
 
-Zwoelf Ereignisarten und eine Frage mit Antwort -- mehr ist die Naht
+Zehn Ereignisarten und eine Frage mit Antwort -- mehr ist die Naht
 zwischen Sarvis und dem, was man von ihm sieht, nicht. Genau deshalb
 laesst sie sich ins Netz verlegen: Sie ist schon ein Protokoll, es
 stand nur bisher auf einem UDP-Socket zu localhost.
 
     zustand    pegel       untertitel   verschieben
     nachhoeren hintergrund browser      browser_zu
-    kachel     kachel_weg  werkzeug     freigabe
+    werkzeug   freigabe
+
+(Die Kacheln -- kachel, kachel_weg -- sind am 28.11.2026 entfallen:
+Was sie zeigten, ist heute ein Markdown-Blatt im Gespraech.)
 
 DER TRAEGER IST AUSTAUSCHBAR
 
@@ -31,24 +34,23 @@ Was der Traeger dabei nachbauen MUSS, weil der ganze Rest darauf beruht:
 
 FAST ALLES SIND ZUSTAENDE, KEINE AENDERUNGEN
 
-zustand, pegel, untertitel, nachhoeren, freigabe, hintergrund und selbst
-kachel (immer der ganze Inhalt) heilen sich beim naechsten Senden von
+zustand, pegel, untertitel, nachhoeren, freigabe und hintergrund
+heilen sich beim naechsten Senden von
 selbst. Ein verlorenes Datagramm kostet ein Bild, mehr nicht.
 
-Drei Ausnahmen, bei denen Verlust bleibt -- heute unauffaellig, weil
+Zwei Ausnahmen, bei denen Verlust bleibt -- heute unauffaellig, weil
 Loopback-UDP praktisch nichts verliert, ueber Netz aber nicht mehr:
 
     werkzeug      ein Ereignis, kein Zustand: verloren = nie gezeigt
-    kachel_weg    verloren -> eine Zustandskachel steht fuer immer
     verschieben   ein Umschaltbefehl: verloren -> beide Seiten uneins
 
 DAS STROM-FELD
 
 Sarvis soll ansprechbar bleiben, waehrend er arbeitet. Damit gibt es
 kuenftig mehr als einen Vorgang gleichzeitig: das Gespraech und n
-Auftraege. Von den zwoelf Arten trug bisher nur die Kachel eine
-Identitaet ("zweimal 'finanzen' heisst dieselbe Kachel mit neuem
-Inhalt"), und genau das ist das Muster, dem die anderen folgen muessen.
+Auftraege. Eine Identitaet trug bisher nur das Blatt (zweimal dieselbe
+kennung heisst dasselbe Blatt mit neuem Inhalt), und genau das ist das
+Muster, dem die anderen folgen muessen.
 
 Deshalb tragen zustand, untertitel, hintergrund und werkzeug jetzt ein
 optionales strom -- leer heisst "das Gespraech". Die heutige Anzeige
@@ -59,7 +61,7 @@ Deckkraft, Beschriftung, Boegen oder Balken). Ein strom-Feld dort spaeter
 einzufuehren hiesse, paintEvent und die Farbtabellen gleichzeitig
 anzufassen -- also genau die Stelle, an der der Sarvis-Look sitzt.
 
-Die Grenze verlaeuft dort, wo hud.py sie schon gezogen hat: "Der Ring in
+Die Grenze verlaeuft dort, wo das fruehere hud.py sie schon gezogen hat: "Der Ring in
 der Mitte gehoert IHM, diese Ecke der Arbeit im Hintergrund." Der Ring
 bleibt das Gespraech. Was arbeitet, bekommt einen Namen.
 """
@@ -85,22 +87,6 @@ ADRESSE = ("127.0.0.1", 49731)
 # an einem Ausschlag unterscheidet.
 PEGEL_JE_SEKUNDE = 50
 
-# Wie viele Datenpunkte je Form hoechstens mitgehen. Siehe kachel(),
-# warum das nicht eine Zahl fuer alle ist.
-PUNKTE_DECKEL = {
-    "liste": 12, "blasen": 12, "vergleich": 12, "text": 12,
-    "balken": 24,       # zwei Jahre Monatswerte
-    "torte": 8,         # mehr Tortenstuecke unterscheidet niemand
-    "kategorien": 30,   # gruppiert, also lesbar auch bei vielen
-    # Die beiden Graphen haengen nicht an der Lesbarkeit, sondern an der
-    # Hoehe: Gemessen faechert ein Knoten auf 24 Ziele auf und die
-    # Kachel wird 498 Raster hoch -- bei 30 waeren es 582 und damit
-    # hoeher als die Engine mit 548. Beim Ablauf sind 10 einzeilige
-    # Kaesten 518 Raster.
-    "fluss": 24,
-    "ablauf": 10,
-}
-
 # Wie viel Text ein Markdown-Blatt hoechstens traegt.
 #
 # Der Draht laesst 4 MB je Nachricht durch (netz/server.py,
@@ -121,7 +107,7 @@ FRAGT = "fragt"
 # Die Anzeige, die gerade gilt.
 #
 # Drei Werkzeugmodule bauten sich bisher jeweils ihre EIGENE
-# Anzeige(config.ANZEIGE) -- kacheln.py, bericht.py, programme.py. Auf
+# Anzeige(config.ANZEIGE) -- die frueheren Kacheln, bericht.py, programme.py. Auf
 # einem Rechner war das gleichgueltig: Jede oeffnete einen UDP-Socket
 # zum selben Fenster, und Sockets sind billig.
 #
@@ -502,60 +488,6 @@ class Anzeige:
         """Ein Blatt zuklappen."""
         self._senden(art="blatt_weg", kennung=str(kennung))
 
-    def kachel(self, name: str, kopf: str, punkte, sorte: str = "antwort",
-               gross: str = "", stand: str = "", sekunden: float = 0.0,
-               form: str = "liste", spalten=()) -> None:
-        """Eine Kachel neben der Engine zeigen -- oder ihren Inhalt ersetzen.
-
-        name ist die Identitaet, nicht die Ueberschrift: Zweimal "finanzen"
-        heisst dieselbe Kachel mit neuem Inhalt, nicht zwei uebereinander.
-
-        sorte trennt die beiden Lebensdauern. Eine "antwort" gehoert zu
-        einem Satz und geht nach einer Weile von selbst; ein "zustand"
-        gehoert zu etwas, das laeuft, und bleibt stehen, bis er endet.
-
-        punkte sind DATENPUNKTE, keine fertigen Zeilen:
-        {"text": "Wohnen", "wert": "1.098,00", "zahl": 1098.0}. Aus "zahl"
-        wird die Laenge des Balkens, und daran erkennt die Kachel spaeter,
-        welchen Posten Sarvis gerade nennt. Wer hier Text schickt, kann
-        weder zeichnen noch hervorheben.
-        """
-        # Erst kappen, dann senden -- und die Zahl der Weggelassenen
-        # mitschicken. Ohne sie waere die Kuerzung STUMM: Die Kachel
-        # rechnet Knoten- und Gruppensummen aus dem, was ankommt, und
-        # zeigt sie, als waeren es alle. Bei einer Liste fehlen dann nur
-        # Zeilen; bei einem Fluss steht eine falsche Zahl da.
-        alle = list(punkte or [])
-        deckel = PUNKTE_DECKEL.get(str(form or "liste"), 12)
-        behalten = alle[:deckel]
-        self._senden(art="kachel", name=str(name), sorte=str(sorte),
-                     kopf=str(kopf), gross=str(gross), stand=str(stand),
-                     weggelassen=len(alle) - len(behalten),
-                     # Der Deckel haengt an der Form. Zwoelf reichen zum
-                     # Vorbeigehen -- aber ein Balkendiagramm ueber zwoelf
-                     # Monate braucht genau zwoelf, und eine Kategorien-
-                     # liste vertraegt mehr, weil sie gruppiert ist.
-                     #
-                     # Am Datagramm liegt es nicht: Gemessen sind 150
-                     # Buchungen 24.570 Bytes gegen einen harten Deckel
-                     # von 65.507. Es liegt an der Lesbarkeit, und die
-                     # ist je Form verschieden.
-                     punkte=behalten,
-                     # Die Form entscheidet, WIE gemalt wird -- Liste,
-                     # Gespraechsblasen, zwei Spalten mit Differenz oder
-                     # Fliesstext. Die Spaltennamen sind Inhalt, keine
-                     # Gestaltung: Welcher Monat rechts steht, weiss nur
-                     # der Aufrufer.
-                     form=str(form or "liste"),
-                     spalten=[str(x) for x in (spalten or [])][:2],
-                     sekunden=round(float(sekunden), 1))
-        _mitschreiben("kachel", {
-            "name": str(name), "sorte": str(sorte), "kopf": str(kopf),
-            "gross": str(gross), "stand": str(stand),
-            "weggelassen": len(alle) - len(behalten), "punkte": behalten,
-            "form": str(form or "liste"),
-            "spalten": [str(x) for x in (spalten or [])][:2]})
-
     def befehl(self, art: str, **felder) -> None:
         """Einen Befehl an die Oberflaechen schicken, die ihn ausfuehren.
 
@@ -618,10 +550,6 @@ class Anzeige:
         war.
         """
         return hasattr(self._traeger, "wie_viele")
-
-    def kachel_weg(self, name: str) -> None:
-        """Eine Kachel ausblenden lassen -- der Auftrag ist fertig."""
-        self._senden(art="kachel_weg", name=str(name))
 
     def werkzeug(self, name: str, aktiv: bool = True,
                  strom: str = "") -> None:

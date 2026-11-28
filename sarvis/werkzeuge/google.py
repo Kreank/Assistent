@@ -819,8 +819,8 @@ def _fehlt():
     return {"content": [{"type": "text", "text":
             "Der Google-Zugang ist abgelaufen — im Testing-Modus passiert "
             "das alle sieben Tage. Sag dem Nutzer, dass die Neuanmeldung "
-            "auf dem Server nachgeholt werden muss; die Windows-Datei "
-            "google_anmelden.bat hilft dabei nicht."}],
+            "auf dem Server nachgeholt werden muss "
+            "(einsatz/google_anmelden_server.py)."}],
             "is_error": True}
 
 

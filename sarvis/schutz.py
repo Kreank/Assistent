@@ -19,7 +19,6 @@ tragen wuerde.
 """
 import os
 import re
-import sys
 import shlex
 from pathlib import Path
 
@@ -455,13 +454,9 @@ def pfade_im_befehl(befehl: str, bezug: str | None = None) -> list[str]:
     """
     b = _SCHEMA.sub(" ", str(befehl or ""))
     treffer = re.findall(r"[a-zA-Z]:[\\/][^\s\"';|]*", b)
-    if sys.platform == "win32":
-        treffer += [
-            f"{lw.upper()}:/{rest}"
-            for lw, rest in re.findall(r"(?<![\w/])/([a-zA-Z])/([^\s\"';|]*)", b)
-        ]
-    else:
-        treffer += _POSIX_PFAD.findall(b)
+    # (Die Git-Bash-Schreibweise "/d/x" fuer "D:/x" wurde nur unter
+    # Windows umgedeutet; der Zweig ist am 28.11.2026 entfallen.)
+    treffer += _POSIX_PFAD.findall(b)
     # Relative Pfade gegen den Ordner aufloesen, in dem der Befehl
     # wirklich landet. Nicht resolve() -- das macht _unter() selbst, und
     # es soll hier keine Datei angefasst werden, nur gerechnet.
@@ -811,7 +806,7 @@ def _umleitungsziele_genau(befehl: str) -> list[str]:
 # ihren Ordner zwischen den Aufrufen; hier wird derselbe Stand mitgefuehrt.
 #
 # Startwert ist Sarvis' eigener Ordner: Von dort wird er gestartet
-# (starten.bat), und genau dort landet ein Befehl, vor dem kein "cd"
+# (working_dir im Container), und genau dort landet ein Befehl, vor dem kein "cd"
 # stand. Das ist keine Annahme, sondern der Ort, an dem der Prozess laeuft.
 _arbeitsordner = str(config.WURZEL)
 
@@ -820,19 +815,18 @@ _CD = re.compile(r"^(?:cd|chdir|Set-Location|sl)\s+(?:-Path\s+)?(.+)$",
 
 
 def _laufwerksform(pfad: str) -> str:
-    """Git-Bash-Schreibweise in Laufwerksform -- "/d/x" wird "D:/x".
+    """Frueher: Git-Bash-Schreibweise in Laufwerksform ("/d/x" -> "D:/x").
 
-    Nur auf Windows. Auf Linux ist "/a/x" ein gewoehnlicher Pfad, und
+    Das galt nur unter Windows und ist entfallen; die Funktion reicht den
+    Pfad unveraendert durch und bleibt nur fuer ihre Aufrufer stehen.
+    Auf Linux ist "/a/x" ein gewoehnlicher Pfad, und
     die Umdeutung machte daraus "A:/x" -- fuer PosixPath ein RELATIVER
     Pfad, der am Arbeitsordner angehaengt wurde. Gemessen am 11.11.2026:
     _im_entwicklungsbereich('/a/../../etc') -> True, weil daraus
     '<projekt>/A:/../../etc' wurde, also ein Ort im Projektbaum.
     Dieselbe Weiche wie in pfade_im_befehl.
     """
-    if sys.platform != "win32":
-        return pfad
-    treffer = re.match(r"^/([a-zA-Z])/(.*)$", str(pfad or ""))
-    return f"{treffer.group(1).upper()}:/{treffer.group(2)}" if treffer else pfad
+    return pfad
 
 
 def arbeitsordner() -> str:
@@ -1602,13 +1596,12 @@ def _eine_absicht(befehl: str) -> str:
     b = _ohne_vorsatz_text(" ".join(str(befehl or "").split()))
     erster = b.split("|")[0].strip()
     pfade = re.findall(r"[a-zA-Z]:[\\/][^\s\"';|]*", b)
-    if sys.platform != "win32":
-        # Auf Linux gab es hier gar keine Pfade -- der Regex kennt nur
-        # Laufwerksbuchstaben. Uebrig blieb das erste Argument, und das
-        # war bei 'python3 -c "...open('/srv/data/x.json')..."' ein
-        # Stueck Python-Code, das dann vorgelesen wurde.
-        pfade += [x.rstrip(")(,'\"") for x in _POSIX_PFAD.findall(
-            _SCHEMA.sub(" ", b)) if len(x) > 1]
+    # Der Regex darueber kennt nur Laufwerksbuchstaben. Ohne diese Zeile
+    # blieb das erste Argument uebrig, und das war bei
+    # 'python3 -c "...open('/srv/data/x.json')..."' ein Stueck
+    # Python-Code, das dann vorgelesen wurde.
+    pfade += [x.rstrip(")(,'\"") for x in _POSIX_PFAD.findall(
+        _SCHEMA.sub(" ", b)) if len(x) > 1]
     # "was in X liegt" verlangt Dativ, "X lesen" Akkusativ.
     # Kein voller Pfad? Dann taugt das erste Argument als Ziel.
     teile = erster.split(None, 1)

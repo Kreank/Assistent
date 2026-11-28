@@ -343,9 +343,6 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
         return (f"Soll ich {schutz.sprechbar(pfad)} "
                 f"{vorhanden or 'anlegen'}?")
 
-    if werkzeug == "programm_beenden":
-        return f"Soll ich {_kuerzen(e.get('name'), 40)} wirklich beenden?"
-
     if werkzeug == "befehl_ausfuehren":
         # Absicht statt Kommandozeile. Den vollen Befehl vorzulesen war
         # nicht zu beantworten, nur zu ertragen.

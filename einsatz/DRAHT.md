@@ -18,9 +18,9 @@ meldet jede Abweichung. Es gab kurzzeitig zwei
 Papiere über dieses Protokoll; nach fünf Minuten fehlten im zweiten
 bereits drei Felder. Dagegen hilft keine Sorgfalt, sondern eine Prüfung.
 
-Der **Look** steht nicht hier, sondern in `sarvis/hud.py` (1094 Zeilen)
-und `sarvis/kachel.py` (2766). `web/sarvis.js` ist eine vollständige
-Übersetzung davon und die praktischere Vorlage.
+Der **Look** steht nicht hier. Die Vorlage ist `web/sarvis.js` mit
+`web/index.html`. (Die Windows-Anzeige `hud.py`/`kachel.py` ist seit
+28.11.2026 nur noch im Zweig `windows-stand-2026-11-28` zu finden.)
 
 ---
 
@@ -131,8 +131,6 @@ Art dazu, lange bevor alle drei Oberflächen sie kennen. `radio` und
 | `hintergrund` | `zeilen`, `gesamt`, `seit`, `fertig` | was nebenher arbeitet |
 | `werkzeug` | `name`, `aktiv`, `strom` | ein Werkzeug leuchtet auf |
 | `freigabe` | `text`, `sekunden` | was gerade ohne Rückfrage durchgeht |
-| `kachel` | `name`, `sorte`, `kopf`, `gross`, `stand`, `punkte`, `form`, `spalten`, `weggelassen`, `sekunden` | eine Datenkachel |
-| `kachel_weg` | `name` | Kachel ausblenden |
 | `blatt` | `kennung`, `sorte`, `titel`, `adresse`, `inhalt`, `datei`, `bytes`, `sekunden`; optional `mime`, `seiten`, `pdf`, `vorschau` | etwas zum Lesen |
 | `blatt_weg` | `kennung` | Blatt zuklappen |
 | `geplant` | `eintraege` | Timer und geplante Aufgaben — immer die ganze Liste, Form wie `GET /geplant` |
@@ -174,49 +172,19 @@ dabei weiterreden.
 Eine Oberfläche ohne Platz dafür überspringt benannte Ströme einfach.
 Die Weboberfläche tut genau das: `if (m.strom) break;`
 
-### Kacheln
+### Kacheln — entfallen seit 28.11.2026
 
-`name` ist die **Identität**, nicht die Überschrift: Zweimal `finanzen`
-heißt dieselbe Kachel mit neuem Inhalt, nicht zwei übereinander.
-
-`sorte` bestimmt Farbe und Lebensdauer:
-
-| `sorte` | Farbe | Lebensdauer |
-|---|---|---|
-| `antwort` | rgb(255,179,71) | `sekunden`, Vorgabe 45 |
-| `zustand` | rgb(126,224,168) | bleibt bis `kachel_weg` |
-
-`punkte` sind Datenpunkte, keine fertigen Zeilen:
-
-```json
-{ "text": "Wohnen", "wert": "1.098,00", "zahl": 1098.0 }
-```
-
-Aus `zahl` wird die Länge eines Balkens **hinter** der Schrift, nicht
-daneben. Weitere Felder je nach `form`: `wert2` und `zahl2` (Vergleich),
-`gruppe` (Kategorien), `von`/`nach` (Fluss, Ablauf), `von_mir` (Blasen).
-
-`form` ist eine von neun: liste · blasen · vergleich · text · balken ·
-torte · kategorien · fluss · ablauf. Unbekanntes fällt auf `liste`
-zurück. `spalten` (höchstens zwei) beschriftet die Spalten bei `vergleich`.
-
-`weggelassen` sagt, wie viele Punkte der Server abgeschnitten hat.
-**Das gehört angezeigt** („und 3 weitere"): Sonst ist die Kürzung stumm,
-und die Kachel behauptet Vollständigkeit. Die Deckel je Form stehen in
-`sarvis/anzeige.py` (`PUNKTE_DECKEL`) und hängen an der Lesbarkeit, nicht
-an der Übertragung.
-
-**Kacheln dürfen nicht anklickbar sein.** Keine Stilfrage: Im
-ursprünglichen Sarvis steht dafür ein eigenes Fensterflag mit der
-Begründung „kein Klick, der an der Rückfrage vorbeiläuft". Gehandelt
-wird über Sarvis, nicht am Bild vorbei. Auf einem Touchscreen ist ab Werk
-alles anklickbar — die Sicherung muss also **aktiv** wiederhergestellt
-werden, sonst verschwindet sie lautlos.
+Die Arten `kachel` und `kachel_weg` gibt es nicht mehr; der Server
+schickt sie nicht, und im Verlauf steht kein Eintrag der Sorte `kachel`
+mehr (die alten wurden in Markdown-Blätter umgewandelt). Was eine Kachel
+zeigte, kommt heute als `blatt` der Sorte `markdown`; Diagramme als
+`blatt` der Sorte `html` (Seite) oder aus dem Werkraum. Eine Oberfläche
+kann ihre Kachel-Darstellung ersatzlos löschen. Einzelheiten:
+`einsatz/AENDERUNG-KACHELN-2026-11-28.md`.
 
 ### Blätter
 
-Ein Blatt ist, was gelesen statt gehört wird. Die Kachel ist zu klein
-dafür (rund 290 Punkte breit, zwölf Datenpunkte), der Untertitel ist
+Ein Blatt ist, was gelesen statt gehört wird — der Untertitel ist
 eine Zeile. Vier Sorten, ein Kasten:
 
 | `sorte` | wo der Inhalt steckt | wie er gezeigt wird |
@@ -239,7 +207,7 @@ kommt deshalb nicht an den Geräteschlüssel dieser Oberfläche. Unter
 bietet der eingebettete Rahmen das nicht an, bleibt „Im Browser
 öffnen“. `/offen/` braucht nichts.
 
-`kennung` ist die **Identität**, wie `name` bei der Kachel: Zweimal
+`kennung` ist die **Identität**: Zweimal
 dieselbe heißt dasselbe Blatt mit neuem Inhalt, nicht zwei
 übereinander. `sekunden` ist die Lebensdauer, 0 heißt „bis
 `blatt_weg`".
@@ -661,7 +629,7 @@ verlorene kostet ein Bild, die nächste heilt es.
 
 **Nicht zugesagt: dass jede ankommt.** Bei schlechter Verbindung staut
 der Server und dampft dann ein. Was verloren bleiben würde (`werkzeug`,
-`kachel_weg`, `verschieben`), überlebt vollständig; vom Rest bleibt je
+`verschieben`, `eintrag`), überlebt vollständig; vom Rest bleibt je
 Art, Name und Strom der **neueste** Stand. Eine Oberfläche darf also
 nicht darauf bauen, jeden Zwischenwert zu sehen — wohl aber darauf, dass
 der letzte Stand stimmt.
@@ -1049,7 +1017,6 @@ nur in der Wechselsekunde vor).
 | `sarvis` | `blatt` | Titel | alle Felder des `blatt` (`kennung`, `sorte`, `titel`, `adresse`, `inhalt`, `datei`, `bytes`, dazu die Begleitfelder `mime`, `seiten`, `pdf`, `vorschau`, soweit vorhanden) |
 | `sarvis` | `auftrag` | Statuskarte eines Hintergrundauftrags, mehrzeilig (Laufzeit, Aufgabe, zuletzt erledigt, als Nächstes) — **dieselbe `id` wird laufend ersetzt** | `nummer`, `zustand` (`läuft`, `fertig`, `gestoppt`, `abgebrochen`), `projekt`; seit 13.11.2026 zusätzlich `seit` (Start, Unix-Sekunden), `schritte` (Modellzüge bisher), `pensum` (Höchstzahl, derzeit 250) — **können fehlen**, dann unbestimmter Balken |
 | `sarvis` | `formular` | Titel | `kennung`, `fragen` (Liste aus `nr`, `titel`, `frage`), `auftrag`, `projekt`, `offen`, nach dem Abschicken `antworten` (`{"<nr>": "Text"}`) |
-| `sarvis` | `kachel` | Kopfzeile | alle Felder der `kachel` außer `sekunden` |
 | `sarvis` | `denken` | Zusammenfassung für die zugeklappte Zeile: „Denkt nach …“ solange es läuft, danach z. B. „Gedanken · 3 Schritte · 4 s“ — **dieselbe `id` wird laufend ersetzt** (seit 14.11.2026) | `fertig` (bool), `abgebrochen` (bool, optional), `seit` (Unix-Sekunden), `dauer` (s), `schritte`: Liste, je Schritt `art` = `gedanke` (`text`: Überlegung, deutsch, kann kurz englisch sein und wird ersetzt) oder `werkzeug` (`id`, `titel` wie „Termine ansehen“, `text` = Eingabe in einer Zeile, `stand` = `läuft`·`fertig`·`fehler`, `ergebnis` = Auszug bis 220 Zeichen, sobald da). Steht zwischen Zuruf und Antwort. **Zugeklappt anzeigen**, aufklappbar; Aufgeklappt-Zustand über Ersetzungen hinweg halten. Ein Zug ohne Denken und ohne Werkzeug hat keinen. |
 | `system` | `text` | Hinweis des Systems („keine Antwort — …“) | `{}` |
 | `system` | `text` | „Geplante Aufgabe 7: …“ — eine geplante Aufgabe ist fällig und läuft; die Antwort folgt als `sarvis`/`text` (seit 13.11.2026) | `{}` |
@@ -1063,13 +1030,11 @@ hat, zeigt den Untertitel als vorläufige Blase und ersetzt sie durch den
 `eintrag`. (Die Web-App: `#live`, gelöscht bei `eintrag` von `sarvis` oder
 `zustand: ruhig`.)
 
-**Karten.** Blatt und Kachel kommen weiterhin als `blatt`/`kachel` für die
-Bühne — und zusätzlich als `eintrag`, damit sie im Verlauf stehen bleiben.
-Dieselbe Kachel (`name`) oder dasselbe Blatt (`kennung`) mehrmals im selben
-Zug ist **ein** Eintrag mit neuem Stand. Zustandskacheln (`sorte: zustand`)
-kommen nicht in den Verlauf. Die Regeln der Bühne gelten auch in der
-Karte: **Kacheln nicht anklickbar**, `adresse` nur `/blatt/…`, Markdown
-nur über den eigenen Wandler, nie als HTML.
+**Karten.** Ein Blatt kommt weiterhin als `blatt` für die Bühne — und
+zusätzlich als `eintrag`, damit es im Verlauf stehen bleibt. Dasselbe
+Blatt (`kennung`) mehrmals im selben Zug ist **ein** Eintrag mit neuem
+Stand. Die Regeln der Bühne gelten auch in der Karte: `adresse` nur
+`/blatt/…`, Markdown nur über den eigenen Wandler, nie als HTML.
 
 Ein Blatt der Sorte `html`/`datei` im Verlauf öffnet man über
 `POST /ablage/oeffnen` mit `schluessel` = `daten.kennung` (siehe

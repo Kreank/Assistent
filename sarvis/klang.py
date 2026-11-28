@@ -6,11 +6,12 @@ und spielte in Lautsprecher, die im selben Zimmer standen. Auf einem
 Server gibt es beides nicht. Sarvis bekommt Sprache von aussen
 geschickt und schickt seine Antwort zurueck.
 
-Diese Datei ist der Schnitt dafuer -- und zwar VOR dem Umzug. Sie
-aendert heute nichts: aufnehmer() und lautsprecher() liefern dieselben
-Klassen aus audio.py wie bisher. Was sie schafft, ist die Stelle, an der
-spaeter eine zweite Fassung danebentritt, ohne dass die Gespraechs-
-schleife noch einmal angefasst werden muss.
+Diese Datei ist der Schnitt dafuer: der Vertrag, den Lautsprecher und
+Dauerhorch halten muessen. Die Umsetzungen stehen in netz/klang_netz.py
+(NetzLautsprecher) und netz/horch_netz.py (NetzHorch). Die lokalen
+Fassungen fuer Mikrofon und Lautsprecher am Rechner (audio.py,
+LokalHorch) sind am 28.11.2026 entfallen -- sie liegen im Zweig
+windows-stand-2026-11-28.
 
 Das ist Absicht. Die Schleife in main.py ist der empfindlichste Teil des
 Programms -- Abbruch, Reinreden, Durchgangszaehler, Echo-Filter haengen
@@ -19,7 +20,7 @@ einmal fuers Netz) waere zweimal dasselbe Risiko.
 
 DREI ZUSAGEN, DIE JEDE FASSUNG HALTEN MUSS
 
-Sie stehen hier und nicht in audio.py, weil sie nicht die Umsetzung
+Sie stehen hier und nicht bei der Umsetzung, weil sie nicht diese
 beschreiben, sondern den Vertrag. Wer die Netzfassung baut, liest sie.
 
   1. abbrechen() blockiert NIE und darf aus jedem Faden gerufen werden.
@@ -112,7 +113,6 @@ from typing import Callable, Protocol, runtime_checkable
 
 import numpy as np
 
-from . import config
 
 # Wie lange Stille an jede Aeusserung angehaengt wird. Zieht hierher um,
 # weil es zum Vertrag gehoert und nicht zur Umsetzung -- siehe oben.
@@ -249,136 +249,22 @@ class Dauerhorch(Protocol):
         ...
 
 
-class LokalHorch:
-    """Der Dauerstrom vom Mikrofon dieses Rechners.
-
-    Genau das, was frueher fest in weckwort._schleife stand -- nur
-    herausgeloest, damit eine Netzfassung danebentreten kann. Das
-    Verhalten ist unveraendert, einschliesslich der beiden Eigenheiten,
-    die dort teuer gelernt wurden:
-
-    Im Audio-Rueckruf wird NICHTS gerechnet. Was dort aufhaelt, reisst
-    genau das Loch, das die Warteschlange gerade beseitigt.
-
-    Und der Rueckstandsdeckel wirft ALTES weg, nicht neues. Ein Horcher,
-    der sechs Sekunden hinterherhinkt, hoert nicht mehr zu, er liest
-    Vergangenheit vor.
-    """
-
-    rate = 16000
-    block = 480          # Silero rechnet in Rahmen dieser Groesse
-
-    MAX_RUECKSTAND = 200   # = 6,0 Sekunden
-    # Waehrend jemand spricht, darf mehr auflaufen. Der Deckel wirft die
-    # AELTESTEN Bloecke weg -- und das ist mitten im Satz genau dessen
-    # Anfang, also die Stelle, an der das Weckwort steht. Lieber warten
-    # und den Satz ganz haben. Diese harte Grenze bleibt trotzdem: Ein
-    # Faden, der wirklich haengt, soll den Speicher nicht auffressen.
-    MAX_RUECKSTAND_HART = 800   # = 24 Sekunden
-
-    def __init__(self):
-        import queue as _q
-        import threading as _t
-        self._eingang = _q.Queue()
-        self._uebergelaufen = _t.Event()
-        self._strom = None
-        self._samples = 0
-        self._meldung = None
-        self._schont = False
-
-    def schonen(self, an: bool) -> None:
-        """Solange jemand spricht: nichts wegwerfen (siehe Deckel oben)."""
-        self._schont = bool(an)
-
-    def oeffnen(self) -> None:
-        import sounddevice as sd
-
-        def herein(daten, rahmen, zeit, status):
-            if status:
-                self._uebergelaufen.set()
-            self._eingang.put(daten[:, 0].copy())
-
-        self._strom = sd.InputStream(samplerate=self.rate, channels=1,
-                                     dtype="float32", blocksize=self.block,
-                                     callback=herein)
-        self._strom.start()
-
-    def bloecke(self):
-        import queue as _q
-        while True:
-            try:
-                block = self._eingang.get(timeout=0.5)
-            except _q.Empty:
-                return          # der Aufrufer sieht nach, ob er noch laeuft
-            if self._uebergelaufen.is_set():
-                self._uebergelaufen.clear()
-                self._meldung = ("Mikro meldet einen Aussetzer -- ein "
-                                 "Stueck Aufnahme fehlt")
-            rueckstand = self._eingang.qsize()
-            deckel = (self.MAX_RUECKSTAND_HART if self._schont
-                      else self.MAX_RUECKSTAND)
-            if rueckstand > deckel:
-                while self._eingang.qsize() > deckel // 2:
-                    try:
-                        self._eingang.get_nowait()
-                    except _q.Empty:
-                        break
-                self._meldung = (f"Horcher kommt nicht nach: {rueckstand} "
-                                 "Bloecke im Rueckstand, Aelteres verworfen")
-            self._samples += len(block)
-            # Stromzeit aus SAMPLES, nicht aus der Wanduhr -- siehe die
-            # Begruendung im Dauerhorch-Protokoll.
-            yield block, self._samples / self.rate
-
-    def aussetzer(self) -> str | None:
-        m, self._meldung = self._meldung, None
-        return m
-
-    def senden_pausieren(self, an: bool) -> None:
-        pass          # lokal gibt es niemanden, dem man das sagen muesste
-
-    def schliessen(self) -> None:
-        if self._strom is not None:
-            try:
-                self._strom.stop()
-                self._strom.close()
-            except Exception:
-                pass
-            self._strom = None
-
-
-def aufnehmer(melden: Callable[[float], None] | None = None) -> Aufnehmer:
-    """Der Aufnehmer, den diese Fassung benutzt."""
-    if config.KLANG_QUELLE == "netz":
-        raise NotImplementedError(
-            "Die Netzfassung des Aufnehmers steht noch nicht. "
-            "config.KLANG_QUELLE zurueck auf 'lokal' setzen."
-        )
-    from .audio import Aufnehmer as Lokal
-    return Lokal(melden=melden)
-
-
-def lautsprecher(melden: Callable[[float], None] | None = None) -> Lautsprecher:
-    """Der Lautsprecher, den diese Fassung benutzt."""
-    if config.KLANG_QUELLE == "netz":
-        raise NotImplementedError(
-            "Die Netzfassung des Lautsprechers steht noch nicht. "
-            "config.KLANG_QUELLE zurueck auf 'lokal' setzen."
-        )
-    from .audio import Lautsprecher as Lokal
-    return Lokal(melden=melden)
+def pegel(block: np.ndarray) -> float:
+    """Lautstaerke eines Blocks auf 0..1, mit Kurve fuers Auge."""
+    if not len(block):
+        return 0.0
+    rms = float(np.sqrt(np.mean(np.square(block, dtype=np.float64))))
+    return float(min(1.0, (rms / 0.14) ** 0.6)) if rms > 1e-6 else 0.0
 
 
 def dauerhorch(traeger=None) -> Dauerhorch:
     """Die Quelle fuer den Weckwort-Strom.
 
-    Im Netzbetrieb kommen die Bloecke von einer Oberflaeche, die ihr
+    Die Bloecke kommen von einer Oberflaeche, die ihr
     Mikrofon offenhaelt -- der Dev-PC etwa. Meldet keine, liefert der
     Horch schlicht nichts, und der Weckwort-Faden dreht Leerlauf. Das
     ist der Normalfall und kein Fehler: Am Handy will man das Mikrofon
     nicht dauernd offen haben, und dann bleibt es bei Push-to-talk.
     """
-    if config.KLANG_QUELLE == "netz":
-        from .netz.horch_netz import NetzHorch
-        return NetzHorch(traeger)
-    return LokalHorch()
+    from .netz.horch_netz import NetzHorch
+    return NetzHorch(traeger)

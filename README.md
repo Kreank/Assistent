@@ -1,7 +1,20 @@
 # Sarvis
 
-Ein privater Sprachassistent für den eigenen PC. „Hey Sarvis" rufen oder
-eine Taste halten, reden, Antwort hören.
+Ein privater Sprachassistent als Dienst auf dem eigenen Server. Bedient
+wird er von außen — Web-App, Handy-App —, über `sarvis.tech-artist.de`:
+tippen, sprechen oder „Hey Sarvis" rufen, Antwort hören und lesen.
+
+> **Stand 28.11.2026:** Sarvis läuft nur noch als Server-Dienst
+> (Container, `SARVIS_KLANG=netz`). Die frühere Fassung für den
+> Windows-Rechner — Push-to-talk-Taste, eigenes Mikrofon, Qt-Anzeige mit
+> Kacheln, Windows-Benachrichtigungen, Programme über PowerShell — ist aus
+> diesem Stand entfernt und liegt im Zweig `windows-stand-2026-11-28`.
+> Auch die **Kacheln sind entfallen**: Was sie zeigten, kommt heute als
+> Markdown-Blatt im Gespräch (`einsatz/AENDERUNG-KACHELN-2026-11-28.md`).
+> Weite Teile dieses Dokuments stammen aus der Windows-Zeit und erklären,
+> WARUM etwas so gebaut ist; wo es um Taste, Overlay oder Lautsprecher am
+> Rechner geht, ist die Gegenwart die App. Betrieb: `einsatz/container.md`,
+> Protokoll: `einsatz/DRAHT.md`.
 
 **Was steht:** die geschlossene Schleife — Ohren, Hirn, Mund — dazu die
 Anzeige, das Weckwort, das Gedächtnis, die gesprochenen Rückfragen und
@@ -17,43 +30,18 @@ daraus wird, entscheidet die Sorte. Der Weg dorthin steht in
 
 ## Starten
 
-Doppelklick auf `starten.bat` — oder:
-
 ```
-.venv\Scripts\python.exe -m sarvis.main
+cd /srv/storage/projects/sarvis
+docker compose up -d          # starten
+docker compose logs -f        # zusehen
 ```
 
-Dann **rechte Strg-Taste gedrückt halten**, reden, loslassen. Strg+C beendet.
-
-Beim Start meldet sich Sarvis gesprochen — daran hörst du sofort, ob
-Headset oder Boxen überhaupt an sind, und der ganze Weg Text → Piper →
-Lautsprecher ist einmal durchlaufen, bevor es ernst wird.
-
-Die Anzeige startet automatisch mit. Sie ist klick-durchlässig — du kannst
-durch sie hindurch arbeiten — und ist im Ruhezustand auf 80 % zurückgenommen.
-Abschalten über `ANZEIGE = False` in `sarvis/config.py`.
-
-### Warum die rechte Strg-Taste
-
-Sie tut allein **gar nichts**. F10 aktiviert in vielen Programmen die
-Menüleiste, Alt erst recht — und wer Alt hält, während er redet, macht aus
-jedem Streifen von Tab oder F4 eine Tastenkombination. Deshalb ist Strg
-auch in Discord und TeamSpeak der übliche Push-to-talk-Knopf.
-
-Andere Taste? Eine Zeile in `sarvis/config.py`. Die Begrüßung sagt sie
-danach automatisch richtig an — „die rechte Steuerungstaste", nicht
-„ctrl underscore r".
-
-**Die Taste wird nicht abgefangen.** Sarvis hängt einen systemweiten
-Tastaturhaken ein, hört also auch bei minimierter Konsole mit; das
-Vordergrundprogramm bekommt den Tastendruck aber trotzdem. Bei der rechten
-Strg-Taste ist das folgenlos, bei F10 oder Alt wäre es das nicht.
-Ausnahme: Hat ein Programm mit Administratorrechten den Fokus, blockiert
-Windows den Haken.
+Beim Start meldet Sarvis je Dienst eine Zeile (Anmeldung, Werkzeuge,
+Google, Telegram, Finanzen) — daran sieht man sofort, was fehlt.
 
 ## Weckwort
 
-Neben der Taste hört Sarvis dauerhaft mit. **„Hey Sarvis, wie spät ist
+Hält eine Oberfläche ihr Mikrofon offen, hört Sarvis dauerhaft mit. **„Hey Sarvis, wie spät ist
 es?" ist *ein* Satz** — kein Aufwachen, kein Piepen, kein zweites Mal
 sprechen. Was hinter dem Namen steht, ist schon der Auftrag.
 
@@ -190,7 +178,7 @@ zwischen „fühlt sich an wie reden" und „fühlt sich an wie ein Formular".
 ## Gemessen
 
 Ganze Kette, ohne Mikrofon: Piper spricht einen Satz, Whisper hört ihn,
-Claude antwortet (`messen.bat`).
+Claude antwortet (`messen.py`).
 
 | Zuruf | Audio | Whisper | 1. Wort | **1. Ton** |
 |---|---|---|---|---|
@@ -267,7 +255,7 @@ Zischlaute — und genau die trägt eine Assistentenstimme.
 
 ## Einstellen
 
-Alles Drehbare steht in `sarvis/config.py`: Taste und Weckwort,
+Alles Drehbare steht in `sarvis/config.py`: Weckwort,
 Whisper-Modell, Stimme, Sprechtempo, Stimmfarbe, Haltung, Modell,
 Systemprompt, Erlaubnisstufen und die freigegebenen Pfade.
 
@@ -276,105 +264,15 @@ Läuft Whisper nicht auf der Karte, `WHISPER_GERAET = "cpu"` und
 
 ## Die Anzeige
 
-Ein rahmenloses Overlay unten am Bildschirm, immer im Vordergrund.
-
-| Zustand | Farbe | was der Ring macht |
-|---|---|---|
-| bereit | blaugrau, fast weg | atmet langsam |
-| hört zu | cyan | schlägt mit **deiner** Stimme aus |
-| denkt nach | violett | drei kreisende Bögen |
-| spricht | bernstein | schlägt mit **seiner** Stimme aus |
-
-Der Ausschlag kommt aus dem echten Signal — beim Zuhören aus dem
-Mikrofonpegel, beim Sprechen aus der Hüllkurve dessen, was gerade
-abgespielt wird. Nichts davon ist eine Animation, die nur so tut.
-
-Außen herum der Werkzeugkranz aus `config.WERKZEUGE`. Was gebaut ist,
-steht auf `"bereit"` und leuchtet auf, sobald es benutzt wird; alles
-andere ist blass angedeutet.
-
-### Verschieben
-
-**Strg+Alt+V** gibt die Anzeige frei: gestrichelter Rahmen, mit der Maus
-ziehen, dieselbe Kombination macht sie wieder fest. Die Position wird in
-`anzeige.json` gemerkt.
-
-Nur in diesem Modus fängt die Anzeige überhaupt die Maus ab — sonst
-arbeitest du durch sie hindurch. Landet sie durch einen abgesteckten
-Monitor außerhalb aller Bildschirme, fällt sie beim nächsten Start auf
-unten-mittig zurück, statt unsichtbar zu bleiben.
-
-Kombination ändern: `TASTE_VERSCHIEBEN` in `config.py`.
-
-### Sichtbarkeit einstellen
-
-Drei Werte in `sarvis/config.py`, und sie wirken **multiplikativ** — das
-ist der Haken, über den ich selbst gestolpert bin:
-
-| Wert | Standard | wirkt auf |
-|---|---|---|
-| `DECKKRAFT_RUHIG` | `0.88` | alles, solange nichts passiert |
-| `DECKKRAFT_AKTIV` | `1.00` | alles, während gehört/gedacht/gesprochen wird |
-| `WERKZEUG_BEREIT` | `0.95` | gebaute Werkzeuge im Kranz |
-| `WERKZEUG_GEPLANT` | `0.65` | noch nicht gebaute Werkzeuge |
-
-Ein geplantes Werkzeug im Ruhezustand steht also bei `0.65 × 0.88`, also
-effektiv 57 %. Mit den alten Werten (`0.34 × 0.60`) waren es 20 % — da
-erkennt man nichts mehr, auch wenn die Deckkraft allein plausibel klingt.
-
-Zurzeit steht **kein** Werkzeug auf „geplant": Alle 15 Punkte im Kranz
-sind gebaut. Der Wert wirkt erst wieder, wenn einer dazukommt.
-
-Zusätzlich hat jede Schrift einen dunklen Saum. Ein Overlay liegt mal auf
-schwarzem Editor, mal auf weißem Explorer; helle Schrift allein ist im
-zweiten Fall unlesbar, egal wie hoch die Deckkraft steht.
-
-**Vorschau ohne Neustart:** `python anzeige_vorschau.py bild.png` rendert
-alle vier Zustände über einen Verlauf von hell nach dunkel. Schneller als
-starten und den Bildschirm abfotografieren — und ehrlicher, weil man beide
-Extreme gleichzeitig sieht.
-
-Die Anzeige läuft als **eigener Prozess** und bekommt ihre Zustände über
-einen UDP-Socket auf `127.0.0.1:49731`. Das ist Absicht: die Schleife
-wartet nie auf die Optik, und wenn die Anzeige abstürzt, redet Sarvis
-unbeirrt weiter.
-
-## Windows-Benachrichtigungen
-
-Läuft ein Timer ab, meldet sich Sarvis dreifach: **Gong**, **gesprochen**
-und als **Windows-Benachrichtigung**. Die Benachrichtigung ist die einzige
-davon, die den Moment überlebt — sie bleibt im Info-Center stehen, auch
-wenn gerade niemand am Rechner sitzt.
-
-Einmalig einrichten:
-
-```
-.venv\Scripts\python.exe einrichten.py
-```
-
-Das legt `sarvis.ico` an (dasselbe Ringmotiv wie das Overlay) und eine
-Verknüpfung im Startmenü. Der Zweck ist nicht die Verknüpfung, sondern die
-Eigenschaft `System.AppUserModel.ID` darin: **Nur damit erscheinen die
-Meldungen als „Sarvis" statt als „Python"** und landen zuverlässig im
-Info-Center. Nachprüfen: `Get-StartApps | ? Name -like '*Sarvis*'`.
-
-Abschalten über `TOAST = False`, den Gong über `GONG = False`.
-
-### Eine Falle, die Sarvis stumm machen würde
-
-**`win11toast` muss nach `onnxruntime` geladen werden.** Andersherum
-stirbt dessen Initialisierung mit `DLL load failed ...
-onnxruntime_pybind11_state` — und damit Piper, also Sarvis' Stimme.
-Nachgestellt und bestätigt.
-
-Deshalb importiert `sarvis/hinweis.py` `win11toast` **erst im Arbeitsfaden**
-und sichert davor `onnxruntime` ab. Diese beiden Zeilen sind kein Stil,
-sondern der Grund, warum die Stimme funktioniert — bitte nicht „aufräumen".
+Die Anzeige ist die Web-App bzw. die Handy-App; was der Server ihr
+schickt, steht in `einsatz/DRAHT.md`. Das frühere Overlay-Fenster und die
+Windows-Benachrichtigungen gibt es nicht mehr — Meldungen bei
+geschlossener App kommen als Web-Push (`sarvis/netz/push.py`).
 
 ## Reinreden
 
-Halt einfach die Taste, während Sarvis redet. Er ist sofort still, wirft
-die laufende Antwort weg und hört zu.
+Sprich oder tippe einfach, während Sarvis redet. Er ist sofort still,
+wirft die laufende Antwort weg und hört zu.
 
 Das Stoppen allein reichte nicht: Die schon erzeugten Nachrichten liegen
 weiter in der Leitung, und die nächste Frage liest sie als Erstes. Im Test
@@ -654,14 +552,12 @@ gegen eine Dauer: sonst ginge ein Timer um die Schlafdauer des PCs falsch.
 
 ### Programme, Medien und Web
 
-„Mach mal Spotify auf", „geh auf YouTube", „nächster Titel", „wie komme
-ich von Hamburg nach Berlin". Programme werden im Startmenü gesucht,
-Medientasten wirken auf alles, was gerade Ton macht — Spotify, YouTube,
-VLC.
-
-Öffnen läuft still durch, **Beenden fragt nach**: Ein Fenster schließt
-man wieder, ungespeicherte Arbeit nicht. Und eine Rückfrage vor „Pause"
-wäre länger als die Handlung selbst.
+„Geh auf YouTube", „wie komme ich von Hamburg nach Berlin" — Seiten zeigt
+Sarvis in der App oder in seinem eigenen Browser auf dem Server.
+Programme und Medientasten am Rechner, vor dem Sascha sitzt, laufen über
+die App (`werkzeuge/rechner.py`: `programm_am_rechner`,
+`musik_am_rechner`); die Windows-Werkzeuge `programm_starten`,
+`programm_suchen`, `programm_beenden` und `medien_steuern` sind entfallen.
 
 ### Dateien
 
@@ -1085,7 +981,7 @@ und `type D:\Privat\Sarvis\.env`.
 ## Google
 
 Kalender, Mail, Aufgaben, Kontakte, Drive und Tabellen hängen an
-**einer** Anmeldung. Einrichten: `google_anmelden.bat`.
+**einer** Anmeldung. Einrichten: `einsatz/google_anmelden_server.py`.
 
 | still | fragt nach |
 |---|---|
@@ -1153,7 +1049,7 @@ steht deshalb eine Zeile in der Konsole:
 
 ```
 Google     : angemeldet
-Google     : Zugang abgelaufen — google_anmelden.bat ausführen
+Google     : Zugang abgelaufen — einsatz/google_anmelden_server.py link
 ```
 
 Abstellen ließe sich das nur durch Veröffentlichen der App. Das scheitert
@@ -1183,10 +1079,8 @@ ist da und nutzbar.
 
 ## Neu aufsetzen
 
-```
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
+Der Dienst wird als Container gebaut (`docker compose build`), siehe
+`einsatz/container.md` und die Begründungen im `Dockerfile`.
 
 Die Stimme (63 MB) landet in `stimmen/` und kommt von
 `huggingface.co/rhasspy/piper-voices` (`de/de_DE/thorsten/medium`).

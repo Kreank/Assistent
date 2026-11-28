@@ -7,7 +7,6 @@
 # auch auf Windows nicht, es fiel nur nicht auf, weil niemand eins baut.
 #
 # Erhoben mit ast ueber alle 40 .py, nicht abgeschrieben.
-# Windows-Extras stehen in requirements-windows.txt.
 
 # --- Hirn -----------------------------------------------------------------
 claude-agent-sdk
@@ -60,17 +59,10 @@ google-auth-oauthlib        # google.py -- der Anmeldefluss
 openwakeword
 onnxruntime
 
-# --- Noch nicht entschieden ----------------------------------------------
-# sounddevice braucht ein Audiogeraet und libportaudio2. Auf dem Server
-# gibt es beides nicht; audio.py und weckwort.py importieren es aber auf
-# Modulebene. Bleibt drin, bis die Audio-Naht steht (Aufnahme und
-# Wiedergabe wandern dann in den Browser).
-sounddevice
-
-# pynput haengt den systemweiten Tastaturhaken fuer die Push-to-talk-Taste
-# ein. Braucht X11 oder uinput -- headless nicht verfuegbar. Bleibt drin,
-# bis der Ausloeser ueber den Endpunkt kommt statt ueber die rechte Strg.
-pynput
+# sounddevice (Mikrofon/Lautsprecher am Rechner) und pynput (Push-to-talk-
+# Taste) standen hier bis 28.11.2026. Beides gehoerte zur Fassung fuer den
+# Windows-Rechner; im Dienst importiert sie niemand mehr. Der Stand mit
+# beiden liegt im Zweig windows-stand-2026-11-28.
 
 # --- Dateien lesen, die von aussen hereinkommen ---------------------------
 #
@@ -92,10 +84,11 @@ pypdf>=5.0                # .pdf -- Text, ohne die Seite zu rendern
 # NICHT mehr hier, mit Absicht:
 #
 #   PySide6-Essentials   Das Overlay (hud.py, kachel.py) und der
-#                        eingebaute Browser (browser.py) sind zusammen
-#                        5.226 Zeilen Qt und werden durch die PWA
-#                        ersetzt. Ein Server hat keinen Bildschirm.
-#   pywin32, win11toast  siehe requirements-windows.txt
+#                        eingebaute Browser (browser.py) waren zusammen
+#                        5.226 Zeilen Qt; die PWA hat sie ersetzt, die
+#                        Dateien sind am 28.11.2026 entfallen.
+#   pywin32, win11toast  nur fuer die Windows-Fassung (Zweig
+#                        windows-stand-2026-11-28)
 #
 #   playwright           Der Nachfolger des eingebauten Browsers
 #                        (netz/browser_kopf.py) spricht CDP direkt ueber

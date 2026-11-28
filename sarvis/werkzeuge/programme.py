@@ -1,103 +1,19 @@
-"""Programme starten und beenden.
+"""Seiten zeigen und Sarvis' eigenen Browser bedienen.
 
-Windows fuehrt selbst eine Liste von allem Startbaren -- Get-StartApps,
-173 Eintraege auf diesem Rechner. Damit muss Sarvis weder Pfade raten
-noch wissen, dass Spotify aus dem Store kommt und anders gestartet wird
-als Blender.
-
-Die Liste kostet 0,84 s. Deshalb wird sie einmal geholt und gemerkt.
+Hier standen bis 28.11.2026 auch programm_starten, programm_suchen und
+programm_beenden -- sie liefen ueber PowerShell (Get-StartApps) und
+konnten auf dem Server nur scheitern. Programme auf Saschas Rechner
+startet programm_am_rechner (werkzeuge/rechner.py) ueber die App. Die
+Windows-Fassung liegt im Zweig windows-stand-2026-11-28.
 """
 import asyncio
-import json
 import re
-import subprocess
-from difflib import SequenceMatcher
 
 from claude_agent_sdk import tool
 
 from .. import config
 from .. import anzeige as anzeige_modul
 from ..netz import browser_kopf
-
-_liste: list[dict] | None = None
-_schloss = asyncio.Lock()
-
-# Windows braucht fuer zwei Arten von Programmen zwei Wege.
-_IST_PFAD = re.compile(r"\.exe$|^[a-zA-Z]:[\\/]", re.IGNORECASE)
-
-
-async def _holen(neu: bool = False) -> list[dict]:
-    """Alle startbaren Programme, wie Windows sie kennt."""
-    global _liste
-    async with _schloss:
-        if _liste is not None and not neu:
-            return _liste
-        try:
-            ergebnis = await asyncio.to_thread(
-                subprocess.run,
-                ["powershell.exe", "-NoProfile", "-Command",
-                 # UTF-8 erzwingen. Ohne das kommt der Text in der
-                 # Windows-Standardkodierung, und ein einziger Programm-
-                 # name mit Sonderzeichen laesst das Einlesen platzen --
-                 # die Liste war dann leer, ohne dass es auffiel.
-                 "[Console]::OutputEncoding = "
-                 "[Text.Encoding]::UTF8; "
-                 "Get-StartApps | ConvertTo-Json -Compress"],
-                capture_output=True, timeout=30,
-            )
-            # PowerShell kann starten und trotzdem am Befehl scheitern
-            # (Ausfuehrungsrichtlinie, Get-StartApps nicht da). Dann kam
-            # kein Fehler, sondern leerer stdout -- und 'text or "[]"'
-            # machte daraus eine gueltige leere Liste. Der except-Zweig
-            # unten war damit unerreichbar, obwohl sein Kommentar genau
-            # diesen Fall als abgedeckt beschrieb.
-            if ergebnis.returncode != 0 or not (ergebnis.stdout or b"").strip():
-                raise RuntimeError(
-                    (ergebnis.stderr or b"").decode(
-                        "utf-8", errors="replace").strip()[:200]
-                    or f"Rueckgabewert {ergebnis.returncode}, keine Ausgabe")
-            text = (ergebnis.stdout or b"").decode("utf-8", errors="replace")
-            roh = json.loads(text)
-            _liste = [
-                {"name": str(e.get("Name", "")), "id": str(e.get("AppID", ""))}
-                for e in (roh if isinstance(roh, list) else [roh])
-                if e.get("Name")
-            ]
-        except Exception as e:
-            # Nicht stillschweigend leer lassen -- genau das hat den
-            # Kodierungsfehler oben so lange verdeckt.
-            print(f"  (Programmliste ließ sich nicht laden: {e})")
-            # Und den Fehlschlag NICHT merken. Frueher stand hier
-            # _liste = []; weil der Zwischenspeicher oben nur auf
-            # 'is not None' prueft, galt die leere Liste danach als
-            # gueltiges Ergebnis -- fuer den ganzen Lauf, und ein
-            # zweiter Versuch fand nie statt. Sarvis behauptete dann zu
-            # jedem Programm, es gebe es nicht im Startmenue.
-            return []
-        return _liste
-
-
-def _guete(name: str, gesucht: str) -> int:
-    n, g = name.lower().strip(), gesucht.lower().strip()
-    if not n or not g:
-        return 0
-    if n == g:
-        return 100
-    if n.startswith(g):
-        return 85
-    if any(w == g for w in n.split()):
-        return 75
-    if g in n:
-        return 60
-    aehnlich = SequenceMatcher(None, n, g).ratio()
-    return int(aehnlich * 50) if aehnlich >= 0.7 else 0
-
-
-async def _finden(gesucht: str) -> list[dict]:
-    treffer = [(p, _guete(p["name"], gesucht)) for p in await _holen()]
-    treffer = [(p, g) for p, g in treffer if g]
-    treffer.sort(key=lambda x: -x[1])
-    return [p for p, _ in treffer]
 
 
 # Seiten, die man beim Namen nennt. Der zweite Eintrag ist die Suchform --
@@ -200,192 +116,6 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
     # Modul im Netzbetrieb weiter per UDP an ein Fenster, das es
     # nicht gibt. Siehe anzeige.aktuelle().
     sicht = anzeige_modul.aktuelle()
-
-    @tool(
-        "programm_starten",
-        "Startet ein Programm auf dem Rechner — Spotify, Blender, Chrome, "
-        "was auch immer im Startmenü steht. Für 'mach mal Spotify auf' oder "
-        "'öffne Blender'.",
-        {
-            "type": "object",
-            "properties": {
-                "name": {"type": "string",
-                         "description": "Name des Programms, wie man ihn "
-                                        "sagen würde."},
-            },
-            "required": ["name"],
-        },
-    )
-    async def programm_starten(args):
-        gesucht = (args.get("name") or "").strip()
-        if not gesucht:
-            return {"content": [{"type": "text", "text":
-                    "Welches Programm denn?"}], "is_error": True}
-
-        # Erst fragen, OB es eine Liste gibt. Ohne diese Trennung klang
-        # ein misslungener PowerShell-Aufruf wie eine Auskunft ueber das
-        # Startmenue -- "gibt es nicht", obwohl nie darin gesucht wurde.
-        if not await _holen():
-            return {"content": [{"type": "text", "text":
-                    "Ich komme gerade nicht an die Programmliste."}],
-                    "is_error": True}
-
-        treffer = await _finden(gesucht)
-        if not treffer:
-            return {"content": [{"type": "text", "text":
-                    f"Ein Programm namens {gesucht!r} finde ich nicht im "
-                    "Startmenü."}], "is_error": True}
-
-        ziel = treffer[0]
-        ist_pfad = bool(_IST_PFAD.search(ziel["id"]))
-        try:
-            if ist_pfad:
-                # Hier laesst sich der Start tatsaechlich pruefen:
-                # Start-Process meldet einen Fehler, wenn die Datei weg
-                # ist. Also abwarten und den Rueckgabewert ansehen, statt
-                # Popen sofort als Erfolg zu deuten.
-                fertig = await asyncio.to_thread(
-                    subprocess.run,
-                    ["powershell.exe", "-NoProfile", "-Command",
-                     f'Start-Process "{ziel["id"]}"'],
-                    capture_output=True, text=True, timeout=15,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                )
-                if fertig.returncode != 0:
-                    grund = (fertig.stderr or "").strip().splitlines()
-                    return {"content": [{"type": "text", "text":
-                            f"{ziel['name']} ließ sich nicht starten: "
-                            + (grund[0] if grund else
-                               f"Fehlercode {fertig.returncode}")}],
-                            "is_error": True}
-            else:
-                # Store-Apps und alles mit AppUserModelID gehen nur so --
-                # und explorer.exe meldet dort IMMER Erfolg, auch bei einer
-                # AppUserModelID, die es nicht mehr gibt. Eine Erfolgs-
-                # pruefung ist hier nicht moeglich, also wird auch keine
-                # behauptet: unten heisst es "angestossen", nicht
-                # "gestartet".
-                await asyncio.to_thread(
-                    subprocess.Popen,
-                    ["explorer.exe", f'shell:AppsFolder\\{ziel["id"]}'],
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                )
-        except subprocess.TimeoutExpired:
-            return {"content": [{"type": "text", "text":
-                    f"Der Startbefehl für {ziel['name']} hängt — ob das "
-                    "Programm hochkommt, weiß ich nicht."}],
-                    "is_error": True}
-        except Exception as e:
-            return {"content": [{"type": "text", "text":
-                    f"{ziel['name']} ließ sich nicht starten: {e}"}],
-                    "is_error": True}
-
-        blinken()
-        weitere = ""
-        if len(treffer) > 1 and _guete(treffer[1]["name"], gesucht) >= 60:
-            weitere = f" (es gäbe auch {treffer[1]['name']})"
-        if ist_pfad:
-            vermerken(f"programm_starten: {ziel['name']} wurde gestartet.")
-            return {"content": [{"type": "text", "text":
-                    f"{ziel['name']} ist gestartet.{weitere}"}]}
-        vermerken(f"programm_starten: {ziel['name']} wurde angestoßen "
-                  "(ob es hochkommt, ist nicht geprüft).")
-        return {"content": [{"type": "text", "text":
-                f"Ich habe {ziel['name']} angestoßen.{weitere}"}]}
-
-    @tool(
-        "programm_suchen",
-        "Sucht, welche Programme es auf dem Rechner gibt. Ohne Suchwort "
-        "kommen ein paar bekannte.",
-        {
-            "type": "object",
-            "properties": {
-                "name": {"type": "string",
-                         "description": "Teil des Namens."},
-            },
-        },
-    )
-    async def programm_suchen(args):
-        gesucht = (args.get("name") or "").strip()
-        blinken()
-        alle = await _holen()
-        if not alle:
-            # Nicht "0 Programme insgesamt" melden -- das waere eine
-            # Aussage ueber eine Liste, die nie gelesen wurde.
-            return {"content": [{"type": "text", "text":
-                    "Ich komme gerade nicht an die Programmliste."}],
-                    "is_error": True}
-        if not gesucht:
-            namen = [p["name"] for p in alle[:20]]
-            return {"content": [{"type": "text", "text":
-                    f"{len(alle)} Programme insgesamt, darunter:\n"
-                    + "\n".join(namen)}]}
-        treffer = await _finden(gesucht)
-        if not treffer:
-            return {"content": [{"type": "text", "text":
-                    f"Nichts gefunden zu {gesucht!r}."}]}
-        return {"content": [{"type": "text", "text":
-                "\n".join(p["name"] for p in treffer[:10])}]}
-
-    @tool(
-        "programm_beenden",
-        "Beendet ein laufendes Programm. Ungespeicherte Arbeit geht dabei "
-        "verloren — deshalb nur auf ausdrücklichen Wunsch.",
-        {
-            "type": "object",
-            "properties": {
-                "name": {"type": "string",
-                         "description": "Name des Programms oder Prozesses."},
-            },
-            "required": ["name"],
-        },
-    )
-    async def programm_beenden(args):
-        gesucht = (args.get("name") or "").strip()
-        if not gesucht:
-            return {"content": [{"type": "text", "text":
-                    "Welches Programm denn?"}], "is_error": True}
-        # Ueber den Prozessnamen, nicht ueber das Startmenue: beenden laesst
-        # sich nur, was auch laeuft.
-        sicher = re.sub(r"[^\w .-]", "", gesucht)[:60]
-        # Die Leerpruefung oben sieht nur den Rohnamen. Besteht der aus
-        # lauter Satzzeichen oder einem Emoji, bleibt hier nichts uebrig
-        # -- und aus dem Muster wurde "**", das in PowerShell JEDEN
-        # laufenden Prozess trifft, Sarvis eingeschlossen.
-        if not sicher.strip(" .-"):
-            return {"content": [{"type": "text", "text":
-                    f"Mit dem Namen {gesucht!r} kann ich nichts anfangen."}],
-                    "is_error": True}
-        try:
-            ergebnis = await asyncio.to_thread(
-                subprocess.run,
-                ["powershell.exe", "-NoProfile", "-Command",
-                 # Die Namen VOR dem Beenden einsammeln und ALLE melden:
-                 # Stop-Process traf schon immer jeden Treffer, die
-                 # Antwort nannte aber nur den ersten. Wer "beende Chrome"
-                 # sagte, erfuhr nicht, dass auch Chromedriver weg ist.
-                 f'$p = Get-Process -Name "*{sicher}*" -ErrorAction '
-                 'SilentlyContinue; if ($p) { $n = $p | Select-Object '
-                 '-ExpandProperty ProcessName -Unique; '
-                 '$p | Stop-Process -Force; $n } else { "" }'],
-                capture_output=True, text=True, timeout=30,
-            )
-            namen = [z.strip() for z in (ergebnis.stdout or "").splitlines()
-                     if z.strip()]
-        except Exception as e:
-            return {"content": [{"type": "text", "text":
-                    f"Ging nicht: {e}"}], "is_error": True}
-
-        blinken()
-        if not namen:
-            return {"content": [{"type": "text", "text":
-                    f"{gesucht} läuft gerade nicht."}]}
-        alle = ", ".join(namen)
-        einzeln = len(namen) == 1
-        vermerken(f"programm_beenden: {alle} "
-                  f"{'wurde' if einzeln else 'wurden'} beendet.")
-        return {"content": [{"type": "text", "text":
-                f"{alle} {'ist' if einzeln else 'sind'} beendet."}]}
 
     @tool(
         "web_zeigen",
@@ -885,7 +615,6 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
     # stoert nicht: Was nicht in dieser Liste zurueckgegeben wird, sieht
     # das Modell nicht.
 
-    return [programm_starten, programm_suchen, programm_beenden,
-            web_zeigen, web_schliessen, route_zeigen,
+    return [web_zeigen, web_schliessen, route_zeigen,
             web_lesen, web_elemente, web_klicken, web_tippen,
             web_ansehen, web_downloads]

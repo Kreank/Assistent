@@ -24,9 +24,8 @@ sind Zustaende, und der jeweils neueste ist der richtige. Ein Pegel von
 vor zwei Sekunden ist wertlos; ein Zustand von vor zwei Sekunden ist
 falsch.
 
-Ausgenommen sind die drei Arten, bei denen Verlust bleibt: werkzeug
-(ein Ereignis, kein Zustand), kachel_weg (sonst steht eine Kachel fuer
-immer) und verschieben. Die duerfen nicht der Schlange zum Opfer fallen,
+Ausgenommen sind die Arten, bei denen Verlust bleibt: werkzeug
+(ein Ereignis, kein Zustand), verschieben und eintrag. Die duerfen nicht der Schlange zum Opfer fallen,
 also stehen sie in WICHTIG und werden beim Aufraeumen uebersprungen.
 """
 import asyncio
@@ -56,7 +55,7 @@ SCHLANGE_MAX = 200
 # "eintrag" seit 11.11.2026: Jeder Eintrag im Gespraechsverlauf ist ein
 # eigener -- zusammengedampft auf "den neuesten" fehlten Zuruf und Antwort
 # im Verlauf, bis die Oberflaeche neu laedt.
-WICHTIG = frozenset({"werkzeug", "kachel_weg", "verschieben", "eintrag"})
+WICHTIG = frozenset({"werkzeug", "verschieben", "eintrag"})
 
 
 class Oberflaeche:

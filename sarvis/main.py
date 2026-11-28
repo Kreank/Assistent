@@ -1,21 +1,22 @@
-"""Die Schleife: Taste halten, reden, loslassen, hoeren.
+"""Die Schleife: Zuruf herein, Antwort hinaus.
 
-Stufe eins. Noch ohne Werkzeuge -- es geht erst einmal nur darum, ob sich
-das Ganze wie ein Gespraech anfuehlt oder wie ein Formular.
+Sarvis laeuft als Dienst auf dem Server. Zurufe kommen ueber den Draht
+(netz/server.py) -- getippt, als fertige Aufnahme oder als Dauerstrom
+fuers Weckwort --, die Antwort geht denselben Weg zurueck. Die fruehere
+Fassung fuer den Windows-Rechner (Taste halten, eigenes Mikrofon,
+Qt-Anzeige) liegt im Zweig windows-stand-2026-11-28.
 """
 import asyncio
 import threading
 import json
-import os
 import random
-import subprocess
 import sys
 import time
 from datetime import datetime
 
 import numpy as np
 
-# Windows-Konsole auf UTF-8, sonst zerfallen Umlaute in Claudes Antworten.
+# Ausgabe auf UTF-8, sonst zerfallen Umlaute in Claudes Antworten.
 for strom in (sys.stdout, sys.stderr):
     try:
         strom.reconfigure(encoding="utf-8", errors="replace")
@@ -24,30 +25,17 @@ for strom in (sys.stdout, sys.stderr):
 
 from . import anmeldung, config, denken, gespraeche, klang, rueckfrage, schutz  # noqa: E402
 from . import anzeige as anzeige_modul  # noqa: E402
-from .anzeige import DENKT, FRAGT, HOERT, RUHIG, SPRICHT, Anzeige  # noqa: E402
+from .anzeige import DENKT, FRAGT, RUHIG, SPRICHT, Anzeige  # noqa: E402
 from .klang import gong  # noqa: E402
 
-# pynput haengt einen systemweiten Tastaturhaken ein und braucht dafuer
-# X11 oder uinput. Auf einem Server ohne Bildschirm gibt es beides
-# nicht, und der IMPORT allein scheitert schon -- Sarvis kaeme dort gar
-# nicht bis zur ersten Zeile.
-#
-# Im Netzbetrieb wird die Taste auch nicht gebraucht: Der Ausloeser
-# liegt auf dem Geraet, an dem jemand sitzt, nicht auf dem Server.
-# Dasselbe gilt fuer den Weckwort-Horcher, der an einem Mikrofon haengt.
-keyboard = None
-if config.KLANG_QUELLE == "lokal":
-    from pynput import keyboard  # noqa: E402,F811
 from .freigabe import Freigaben, ort as freigabe_ort  # noqa: E402
-from .hinweis import zeigen  # noqa: E402
 from .hirn import Hirn  # noqa: E402
 from .mund import Mund, Satzsammler, taste_aussprechen, tageszeit  # noqa: E402
 from .ohren import Ohren  # noqa: E402
 # Seit die Horch-Schleife ihre Bloecke aus einer Quelle bezieht statt
 # direkt von PortAudio, braucht dieses Modul kein Audiogeraet mehr --
-# es laesst sich auch headless importieren. weckwort_leer.py ist damit
-# ueberfluessig geworden; im Netzbetrieb liefert klang.dauerhorch()
-# einen Horch, der auf den Strom einer Oberflaeche wartet.
+# es laesst sich auch headless importieren. klang.dauerhorch()
+# liefert einen Horch, der auf den Strom einer Oberflaeche wartet.
 from .weckwort import Horcher  # noqa: E402
 from .werkzeuge import google  # noqa: E402
 from .werkzeuge import eingang, erinnern  # noqa: E402
@@ -65,102 +53,28 @@ from .werkzeuge import (bauen, kurzer_name, unterbrochen_zeile,  # noqa: E402
 MELDUNG_GEDULD_SEK = 120.0
 
 
-class _Nichts:
-    """Steht da, wo im Netzbetrieb ein Tastenlauscher stuende.
-
-    Billiger als ein "if" an jeder der vier Stellen, an denen die
-    Schleife ihn startet und stoppt -- und vor allem sieht die Schleife
-    dann in beiden Betriebsarten gleich aus.
-    """
-
-    def start(self): pass
-    def stop(self): pass
-
-
 def _fehlt(pfad, rat: str) -> str:
     """Warum eine Werkzeuggruppe nicht gebaut wurde, in einem Satz."""
     return f"nicht angemeldet ({pfad.name} fehlt) -- {rat}"
 
 
-def _taste_aufloesen(name: str):
-    name = name.strip().lower()
-    if hasattr(keyboard.Key, name):
-        return getattr(keyboard.Key, name)
-    if len(name) == 1:
-        return keyboard.KeyCode.from_char(name)
-    raise ValueError(f"Unbekannte Taste in config.TASTE: {name!r}")
-
-
-def _anzeige_starten() -> subprocess.Popen | None:
-    """Overlay als eigenen Prozess starten -- stirbt es, laeuft Sarvis weiter."""
-    if not config.ANZEIGE:
-        return None
-    if config.KLANG_QUELLE == "netz":
-        # Das Overlay ist ein Qt-Fenster. Auf einem Server gibt es keinen
-        # Bildschirm, auf den es gehoerte, und PySide6 ist dort gar nicht
-        # installiert -- der Unterprozess wuerde beim Import sterben und
-        # eine Fehlerzeile hinterlassen, die nichts bedeutet.
-        # Die Anzeige laeuft im Netzbetrieb im Browser.
-        return None
-    protokoll = config.WURZEL / "anzeige.log"
-    try:
-        vorgang = subprocess.Popen(
-            [sys.executable, "-m", "sarvis.hud", "--eltern", str(os.getpid())],
-            cwd=str(config.WURZEL),
-            # Unsere Prozesskennung geht mit: die Anzeige beendet sich selbst,
-            # sobald wir weg sind -- auch bei zugeklapptem Konsolenfenster.
-            stdin=subprocess.DEVNULL,
-            stdout=protokoll.open("w", encoding="utf-8"),
-            stderr=subprocess.STDOUT,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    except Exception as e:
-        print(f"  (Anzeige liess sich nicht starten: {e})")
-        return None
-
-    # Kurz nachsehen, ob sie ueberhaupt stehen bleibt -- ein stiller Fehlstart
-    # ist schlimmer als gar keine Anzeige, weil man ewig woanders sucht.
-    time.sleep(1.2)
-    if vorgang.poll() is not None:
-        grund = ""
-        try:
-            grund = protokoll.read_text(encoding="utf-8").strip().splitlines()[-1]
-        except (OSError, IndexError):
-            pass
-        print(f"  (Anzeige abgebrochen: {grund or 'siehe anzeige.log'})")
-        return None
-    return vorgang
-
-
 class Sarvis:
     def __init__(self):
-        # Ohne Tastaturhaken gibt es auch keine Taste aufzuloesen.
-        self.taste = (_taste_aufloesen(config.TASTE)
-                      if config.KLANG_QUELLE == "lokal" else None)
-        self.im_netz = config.KLANG_QUELLE == "netz"
-
-        # Im Netzbetrieb wird der Anzeige-Traeger erst in laufen()
-        # gesetzt: Er braucht die Ereignisschleife, und die laeuft hier
-        # noch nicht.
-        self.anzeige = Anzeige(config.ANZEIGE and not self.im_netz)
+        # Der Anzeige-Traeger wird erst in laufen() gesetzt
+        # (_netz_aufbauen): Er braucht die Ereignisschleife, und die
+        # laeuft hier noch nicht. Bis dahin geht alles ins Nichts.
+        self.anzeige = Anzeige(False)
         # Hinterlegen, damit die Werkzeuge dieselbe benutzen statt sich
         # je eine eigene zu bauen -- siehe anzeige.aktuelle().
         anzeige_modul.setzen(self.anzeige)
         self.endpunkt = None
         self.traeger = None
 
-        # Ueber klang.py statt direkt aus audio.py: Dort steht der
-        # Vertrag, und dort tritt die Netzfassung daneben, ohne dass
-        # diese Schleife noch einmal angefasst werden muss.
-        #
-        # Aufnehmer gibt es im Netzbetrieb keinen -- Push-to-talk ist
-        # dort umgedreht: Das GERAET entscheidet, wann es aufnimmt, und
-        # schickt eine fertige Aufnahme. Das spart die Rundreise vor dem
-        # ersten Wort, in der sonst der Anfang verlorenginge.
-        self.aufnehmer = (None if self.im_netz
-                          else klang.aufnehmer(melden=self._pegel))
-        self.lautsprecher = (None if self.im_netz
-                             else klang.lautsprecher(melden=self._pegel))
+        # Einen Aufnehmer gibt es nicht: Das GERAET entscheidet, wann
+        # es aufnimmt, und schickt eine fertige Aufnahme. Der
+        # Lautsprecher (NetzLautsprecher) entsteht mit dem Traeger in
+        # _netz_aufbauen().
+        self.lautsprecher = None
         self.ohren = Ohren()
         self.mund = Mund()
         (self.werkzeugserver, self.werkzeugnamen, self.wecker,
@@ -248,7 +162,6 @@ class Sarvis:
         self.schleife: asyncio.AbstractEventLoop | None = None
         # Bis wann die Kontextwache stillhaelt (time.monotonic).
         self._verdichtet_bis = 0.0
-        self.haelt = False           # Taste gerade gedrueckt?
         self.arbeitet = False        # Antwort laeuft gerade?
         self.aufgabe = None          # der laufende Durchgang, abbrechbar
         self.abgebrochen = False     # wurde reingeredet?
@@ -261,11 +174,10 @@ class Sarvis:
         # dem "Gestoppt." heraus. Eine Zahl, die bei jedem Abbruch
         # hochzaehlt, kann nicht so zurueckfallen.
         self.durchgang = 0
-        self.verschiebt = False      # Anzeige gerade im Verschiebemodus?
         self.antwort = None          # offene Rueckfrage (Future)
         self._frage_sperre = None    # asyncio.Lock, erst in der Schleife
-        # Woher die Weckwort-Bloecke kommen. Lokal das Mikrofon, im
-        # Netzbetrieb eine Oberflaeche, die ihres offenhaelt -- meldet
+        # Woher die Weckwort-Bloecke kommen: von einer
+        # Oberflaeche, die ihr Mikrofon offenhaelt -- meldet
         # sich keine, wartet er still. Der Traeger wird nachgereicht,
         # sobald die Ereignisschleife laeuft (siehe _netz_aufbauen).
         self.horch = klang.dauerhorch()
@@ -374,11 +286,7 @@ class Sarvis:
                                   kennung)
 
     def _mitschrift(self, art: str, f: dict) -> None:
-        """Ein Blatt oder eine Kachel -- als Karte in den Verlauf.
-
-        Zustandskacheln ("Auftrag laeuft ...") gehoeren nicht hinein: Sie
-        aendern sich im Sekundentakt und sagen danach nichts mehr.
-        """
+        """Ein Blatt -- als Karte in den Verlauf."""
         if art == "auftrag_stand":
             nummer = int(f.get("nummer") or 0)
             daten = {"nummer": nummer, "zustand": f.get("zustand") or "",
@@ -412,12 +320,7 @@ class Sarvis:
                 except Exception as fehler:
                     print(f"  (Ablage: Formular nicht abgelegt -- {fehler})")
             return
-        if art == "kachel":
-            if f.get("sorte") == "zustand":
-                return
-            schl, sorte, titel = ("kachel", f.get("name")), "kachel", f.get("kopf")
-        else:
-            schl, sorte, titel = ("blatt", f.get("kennung")), "blatt", f.get("titel")
+        schl, sorte, titel = ("blatt", f.get("kennung")), "blatt", f.get("titel")
         daten = dict(f)
         vorhanden = self._zug_karten.get(schl)
         e = (self._aendern(vorhanden, titel or "", daten) if vorhanden
@@ -454,15 +357,11 @@ class Sarvis:
     def _benachrichtigen(self, titel: str, text: str, still: bool = False) -> None:
         """Eine Meldung, die auch ankommt, wenn niemand zusieht.
 
-        Wecker und Auftraege rufen das (werkzeuge/zeit.py, auftrag.py). Auf
-        Windows ist es ein Toast, auf dem Server Web Push an jedes Geraet,
-        das Benachrichtigungen eingeschaltet hat. Ob die App gerade offen
+        Wecker und Auftraege rufen das (werkzeuge/zeit.py, auftrag.py). Web
+        Push an jedes Geraet, das Benachrichtigungen eingeschaltet hat. Ob die App gerade offen
         ist, entscheidet der Service Worker: Sieht jemand hin, zeigt er
         nichts -- dann hat er es ohnehin gehoert.
         """
-        zeigen(titel, text, still)
-        if not self.im_netz:
-            return
         art = ("wecker" if titel.startswith("Timer") else
                "auftrag" if titel.startswith("Auftrag") else "meldung")
         try:
@@ -668,7 +567,7 @@ class Sarvis:
         """Eine Oberflaeche ist neu verbunden: Sie braucht die Fadenliste."""
         self._faeden_melden()
 
-    # --- Tastatur (fremder Faden) -----------------------------------------
+    # --- Aus fremden Faeden -------------------------------------------------
 
     def _leuchten(self, name: str, aktiv: bool = True, strom: str = "") -> None:
         """Ein Werkzeug aufleuchten lassen -- ueber die JEWEILS geltende
@@ -682,30 +581,6 @@ class Sarvis:
     def _pegel(self, wert: float) -> None:
         """Dasselbe fuer den Ausschlag."""
         self.anzeige.pegel(wert)
-
-    def _runter(self, taste):
-        # Offene Rueckfrage: Enter heisst ja, Escape heisst nein.
-        if self.antwort is not None and not self.antwort.done():
-            if taste == keyboard.Key.enter:
-                self.schleife.call_soon_threadsafe(self._antwort_geben, "ja")
-                return
-            if taste == keyboard.Key.esc:
-                self.schleife.call_soon_threadsafe(self._antwort_geben, "nein")
-                return
-
-        if taste != self.taste or self.haelt:
-            return  # Tastenwiederholung ignorieren
-        # Bewusst NICHT auf self.arbeitet pruefen: Reinreden muss erlaubt
-        # sein. Wer einen Assistenten nicht unterbrechen kann, wartet
-        # jedes Mal eine falsche Antwort zu Ende ab.
-        self.haelt = True
-        self.schleife.call_soon_threadsafe(self.schlange.put_nowait, "start")
-
-    def _hoch(self, taste):
-        if taste != self.taste or not self.haelt:
-            return
-        self.haelt = False
-        self.schleife.call_soon_threadsafe(self.schlange.put_nowait, "stop")
 
     def _geweckt(self, zuruf: str) -> None:
         """Das Weckwort ist gefallen -- aus fremdem Faden gemeldet."""
@@ -722,13 +597,6 @@ class Sarvis:
             # laengst beantwortet ist -- und man sitzt daneben und wartet.
             self.lautsprecher.abbrechen()
             self.antwort.set_result(text)
-
-    def _verschieben_umschalten(self):
-        """Anzeige zum Verschieben freigeben und wieder festmachen."""
-        self.verschiebt = not self.verschiebt
-        self.anzeige.verschieben(self.verschiebt)
-        print("  Anzeige: " + ("verschiebbar -- ziehen, dann Tastenkombination "
-                               "erneut" if self.verschiebt else "festgemacht"))
 
     # --- Ablauf ------------------------------------------------------------
 
@@ -772,7 +640,7 @@ class Sarvis:
         while True:
             text, mit_gong = await self.meldungen.get()
             wartet = 0.0
-            while (self.arbeitet or self.haelt) and wartet < MELDUNG_GEDULD_SEK:
+            while self.arbeitet and wartet < MELDUNG_GEDULD_SEK:
                 await asyncio.sleep(0.2)
                 wartet += 0.2
             try:
@@ -1163,24 +1031,6 @@ class Sarvis:
         self.anzeige.freigabe(*self.freigaben.anzeige_stand())
         await self._sagen(f"Gut. {was} frage ich nicht mehr nach.")
 
-    async def _antwort_hoeren(self) -> None:
-        """Aufnahme als Antwort auf eine offene Rueckfrage auswerten."""
-        proben = await asyncio.to_thread(self.aufnehmer.stop)
-        dauer = len(proben) / config.ABTASTRATE
-        if dauer < config.MIN_AUFNAHME_SEK:
-            # Der Parallelfall in _durchgang druckt hier, dieser nicht --
-            # wer die Taste nur antippt, sah 25 Sekunden lang gar nichts
-            # und suchte den Fehler beim Mikrofon. Die Future bleibt
-            # bewusst offen: Weiterwarten ist hier richtig.
-            print(f"  (Antwort nur {dauer:.2f}s -- verworfen, ich warte weiter)")
-            self.anzeige.zustand(FRAGT)
-            return
-        self.anzeige.zustand(DENKT)
-        gehoert = await asyncio.to_thread(self.ohren.hoeren, proben)
-        print(f"  Du     : {gehoert}   (Antwort auf die Rückfrage)")
-        self.anzeige.untertitel("du", gehoert)
-        self._antwort_geben(gehoert)
-
     def _sagen_und_warten(self, text: str) -> None:
         """Einen Satz sprechen und abwarten, bis er zu Ende ist."""
         self.horcher.spricht(text)
@@ -1316,20 +1166,6 @@ class Sarvis:
                           f"Gestoppt, {wieviele} Auftrag abgebrochen."
                           if wieviele == 1 else
                           f"Gestoppt, {wieviele} Aufträge abgebrochen.")
-
-    def _stopp_taste(self) -> None:
-        """Die Stopp-Tastenkombination -- aus fremdem Faden gemeldet.
-
-        Der Ton wird HIER abgebrochen, nicht erst in der Schleife. Ist die
-        gerade beschaeftigt, laege die Meldung sonst in der Warteschlange,
-        waehrend Sarvis weiterredet -- und genau in dem Moment drueckt man
-        die Taste. Der Lautsprecher ist dafuer gebaut: eigener Faden,
-        eigene Warteschlange, von aussen ansprechbar.
-        """
-        self.lautsprecher.abbrechen()
-        print("\n  (Not-Aus gedrueckt)")
-        if self.schleife is not None:
-            self.schleife.call_soon_threadsafe(self.schlange.put_nowait, "stopp")
 
     def _begruessen(self) -> None:
         """Beim Start laut melden.
@@ -1750,56 +1586,6 @@ class Sarvis:
             self.horcher.nachhoeren()
             self.anzeige.nachhoeren(config.NACHHOEREN_SEK)
 
-    async def _durchgang_sicher(self) -> None:
-        try:
-            await self._durchgang()
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
-            print(f"  Fehler: {type(e).__name__}: {e}")
-            self._eintragen("system", "text", "Da ging etwas schief — keine "
-                            f"Antwort ({type(e).__name__}).", geraet="")
-            if anmeldung.klingt_nach_anmeldung(e):
-                # Nicht die englische Ausnahme vorlesen lassen. Wer
-                # gerade redet, will wissen was los ist, nicht welche
-                # Ausnahme geflogen ist.
-                print(f"    -> {anmeldung.RAT}")
-                # Die Wache aus dem Warten holen: Wer gerade nicht
-                # zuhoert, soll es trotzdem erfahren, und zwar jetzt
-                # und nicht in einer halben Stunde.
-                anmeldung.jetzt_nachsehen()
-                await self.von_selbst_sagen(anmeldung.satz(), mit_gong=False)
-            self.anzeige.zustand(RUHIG)
-        finally:
-            self.arbeitet = False
-            self.aufgabe = None
-            self.horcher.pause(False)
-            self.horcher.nachhoeren()
-            self.anzeige.nachhoeren(config.NACHHOEREN_SEK)
-
-    async def _durchgang(self) -> None:
-        proben = await asyncio.to_thread(self.aufnehmer.stop)
-        t_los = time.perf_counter()
-        dauer = len(proben) / config.ABTASTRATE
-
-        if dauer < config.MIN_AUFNAHME_SEK:
-            print(f"  (nur {dauer:.2f}s -- verworfen)")
-            self.anzeige.zustand(RUHIG)
-            return
-
-        self.anzeige.zustand(DENKT)
-        gesagt = await asyncio.to_thread(self.ohren.hoeren, proben)
-        t_stt = time.perf_counter()
-        if not gesagt:
-            print(f"  (nichts verstanden, {dauer:.1f}s Audio)")
-            self.anzeige.zustand(RUHIG)
-            return
-
-        print(f"\n  Du     : {gesagt}")
-        print(f"  ---- Aufnahme {dauer:.1f}s | Whisper {t_stt - t_los:.2f}s")
-        self.anzeige.untertitel("du", gesagt)
-        await self._antworten(gesagt, t_los)
-
     async def _netz_aufbauen(self) -> None:
         """Anzeige und Stimme ans Netz haengen, Endpunkt hochfahren.
 
@@ -1814,7 +1600,7 @@ class Sarvis:
         self.traeger = NetzTraeger(self.schleife)
         self.anzeige = Anzeige(True, traeger=self.traeger)
         # Jetzt gilt der Netz-Traeger. Ohne diese Zeile schickten
-        # kacheln.py, bericht.py und programme.py weiter per UDP an ein
+        # bericht.py und programme.py weiter per UDP an ein
         # Fenster, das es auf dem Server nicht gibt -- und zwar still.
         anzeige_modul.setzen(self.anzeige)
         self.lautsprecher = NetzLautsprecher(self.traeger,
@@ -2037,8 +1823,7 @@ class Sarvis:
 
     async def laufen(self) -> None:
         self.schleife = asyncio.get_running_loop()
-        if self.im_netz:
-            await self._netz_aufbauen()
+        await self._netz_aufbauen()
         print("  Claude verbindet ...")
         t = time.perf_counter()
         # Der Gespraechsverlauf und der Faden, der zuletzt aktiv war. Seine
@@ -2101,50 +1886,14 @@ class Sarvis:
         for meldung in await self.wecker.wiederherstellen():
             await self.von_selbst_sagen(meldung)
 
-        lauscher = _Nichts() if self.im_netz else keyboard.Listener(
-            on_press=self._runter, on_release=self._hoch)
-        lauscher.start()
-
         # Erste Begruessung im Voraus erzeugen, solange noch nichts los ist.
         asyncio.create_task(self._gruss_vorbereiten())
 
-        # Eigener Lauscher fuer die Tastenkombination -- der Push-to-talk-
-        # Lauscher sieht nur einzelne Tasten, keine Kombinationen.
-        # Der Not-Aus haengt ausdruecklich NICHT an config.ANZEIGE. Wer die
-        # Anzeige abschaltet, verliert sonst die einzige Moeglichkeit, Sarvis
-        # mitten im Satz zu stoppen -- und merkt es erst, wenn er sie braucht.
-        schalter = None
-        tasten = {} if self.im_netz else {config.TASTE_STOPP: self._stopp_taste}
-        if config.ANZEIGE and not self.im_netz:
-            tasten[config.TASTE_VERSCHIEBEN] = self._verschieben_umschalten
-        # Im Netzbetrieb gibt es keine Tastatur, an die sich ein Haken
-        # haengen liesse -- pynput ist gar nicht erst geladen. Ohne diese
-        # Bedingung meldete der Start "'NoneType' object has no attribute
-        # 'GlobalHotKeys'". Kein Schaden, aber eine Fehlermeldung, die
-        # nichts bedeutet, kostet beim naechsten echten Fehler
-        # Aufmerksamkeit -- man liest sie irgendwann nicht mehr.
-        if tasten:
-            try:
-                schalter = keyboard.GlobalHotKeys(tasten)
-                schalter.start()
-            except Exception as e:
-                print(f"  (Tastenkombinationen gingen nicht: {e})")
-
         print("\n" + "=" * 62)
-        if self.im_netz:
-            # Was hier steht, muss stimmen. Eine Startzeile, die zum
-            # Tastendruck auffordert, wo es keine Tastatur gibt, ist der
-            # Anfang davon, dass niemand mehr hinsieht.
-            print(f"  Sarvis laeuft.  Erreichbar ueber den Draht auf "
-                  f"127.0.0.1:{config.NETZ_HAFEN}.")
-            print("  Bedient wird er von aussen -- Weboberflaeche, App, "
-                  "Telegram.")
-        else:
-            print(f"  Sarvis laeuft.  [{config.TASTE.upper()}] halten, "
-                  f"reden, loslassen.")
-            if config.ANZEIGE:
-                print(f"  Anzeige verschieben: {config.TASTE_VERSCHIEBEN}")
-            print(f"  Sofort still: {config.TASTE_STOPP}")
+        print(f"  Sarvis laeuft.  Erreichbar ueber den Draht auf "
+              f"127.0.0.1:{config.NETZ_HAFEN}.")
+        print("  Bedient wird er von aussen -- Weboberflaeche, App, "
+              "Telegram.")
         print("  Strg+C zum Beenden.")
         print("=" * 62)
 
@@ -2234,47 +1983,10 @@ class Sarvis:
                         self._weckwort_durchgang(zuruf)
                     )
                     continue
-
-                if befehl == "stopp":
-                    # Geht vor allem anderen, auch vor einer offenen
-                    # Rueckfrage: Stopp heisst Stopp.
-                    if self.arbeitet or self.aufgabe is not None:
-                        await self._unterbrechen()
-                    await self._alles_stoppen()
-                    continue
-
-                if befehl == "start":
-                    # Steht eine Rueckfrage offen, ist die Taste die Antwort
-                    # darauf -- nicht der Beginn eines neuen Zurufs. Wuerde
-                    # hier unterbrochen, killte die Taste genau die Frage,
-                    # die sie beantworten soll.
-                    if not antwortet:
-                        if self.arbeitet or self.aufgabe is not None:
-                            await self._unterbrechen()
-                        self.abgebrochen = False
-                    # Waehrend der Tastenaufnahme muss der Horcher nicht
-                    # mitrechnen -- und soll nicht zweimal dasselbe hoeren.
-                    self.horcher.pause(True)
-                    await asyncio.to_thread(self.aufnehmer.start)
-                    self.anzeige.zustand(HOERT)
-                    print("\n  * hoert zu ...")
-
-                elif befehl == "stop":
-                    if antwortet:
-                        await self._antwort_hoeren()
-                        self.horcher.pause(False)
-                    else:
-                        # Als Aufgabe, damit sie abbrechbar bleibt -- ohne
-                        # das laesst sich nicht reinreden.
-                        self.arbeitet = True
-                        self.aufgabe = asyncio.create_task(
-                            self._durchgang_sicher()
-                        )
         finally:
             melder.cancel()
             stimme.cancel()
             zugangswache.cancel()
-            lauscher.stop()
             self.horcher.stopp()
             # schliessen() gab es, aufgerufen hat es nie jemand -- die
             # Telegram-Verbindung blieb beim Beenden offen stehen.
@@ -2283,21 +1995,15 @@ class Sarvis:
                 await asyncio.to_thread(telegram.schliessen)
             except Exception as e:
                 print(f"  (Telegram-Verbindung nicht sauber getrennt: {e})")
-            if schalter is not None:
-                schalter.stop()
             await self.hirn.stopp()
 
 
 def main() -> int:
-    hud = _anzeige_starten()
     sarvis = Sarvis()
     try:
         asyncio.run(sarvis.laufen())
     except KeyboardInterrupt:
         print("\n  Tschuess.")
-    finally:
-        if hud is not None:
-            hud.terminate()
     return 0
 
 

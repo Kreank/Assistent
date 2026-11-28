@@ -14,7 +14,7 @@ from claude_agent_sdk import create_sdk_mcp_server
 from .. import config
 
 from . import (vorschau, auftrag, bericht, dokument, eingang, versand, erinnern, fachdaten,
-               finanzen, google, kacheln, microsoft, lesen, medien, musik, programme,
+               finanzen, google, microsoft, lesen, musik, programme,
                projekte, rechnen, rechner, system, telegram, unterwegs, verlauf,
                werkraum, wetter, zeit)
 
@@ -78,10 +78,9 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
             + eingang.werkzeuge(protokoll, leuchten)
             + rechnen.werkzeuge(protokoll, leuchten)
             + verlauf.werkzeuge(protokoll, leuchten))
-    alle += kacheln.werkzeuge(protokoll, leuchten)
     alle += bericht.werkzeuge(protokoll, leuchten)
-    # Blaetter und Dateien -- dieselbe Familie wie Kachel und
-    # Seite, nur groesser beziehungsweise zum Behalten.
+    # Blaetter und Dateien -- dieselbe Familie wie die Seite,
+    # nur im Gespraech beziehungsweise zum Behalten.
     alle += dokument.werkzeuge(protokoll, leuchten)
     # Der Werkraum (25.11.2026): alles, wofuer Code geschrieben wird, baut der
     # Werkmeister in seiner abgesperrten Box. Sarvis gibt nur Auftraege.
@@ -92,7 +91,6 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     # Webseiten aus Projekten unter test.tech-artist.de zeigen (13.11.2026).
     alle += vorschau.werkzeuge(protokoll, leuchten)
     alle += programme.werkzeuge(protokoll, leuchten)
-    alle += medien.werkzeuge(protokoll, leuchten)
     # Die vier Nachschlagewerke. Alle lesen nur, keines braucht einen
     # Zugang -- ausser den zwei Tank-Werkzeugen, die sich in
     # unterwegs.werkzeuge() selbst wegbauen, wenn der Schluessel fehlt.

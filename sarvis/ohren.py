@@ -1,47 +1,10 @@
 """Ohren: Sprache zu Text, lokal auf der Grafikkarte."""
-import os
-import sys
 import time
-from pathlib import Path
 
+import numpy as np
+from faster_whisper import WhisperModel
 
-def _cuda_dlls_finden() -> None:
-    """CUDA-Bibliotheken aus den pip-Paketen auffindbar machen.
-
-    Ohne das laedt das Modell zwar, aber die erste echte Rechnung stirbt mit
-    "cublas64_12.dll is not found". Muss vor dem Import von faster_whisper
-    passieren.
-    """
-    if sys.platform != "win32":
-        return
-    import sysconfig
-
-    kandidaten = {
-        sysconfig.get_paths().get("purelib"),
-        sysconfig.get_paths().get("platlib"),
-    }
-    for pfad in filter(None, kandidaten):
-        nvidia = Path(pfad) / "nvidia"
-        if not nvidia.is_dir():
-            continue
-        for ordner in nvidia.glob("*/bin"):
-            try:
-                os.add_dll_directory(str(ordner))
-            except OSError:
-                pass
-            # CTranslate2 laedt cuBLAS/cuDNN nicht ueber die DLL-Verzeichnisse,
-            # sondern klassisch ueber den PATH. Beides setzen.
-            pfad = os.environ.get("PATH", "")
-            if str(ordner) not in pfad:
-                os.environ["PATH"] = f"{ordner}{os.pathsep}{pfad}"
-
-
-_cuda_dlls_finden()
-
-import numpy as np  # noqa: E402
-from faster_whisper import WhisperModel  # noqa: E402
-
-from . import config  # noqa: E402
+from . import config
 
 
 class Ohren:

@@ -26,7 +26,7 @@ from difflib import SequenceMatcher
 
 import numpy as np
 
-from . import audio, config, rueckfrage
+from . import config, klang, rueckfrage
 from .anzeige import DENKT, FRAGT, RUHIG
 
 # Silero rechnet in Rahmen von 480 Abtastwerten (30 ms bei 16 kHz).
@@ -237,14 +237,13 @@ class Horcher:
     def __init__(self, ohren, wecken, anzeige=None, horch=None):
         """wecken(zuruf: str) -- wird gerufen, wenn das Weckwort fiel.
 
-        horch liefert die Bloecke. Ohne Angabe das Mikrofon dieses
-        Rechners; im Netzbetrieb schickt eine Oberflaeche ihren Strom.
+        horch liefert die Bloecke: Eine Oberflaeche schickt ihren
+        Mikrofonstrom ueber den Draht (klang.dauerhorch).
         """
         self.ohren = ohren
         self.wecken = wecken
         self.anzeige = anzeige
         if horch is None:
-            from . import klang
             horch = klang.dauerhorch()
         self.horch = horch
         self.vad = None
@@ -488,10 +487,9 @@ class Horcher:
         verschwinden. Am Zustand des Horchers aendert das nichts -- der
         wird weiterhin ausschliesslich hier angefasst.
         """
-        # Die Bloecke kommen aus der Quelle, nicht mehr direkt vom
-        # Geraet. Lokal ist das klang.LokalHorch mit demselben Code wie
-        # vorher; auf dem Server schickt eine Oberflaeche ihren
-        # Mikrofonstrom ueber den Draht.
+        # Die Bloecke kommen aus der Quelle, nicht direkt von einem
+        # Geraet: Eine Oberflaeche schickt ihren Mikrofonstrom ueber
+        # den Draht.
         #
         # Was hier NICHT steht, ist der Grund fuer den Umbau: kein
         # sounddevice mehr. Dieses Modul liess sich sonst auf einem
@@ -559,7 +557,7 @@ class Horcher:
 
         # Solange er nicht selbst redet, gehoert der Ring dem Mikrofon.
         if not self._spricht_gerade:
-            self._melden(audio.pegel(block))
+            self._melden(klang.pegel(block))
 
         if spricht:
             if not self._redet:

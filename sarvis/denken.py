@@ -39,7 +39,7 @@ _UMLAUT = {
     "auftrag": "Auftrag", "termin": "Termin", "termine": "Termine",
     "mail": "Mail", "mails": "Mails", "wetter": "Wetter", "musik": "Musik",
     "kalender": "Kalender", "notiz": "Notiz", "timer": "Timer",
-    "datei": "Datei", "blatt": "Blatt", "kachel": "Kachel",
+    "datei": "Datei", "blatt": "Blatt",
     "projekt": "Projekt", "verlauf": "Verlauf", "finanzen": "Finanzen",
     "tabelle": "Tabelle", "dokument": "Dokument", "kontakt": "Kontakt",
     "aufgabe": "Aufgabe", "aufgaben": "Aufgaben", "person": "Person",

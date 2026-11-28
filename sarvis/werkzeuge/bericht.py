@@ -7,11 +7,10 @@ auf und zeig die Unterschiede" sind sechzig Werte, drei Diagramme und
 eine Tabelle. Das gehoert nicht neben die Engine, das gehoert auf eine
 Seite.
 
-DIE ABGRENZUNG, dieselbe Linie wie in kacheln.py und browser.py, nur um
-einen Fall erweitert:
+DIE ABGRENZUNG:
 
-    kachel_zeigen   Du HAST die Daten und sie passen in ein paar Zeilen.
-                    Sie gehoeren neben die Engine, fuer den Blick nebenbei.
+    blatt_zeigen    Du HAST die Daten und sie passen in ein paar Zeilen
+                    oder eine kleine Tabelle -- Markdown im Gespraech.
     seite_zeigen    Du HAST die Daten, aber es sind zu viele. Eine
                     Auswertung, ein Vergleich, ein Bericht -- etwas, wofuer
                     man sich hinsetzt. Du baust die Seite selbst.
@@ -65,7 +64,8 @@ from .. import config
 from .. import anzeige as anzeige_modul
 
 # --- Farben ---------------------------------------------------------------
-# Die Zustandsfarben der Engine aus hud.py (FARBEN). Bewusst KOPIERT und
+# Die Zustandsfarben der Engine aus dem frueheren hud.py (FARBEN; Zweig
+# windows-stand-2026-11-28). Bewusst KOPIERT und
 # nicht importiert -- dasselbe Vorgehen wie bei GERAETENAMEN in
 # browser.py: hud.py zieht PySide6 mit, und die Werkzeuge laufen im
 # Sprachprozess, der keine Qt-Anwendung ist. Ein Import kostete hier
@@ -910,7 +910,7 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         if protokoll is not None:
             protokoll.merken(text)
 
-    # Eigener Draht zur Anzeige, wie in programme.py und kacheln.py.
+    # Eigener Draht zur Anzeige, wie in programme.py.
     # Die gemeinsame Anzeige, nicht eine eigene -- sonst sendet dieses
     # Modul im Netzbetrieb weiter per UDP an ein Fenster, das es
     # nicht gibt. Siehe anzeige.aktuelle().
@@ -919,10 +919,11 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
     @tool(
         "seite_zeigen",
         "Baut eine ganze Seite und zeigt sie im eingebauten Browser — für "
-        "AUSWERTUNGEN, die zu groß für eine Kachel sind: zwölf Monate "
+        "AUSWERTUNGEN, die zu groß für ein Blatt sind oder ein Diagramm "
+        "brauchen: zwölf Monate "
         "Finanzen mit Kategorien, ein Vergleich über mehrere Zeiträume, "
         "eine Recherche mit Tabelle, ein Bericht zum Hinsetzen. "
-        "Faustregel: bis zu einer Handvoll Zahlen kachel_zeigen, ab "
+        "Faustregel: bis zu einer Handvoll Zahlen blatt_zeigen, ab "
         "'schlüssle das auf' oder 'analysier mir das' diese Seite. "
         "Du schreibst den Inhalt selbst als HTML; Rahmen, Farben, "
         "Schrift und Diagramme kommen von Sarvis. Sag den Kern trotzdem "

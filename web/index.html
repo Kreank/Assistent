@@ -22,9 +22,8 @@
    unter „Einstellungen“.
 
    Farben als Tokens. Dunkel ist Standard; „Hell“ und „Wie das Gerät“
-   wählt man in den Einstellungen (sarvis.js setzt data-thema). Kacheln
-   und Sarvis' Browser bleiben in beiden Modi dunkel -- die Kacheln sind
-   für dunklen Grund gemalt (hud.py). */
+   wählt man in den Einstellungen (sarvis.js setzt data-thema). Sarvis'
+   Browser bleibt in beiden Modi dunkel. */
 :root{
   --grund:#131314; --flaeche1:#1e1f20; --flaeche2:#282a2c; --flaeche3:#333537;
   --schrift:#e3e3e3; --schrift2:#c4c7c5; --schrift3:#8e918f; --linie:#444746;
@@ -69,8 +68,8 @@
     color-scheme:light;
   }
 }
-/* Kacheln: immer dunkel, siehe oben. */
-#buehne,.kachelkarte,#kacheln,#blick{
+/* Immer dunkel, siehe oben. */
+#buehne,#blick{
   --grund:#0e1116; --flaeche1:#171a20; --flaeche2:#22262d; --flaeche3:#2c3038;
   --schrift:#e3e3e3; --schrift2:#c4c7c5; --schrift3:#8e918f; --linie:#3a3f47;
   --primaer:#a8c7fa; --auf-primaer:#062e6f; color-scheme:dark;
@@ -373,137 +372,12 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
 .karte.weg{opacity:.55}
 .du .karte{background:var(--flaeche2);border-color:transparent}
 
-/* Eine Kachel im Verlauf bleibt, was sie auf der Bühne ist: ein Bild,
-   kein Knopf ("kein Klick, der an der Rückfrage vorbeiläuft"). */
-.kachelkarte{width:min(340px,100%);background:transparent}
-.kachelkarte .kachel{pointer-events:none;animation:none}
-
-/* Was gerade gesprochen wird -- bis der Eintrag vom Server kommt. */
-#live{max-width:760px;margin:14px auto 0}
-#live .blase{display:block;color:var(--schrift2);font-size:16px;line-height:1.6;padding:0 2px}
-#live .punkte{display:flex;gap:6px;padding:8px 2px}
-#live .punkte span{display:block;width:8px;height:8px;border-radius:50%;
-  background:var(--primaer);animation:pulsen 1s infinite}
-#live .punkte span:nth-child(2){animation-delay:.15s}
-#live .punkte span:nth-child(3){animation-delay:.3s}
-@keyframes pulsen{0%,100%{opacity:.25}50%{opacity:1}}
-
-/* Leerer Faden: ein Gruß und ein paar Einstiege, die einen Satz
-   einsetzen -- keine Menüs. */
-#vorschlaege{max-width:760px;margin:8vh auto 0;padding:0 4px}
-#vorschlaege .gruss{margin:0;font:500 clamp(28px,6vw,40px)/1.2 var(--schrift-titel);
-  background:linear-gradient(74deg,#4285f4 0,#9b72cb 30%,#d96570 60%,#d96570 80%);
-  -webkit-background-clip:text;background-clip:text;color:transparent;width:max-content;max-width:100%}
-#vorschlaege .unter{margin:6px 0 28px;font:400 clamp(20px,4.5vw,30px)/1.25 var(--schrift-titel);
-  color:var(--schrift3)}
-#vorschlaege .knoepfe{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
-#vorschlaege button{display:flex;flex-direction:column;gap:6px;min-height:96px;padding:14px 16px;
-  border:0;border-radius:16px;background:var(--flaeche1);color:var(--schrift);
-  font:14px/1.4 var(--schrift-familie);text-align:left;transition:background .15s}
-#vorschlaege button:hover{background:var(--flaeche2)}
-#vorschlaege button b{font-size:12px;font-weight:500;color:var(--schrift3)}
-
-/* Laufende Aufträge: ein Hinweis über der Eingabe. */
-#hgleiste{flex:0 0 auto;align-self:center;max-width:min(760px,calc(100% - 32px));
-  margin:0 16px 6px;padding:6px 14px;border-radius:16px;font-size:13px;
-  background:var(--flaeche1);color:var(--warn);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#hgleiste.fertig{color:var(--gut)}
-
-/* =====================================================================
-   Die Eingabe -- wie das Feld in Gemini
-   ===================================================================== */
-#bedienung{padding:4px 16px calc(12px + env(safe-area-inset-bottom));min-width:0}
-.eingabe{max-width:760px;margin:0 auto;border-radius:28px;background:var(--flaeche1);
-  padding:6px 8px 8px;transition:background .15s}
-.eingabe:focus-within{background:var(--flaeche2)}
-#tippen{display:flex}
-#zeile{flex:1;min-width:0;height:44px;border:0;background:transparent;padding:0 12px;
-  font-size:16px;color:var(--schrift)}
-#zeile::placeholder{color:var(--schrift3)}
-#zeile:focus{outline:none}
-.eingabe .leiste{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.eingabe .luft{flex:1 1 auto}
-.chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 10px;
-  border-radius:18px;border:0;background:transparent;color:var(--schrift2);font-size:14px;
-  font-weight:500;cursor:pointer;user-select:none;white-space:nowrap;position:relative;
-  transition:background .15s,color .15s}
-.chip:hover{background:color-mix(in srgb,var(--schrift) 8%,transparent)}
-.chip svg{width:20px;height:20px}
-/* Der Schalter fürs Mithören. Am Rechner sinnvoll, am Handy nicht (rund
-   260 MB am Tag und das Mikrofon dauerhaft offen) -- deshalb ein Schalter
-   und keine Vorgabe, und er merkt sich seine Stellung (sarvis.js). */
-#mithoeren input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
-#mithoeren:has(input:checked){background:var(--primaer-c);color:var(--auf-primaer-c)}
-#mithoeren:has(input:focus-visible){outline:2px solid var(--primaer);outline-offset:2px}
-#mithoeren.laeuft svg{color:var(--sarvis)}
-/* Nur am Rechner (siehe unten): Fernsicht in Sarvis' Browser. Das Symbol
-   kommt aus CSS, weil sarvis.js die Beschriftung austauscht. */
-#fernsicht::before{content:"";width:20px;height:20px;background:currentColor;
-  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z'/%3E%3C/svg%3E") center/contain no-repeat;
-  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z'/%3E%3C/svg%3E") center/contain no-repeat}
-#fernsicht.an{background:var(--primaer-c);color:var(--auf-primaer-c)}
-#fernsicht:disabled{opacity:.38;cursor:default}
-/* Das Mikrofon zu wählen ist normalerweise unnötig -- der Browser nimmt
-   das Standardgerät. Es steht hier, weil es einmal NICHT stimmte (60
-   Sekunden Aufnahme kamen als Stille an). Erscheint nur bei mehr als
-   einem Gerät. */
-#mikro{display:none;height:36px;max-width:170px;border-radius:18px;border:0;
-  background:transparent;color:var(--schrift2);padding:0 10px;font-size:13px;
-  text-overflow:ellipsis;cursor:pointer}
-#mikro:hover{background:color-mix(in srgb,var(--schrift) 8%,transparent)}
-#mikro.zeigen{display:block}
-#mikro option{background:var(--flaeche1);color:var(--schrift)}
-/* Senden erscheint erst, wenn etwas dasteht -- vorher ist das Mikrofon
-   die einzige Hauptaktion. */
-.eingabe:has(#zeile:placeholder-shown) #schicken{display:none}
-#schicken{color:var(--primaer)}
-/* Halten zum Reden. Die wichtigste Fläche der App: groß, rund, gefüllt. */
-#reden{flex:0 0 auto;width:48px;height:48px;border-radius:50%;border:0;
-  display:inline-flex;align-items:center;justify-content:center;padding:0;
-  background:var(--primaer);color:var(--auf-primaer);touch-action:none;user-select:none;
-  -webkit-user-select:none;-webkit-touch-callout:none;
-  transition:transform .08s,background .15s,box-shadow .15s}
-#reden svg{width:26px;height:26px;pointer-events:none}
-#reden:disabled{background:var(--flaeche3);color:var(--schrift3);cursor:default}
-#reden.haelt{transform:scale(1.08);background:var(--sarvis);color:#002025;
-  box-shadow:0 0 0 8px color-mix(in srgb,var(--sarvis) 22%,transparent)}
-.hilfe{max-width:760px;margin:8px auto 0;text-align:center;font-size:12px;color:var(--schrift3)}
-
-/* Ablage: Filter, Zeilen */
-#ablage .filter{flex:0 0 auto;display:flex;gap:8px;padding:0 16px;overflow-x:auto;scrollbar-width:none}
-#ablage .filter::-webkit-scrollbar{display:none}
-#ablage .filter button{flex:0 0 auto}
-#ablage .filter button{height:32px;padding:0 16px;border-radius:8px;font-size:14px;font-weight:500;
-  border:1px solid var(--linie);background:transparent;color:var(--schrift2)}
 #ablage .filter button.an{background:var(--primaer-c);border-color:transparent;color:var(--auf-primaer-c)}
 
 /* =====================================================================
-   Die alte Bühne: unsichtbar (siehe Markup), Kacheln, Status
+   Die alte Bühne: unsichtbar (siehe Markup), Status
    ===================================================================== */
 #buehne{display:none !important}
-
-/* Kacheln sind NICHT anklickbar. In hud.py steht dafür
-   Qt.WindowTransparentForInput, und der Grund dahinter ist kein
-   technischer: "kein Klick, der an der Rückfrage vorbeiläuft". Auf
-   einem Touchschirm ist per Vorgabe alles anklickbar -- diese Sicherung
-   verschwände also lautlos, wenn man sie nicht ausdrücklich wieder
-   herstellt. Genau das tun die nächsten Zeilen.
-
-   Passen mehr Kacheln, als Platz ist, wird gescrollt -- NICHT
-   abgeschnitten (eine gekürzte Liste, die sich für vollständig ausgibt,
-   ist ein Fehler). pointer-events bleibt für die Kacheln selbst aus --
-   erlaubt ist nur das Scrollen des Behälters. */
-/* Zustandskacheln als Streifen über der Eingabe; mehr als Platz ist,
-   wird waagerecht gescrollt -- NICHT abgeschnitten (eine gekürzte
-   Liste, die sich für vollständig ausgibt, ist ein Fehler). */
-#kacheln{display:flex;gap:10px;max-width:760px;margin:0 auto;max-height:180px;
-  pointer-events:auto;touch-action:pan-x pan-y;overflow:auto;
-  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
-#kacheln:has(> .kachel.zustand){padding:0 0 8px}
-#kacheln > *{pointer-events:none;flex:0 0 auto}
-#kacheln .kachel{pointer-events:none;width:min(280px,80vw);max-height:170px;overflow:hidden}
-/* Antwortkacheln stehen als Karte im Verlauf -- hier nicht doppelt. */
-#kacheln .kachel:not(.zustand){display:none}
 
 /* --- Statuszeile: was Sarvis gerade tut -------------------------------- */
 #statuszeile{max-width:760px;margin:0 auto;display:flex;flex-wrap:wrap;gap:6px 12px;
@@ -540,63 +414,7 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   box-shadow:0 0 0 calc(3px + var(--pegel,0) * 10px) color-mix(in srgb,var(--sarvis) 25%,transparent)}
 #bedienung[data-zustand="spricht"] #reden:not(:disabled){animation:sprechpuls 1.4s ease-in-out infinite}
 @keyframes sprechpuls{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--primaer) 25%,transparent)}}
-.kachel{background:#1b1f26;border:1px solid;border-radius:16px;overflow:hidden;
-  padding:12px 14px 13px;font-size:12px;color:#e3e3e3;animation:auf .22s ease-out}
-.kachel .strich{height:3px;margin:-12px -14px 10px;border-radius:0}
-.kachel h4{margin:0 0 6px;font-size:11px;letter-spacing:.08em;
-  text-transform:uppercase;opacity:.9;font-weight:600}
-.kachel .gross{font:500 24px/1.2 var(--schrift-titel);margin:0 0 6px;letter-spacing:-.01em}
-.kachel .zeile{display:flex;justify-content:space-between;gap:10px;
-  padding:2px 0;position:relative}
-.kachel .zeile .balken{position:absolute;left:-6px;top:1px;bottom:1px;
-  border-radius:4px;opacity:.13}
-/* nth-of-type, nicht first-child: In einer Zeile MIT Balken ist das
-   erste Kind das <i>, und damit traf first-child ausgerechnet die
-   Zeilen nicht, um die es geht. */
-.kachel .zeile span:nth-of-type(1){position:relative;overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap;opacity:.8}
-.kachel .zeile span:nth-of-type(2){position:relative;white-space:nowrap}
-.kachel .fuss{margin-top:7px;font-size:10px;letter-spacing:.08em;
-  text-transform:uppercase;opacity:.5}
 @keyframes auf{from{opacity:0;transform:translateY(-6px)}to{opacity:1}}
-
-/* --- Die acht übrigen Kachelformen --------------------------------
-   Gemalt wird in sarvis.js, hier steht nur, was CSS besser kann als
-   ein SVG: Umbruch, Ausrichtung, Kürzen mit Auslassungspunkten.
-   NICHTS hier wird anklickbar (siehe oben). */
-.kachel .bild{display:block;width:100%;height:auto;overflow:visible}
-.kachel .marke{text-align:center;font-size:10px;padding:2px 0}
-.kachel .blase{border-radius:8px;padding:7px;margin:0;line-height:14px;font-size:12px;
-  max-width:100%;word-break:break-word;opacity:.92;white-space:normal}
-.kachel .blase.mir{margin-left:auto}
-.kachel .blasenzeit{font-size:9px;line-height:12px;padding-top:1px;opacity:.45}
-.kachel .blasenzeit.mir{text-align:right}
-.kachel .blase + .blase,.kachel .blasenzeit + .blase{margin-top:7px}
-.kachel .vgl{opacity:.86;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;
-  column-gap:5px;align-items:center;row-gap:1px}
-.kachel .vgl .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 0}
-.kachel .vgl .z{text-align:right;white-space:nowrap}
-.kachel .vgl .d span{display:inline-flex;align-items:center;gap:3px}
-.kachel .vgl .k{font-size:9px;letter-spacing:.1em;text-transform:uppercase;
-  opacity:.55;padding-bottom:2px}
-.kachel .fliess{line-height:14px;opacity:.86}
-.kachel .fliess div{min-height:1px}
-.kachel .torte{display:flex;gap:14px;align-items:center}
-.kachel .torte.hoch{flex-direction:column;gap:8px}
-.kachel .torte .ring{flex:0 0 auto;width:auto;height:auto}
-.kachel .legende{opacity:.88;flex:1 1 auto;min-width:0;width:100%;display:grid;
-  grid-template-columns:auto minmax(0,1fr) auto auto;column-gap:4px;
-  align-items:center;row-gap:2px}
-.kachel .legende .leg{display:contents}
-.kachel .tupf{width:7px;height:7px;border-radius:2px;display:block}
-.kachel .tupf.leer{background:none;border:1px solid;border-radius:0}
-.kachel .legende .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kachel .legende .wt,.kachel .legende .pz{text-align:right;white-space:nowrap}
-.kachel .grkopf{display:flex;justify-content:space-between;gap:9px;
-  font-size:9px;letter-spacing:.1em;text-transform:uppercase;
-  border-bottom:1px solid;padding:0 0 2px;margin:6px 0 2px}
-.kachel .grkopf:first-child{margin-top:0}
-.kachel .zeile.ein{margin-left:11px}
 
 /* --- Was im Hintergrund arbeitet ----------------------------------- */
 #hintergrund{position:absolute;top:12px;left:12px;z-index:2;max-width:calc(100% - 24px);
@@ -613,7 +431,7 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
               0 1px var(--saum),1px 1px var(--saum)}
 
 /* --- Die angebotene Seite ------------------------------------------
-   DAS EINZIGE ANKLICKBARE STÜCK neben den Kacheln, deshalb sieht es aus
+   Anklickbar, deshalb sieht es aus
    wie eine Snackbar mit Knopf. Warum ein Angebot und kein window.open():
    Ein Popup ohne vorausgegangenen Klick blockiert jeder Browser stumm.
    Hier geht ein ZURUF voraus, kein Klick -- also muss der Klick hier
@@ -668,8 +486,7 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
 /* =====================================================================
    Arbeitsfläche (Blatt, Blick) und Ablage
    =====================================================================
-   ANKLICKBAR, und das ist eine Ausnahme mit Ansage. Kacheln sind es
-   nicht ("kein Klick, der an der Rückfrage vorbeiläuft"). Ein Blatt ist
+   ANKLICKBAR. Ein Blatt ist
    kein Bild, sondern Text: Wer es nicht scrollen kann, kann es nicht
    lesen. Was hier geklickt wird, verändert aber nichts -- es scrollt,
    es lädt herunter, es macht zu. Es gibt keinen Weg von hier zurück in
@@ -1087,15 +904,6 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   <div id="ziehfeld" hidden>Loslassen — geht an Sarvis</div>
 
 <div id="bedienung">
-  <!-- Zustandskacheln (Timer, laufende Dinge): Sie kommen nicht in den
-       Verlauf (DRAHT.md, "Karten"), also stehen sie hier, schmal über der
-       Eingabe. Antwortkacheln stehen schon als Karte im Verlauf und
-       werden hier nicht doppelt gezeigt.
-
-       NICHT ANKLICKBAR. In hud.py steht dafür
-       Qt.WindowTransparentForInput: "kein Klick, der an der Rückfrage
-       vorbeiläuft". Erlaubt ist nur das Scrollen des Behälters. -->
-  <div id="kacheln"></div>
   <!-- Was Sarvis gerade tut, wie in Gemini über dem Feld: hört zu, denkt
        nach, sucht im Web … Und was ohne Rückfrage durchgeht (Freigabe) --
        eine Freigabe, die man nicht sieht, ist keine Zusage mehr. -->
