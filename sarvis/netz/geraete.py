@@ -60,6 +60,9 @@ DATEI = config.DATEN / "geraete.json"
 # nur der schon offene Draht lief weiter).
 _SPERRE = threading.Lock()
 
+# Wie alt "zuletzt gesehen" werden darf, bevor es neu geschrieben wird.
+ZULETZT_SCHRITT = 60.0
+
 
 def _abdruck(schluessel: str) -> str:
     return hashlib.sha256(schluessel.encode("utf-8")).hexdigest()
@@ -136,11 +139,17 @@ def pruefen(schluessel: str) -> str | None:
                 treffer = i
         if treffer is None:
             return None
-        geraete[treffer]["zuletzt"] = time.time()
-        try:
-            _sichern(geraete)
-        except OSError:
-            pass  # Der Zeitstempel ist Komfort, keine Bedingung
+        # Der Zeitstempel ist Komfort, keine Bedingung -- und er wird nur
+        # geschrieben, wenn er sich merklich bewegt hat. Vorher schrieb
+        # JEDE angemeldete Anfrage die Datei neu (samt fsync), und die App
+        # fragt beim Verbinden ein halbes Dutzend Endpunkte auf einmal.
+        jetzt = time.time()
+        if jetzt - float(geraete[treffer].get("zuletzt") or 0) >= ZULETZT_SCHRITT:
+            geraete[treffer]["zuletzt"] = jetzt
+            try:
+                _sichern(geraete)
+            except OSError:
+                pass
         return str(geraete[treffer].get("name") or "namenlos")
 
 

@@ -171,8 +171,7 @@ class Endpunkt:
         Bewusst KEINE Ausnahme fuer "ist ja nur eine Datei": Wer
         hochladen darf, fuellt Sarvis' Eingang und damit seinen Kontext.
         """
-        schluessel = anfrage.headers.get("X-Sarvis-Schluessel", "")
-        name = await asyncio.to_thread(geraete.pruefen, schluessel)
+        name = await self._wer(anfrage)
         if name is None:
             # Dieselbe Antwort wie am Draht und ebenso ohne Hinweis,
             # WAS falsch war.
@@ -235,10 +234,8 @@ class Endpunkt:
         Mit Geraeteschluessel im Kopf wie /datei: Die Liste selbst ist die
         Sammlung der geheimen Adressen.
         """
-        schluessel = anfrage.headers.get("X-Sarvis-Schluessel", "")
-        if await asyncio.to_thread(geraete.pruefen, schluessel) is None:
+        if await self._wer(anfrage) is None:
             return web.json_response({"fehler": "kein Zugang"}, status=401)
-        from . import blaetter
 
         def von_dir():
             try:

@@ -17,7 +17,9 @@ datenfluss:
   - dienst: Anthropic (Claude)
     was: "Gesprächsinhalte, Gedächtnisauszüge und Werkzeug-Ergebnisse (inkl. Mails, Termine, Finanzen)"
   - dienst: ElevenLabs
-    was: "Antworttexte für die Sprachausgabe"
+    was: "nur wenn config.STIMME_DIENST auf elevenlabs steht — seit 14.11.2026 spricht Sarvis lokal (Pocket TTS), es geht nichts hinaus"
+  - dienst: Microsoft (Outlook, OneDrive über Graph)
+    was: "Lesen und Senden von Mails, Termine, Dateien des privaten Kontos"
   - dienst: Google (Gmail, Kalender, Drive, Kontakte, Aufgaben)
     was: "Lesen von Mails/Terminen/Dateien, Anlegen von Aufgaben"
   - dienst: Telegram
@@ -35,6 +37,7 @@ geheimnisse:                   # in /srv/data/sarvis/.env und /srv/data/sarvis/c
   - TELEGRAM_API_HASH
   - FD_API_SCHLUESSEL
   - ELEVENLABS_SCHLUESSEL
+  - MICROSOFT_CLIENT_ID
   - SPOTIFY_CLIENT_ID
   - SPOTIFY_CLIENT_SECRET
   - FRITZBOX_ADRESSE
@@ -42,7 +45,7 @@ geheimnisse:                   # in /srv/data/sarvis/.env und /srv/data/sarvis/c
   - FRITZBOX_KENNWORT
   - TANKERKOENIG_KEY
   # dazu Dateien: google_token.json, google_zugang.json, spotify_token.json, geraete.json,
-  #   vapid_privat.pem (Web-Push-Absenderschlüssel, 0600)
+  #   vapid_privat.pem (Web-Push-Absenderschlüssel, 0600), microsoft_token.json
 
 sicherung:
   ordner: /srv/data/sarvis

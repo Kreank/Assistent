@@ -352,6 +352,29 @@ class Hirn:
         return schutz.klick_stufe(element), e
 
     async def darf_ich(self, name: str, eingabe: dict, zusammenhang):
+        """Die Pruefung -- und ihr Sicherheitsnetz.
+
+        Wirft die Pruefung selbst (am 28.11.2026: zwei gleichnamige
+        Funktionen in schutz.py, befehl_stufe stuerzte bei jedem Befehl
+        ab), dann ist die Antwort ein klares Nein mit Begruendung und
+        eine Zeile im Protokoll. Was das SDK aus einer Ausnahme im
+        Rueckruf macht, soll hier nie entscheiden.
+        """
+        try:
+            return await self._darf_ich(name, eingabe, zusammenhang)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            print(f"  ! Erlaubnisprüfung für {kurzer_name(name)} ist "
+                  f"abgestürzt: {type(e).__name__}: {e}", flush=True)
+            return PermissionResultDeny(
+                message="Die Sicherheitsprüfung ist an einem internen Fehler "
+                        "gescheitert — deshalb nicht ausgeführt. Sag dem "
+                        "Nutzer genau das: ein Fehler in Sarvis' eigener "
+                        "Prüfung, nicht seine Ablehnung."
+            )
+
+    async def _darf_ich(self, name: str, eingabe: dict, zusammenhang):
         """Wird gerufen, wenn ein Werkzeug nicht vorab genehmigt ist.
 
         Drei Ausgaenge, und der dritte ist der wichtigste: Was in

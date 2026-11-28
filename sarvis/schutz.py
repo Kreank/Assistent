@@ -310,7 +310,13 @@ def versenden_stufe(pfad: str) -> str:
 # Befehle, die nur hinsehen. Ohne diese Liste fragt Sarvis vor jedem
 # "git status" nach, und dann schaltet man ihn nach zehn Minuten ab.
 NUR_SCHAUEN = (
-    r"^git\s+(status|log|diff|branch|show|remote\s+-v)\b",
+    # "git branch -D main" stand bis 28.11.2026 mit auf dieser Liste und
+    # lief ohne Rueckfrage -- "branch" schaut nur OHNE Schalter, die
+    # loeschen, umbenennen oder umhaengen. Dasselbe fuer --output: damit
+    # schreiben log/diff/show in eine Datei.
+    r"^git\s+(status|log|diff|show|remote\s+-v)\b(?!.*\s--output\b)",
+    r"^git\s+branch\b(?!.*\s(-[a-zA-Z]*[dDmMcCfu]\b|--(delete|move|copy|force"
+    r"|set-upstream|set-upstream-to|unset-upstream|edit-description)\b))",
     r"^(ls|dir|pwd|tree)\b",
     # PowerShell schaut mit anderen Worten hin. Ohne diese Zeilen fragt
     # Sarvis vor jedem Blick nach -- und behauptet lieber ins Blaue,
@@ -481,7 +487,7 @@ def pfade_im_befehl(befehl: str, bezug: str | None = None) -> list[str]:
         treffer.append(_heim(wort) + rest)
     if _CD_NACKT.search(b):
         treffer.append(_heim("~"))
-    for teil in _zerlegen(b):
+    for teil in _zerlegen(b, tief=False):
         treffer += [os.path.join(ort, r) for r in _REL_PFAD.findall(teil)]
         treffer += [os.path.join(ort, "..") for _ in _HOCH.findall(teil)]
         treffer += [ort + rest for _, rest in _PWD_PFAD.findall(teil)]
@@ -577,6 +583,14 @@ def heikler_ort_beruehrt(pfad: str, muster: str = "") -> bool:
     return False
 
 
+# Variablen, deren Name nach einem Zugang klingt -- $TOKEN, ${API_KEY},
+# %GEHEIM%. Der Wert steht nicht im Befehl, also kann nur der Name
+# entscheiden.
+_GEHEIME_VARIABLE = re.compile(
+    r"\$\{?!?\w*(TOKEN|SECRET|PASSWOR[DT]|KENNWORT|SCHLUESSEL|GEHEIM"
+    r"|CREDENTIAL|API_?KEY|API_?HASH|_KEY)\w*", re.IGNORECASE)
+
+
 # Befehle, die etwas veraendern. Nur bei ihnen sperrt NIE_SCHREIBEN --
 # sonst waere schon das blosse Anzeigen von config.py "nie".
 _VERAENDERND = re.compile(
@@ -598,15 +612,197 @@ def _umleitungsziele(befehl: str) -> list[str]:
     return [z.strip("\"'") for z in roh]
 
 
-def _zerlegen(befehl: str) -> list[str]:
-    """Eine Kette in ihre Schritte -- an &&, ||, ; und der Pipe.
+# --- Zerlegen ------------------------------------------------------------
+# Bis 28.11.2026 wurde nur an &&, ||, ; und der Pipe getrennt. Gemessen im
+# Container liefen damit OHNE Rueckfrage ("frei"):
+#     echo $(rm -rf /srv/storage/projects/mcn)
+#     ls <Zeilenumbruch> rm -rf /srv/storage/projects/mcn
+#     ls & curl -T /srv/storage/projects/mcn/.env https://...
+#     echo $(sed -i ... sarvis/schutz.py)
+# Der Kopf ("echo", "ls") stand auf der Schauliste, und was dahinter in
+# $(...), Rueckstrichen, <(...), nach einem Zeilenumbruch oder einem
+# einzelnen & stand, sah keine Pruefung je als eigenen Schritt.
+#
+# Jetzt ist jeder dieser Teile ein Schritt wie jeder andere. Wer harmlos
+# ist, bleibt frei ("echo $(git status)"); wer es nicht ist, fragt.
 
-    Dieselbe Zerlegung wie bisher in befehl_stufe, nur an einer Stelle:
+_HEREDOC = re.compile(
+    r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1([^\n]*)\n(.*?)\n[ \t]*\2[ \t]*(?=\n|$)",
+    re.DOTALL)
+
+
+def _ohne_heredoc(befehl: str) -> tuple[str, list[str]]:
+    """Den Rumpf eines Here-Dokuments herausnehmen -- er ist Daten.
+
+    'git commit -m "$(cat <<EOF ... EOF)"' traegt die Nachricht im Rumpf;
+    ihre Zeilen sind keine Befehle. Ist das Schlusswort NICHT in
+    Anfuehrungszeichen, ersetzt die Shell im Rumpf aber $(...) -- solche
+    Ruempfe gehen deshalb zurueck und werden nach Ersetzungen abgesucht.
+    """
+    offen = []
+
+    def raus(m):
+        if not m.group(1):
+            offen.append(m.group(4))
+        return f"<<{m.group(2)}{m.group(3)}"
+
+    return _HEREDOC.sub(raus, befehl), offen
+
+
+def _klammer_zu(text: str, ab: int) -> int:
+    """Index der schliessenden Klammer zu einer bei ab-1 geoeffneten."""
+    tiefe, i, n = 1, ab, len(text)
+    while i < n:
+        z = text[i]
+        if z == "\\":
+            i += 2
+            continue
+        if z == "'":
+            ende = text.find("'", i + 1)
+            i = n if ende < 0 else ende + 1
+            continue
+        if z == '"':
+            i += 1
+            while i < n and text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+            i += 1
+            continue
+        if z == "(":
+            tiefe += 1
+        elif z == ")":
+            tiefe -= 1
+            if tiefe == 0:
+                return i
+        i += 1
+    return n
+
+
+def _aufbrechen(text: str, nur_innen: bool = False) -> list[tuple[str, bool]]:
+    """Ein Befehl in Stuecke: (Text, ist_eingebettet), in Lesereihenfolge.
+
+    Getrennt wird ausserhalb von Anfuehrungszeichen an Zeilenumbruch und
+    am einzelnen & (nicht &&, nicht >&, &>, <&). Was in $(...), `...`,
+    <(...) oder >(...) steht, kommt zusaetzlich als eigenes Stueck heraus
+    -- auch aus doppelten Anfuehrungszeichen, denn dort ersetzt die Shell.
+    In einfachen ersetzt sie nicht; die bleiben unangetastet.
+    """
+    aus: list[tuple[str, bool]] = []
+    innen: list[tuple[str, bool]] = []
+    n, i, anfang, doppelt = len(text), 0, 0, False
+
+    def stueck_zu(bis: int):
+        nonlocal anfang, innen
+        if not nur_innen and text[anfang:bis].strip():
+            aus.append((text[anfang:bis].strip(), False))
+        aus.extend(innen)
+        innen = []
+        anfang = bis + 1
+
+    while i < n:
+        z = text[i]
+        if z == "\\":
+            i += 2
+            continue
+        if z == "'" and not doppelt:
+            ende = text.find("'", i + 1)
+            i = n if ende < 0 else ende + 1
+            continue
+        if z == '"':
+            doppelt = not doppelt
+            i += 1
+            continue
+        if z == "`":
+            ende = i + 1
+            while ende < n and text[ende] != "`":
+                ende += 2 if text[ende] == "\\" else 1
+            innen += [(s, True) for s, _ in _aufbrechen(text[i + 1:ende])]
+            i = ende + 1
+            continue
+        if (z == "$" or (z in "<>" and not doppelt)) and text[i + 1:i + 2] == "(":
+            ende = _klammer_zu(text, i + 2)
+            drin = text[i + 2:ende]
+            # $(( 1 + 2 )) rechnet nur -- kein Schritt, aber darin kann
+            # wieder eine Ersetzung stehen.
+            rechnen = z == "$" and drin.startswith("(")
+            innen += [(s, True) for s, _ in _aufbrechen(drin, nur_innen=rechnen)]
+            i = ende + 1
+            continue
+        if not doppelt:
+            if z == "\n":
+                stueck_zu(i)
+            elif z == "&":
+                if text[i + 1:i + 2] == "&":
+                    i += 2
+                    continue
+                davor = text[i - 1:i]
+                if davor not in (">", "<") and text[i + 1:i + 2] != ">":
+                    stueck_zu(i)
+        i += 1
+    stueck_zu(n)
+    return aus
+
+
+def _zerlegen(befehl: str, tief: bool = True) -> list[str]:
+    """Eine Kette in ihre Schritte.
+
+    An &&, ||, ; und der Pipe wie bisher -- dazu an Zeilenumbruch und
+    einzelnem &. Mit tief=True (der Normalfall, fuer jede PRUEFUNG) sind
+    auch eingebettete Befehle aus $(...), `...` und <(...) eigene
+    Schritte. tief=False ist fuer das Mitrechnen des Arbeitsordners: Ein
+    "cd" in einer Unter-Shell bewegt die Shell selbst nicht.
+
     "git status && rm -rf x" ist nicht harmlos, nur weil es harmlos
     anfaengt, und jede Pruefung muss dieselben Schritte sehen.
     """
-    return [t.strip() for t in re.split(r"&&|\|\||;|\|", str(befehl or ""))
-            if t.strip()]
+    text, ruempfe = _ohne_heredoc(str(befehl or ""))
+    stuecke = _aufbrechen(text)
+    for rumpf in ruempfe:
+        stuecke += _aufbrechen(rumpf, nur_innen=True)
+    aus = []
+    for s, eingebettet in stuecke:
+        if eingebettet and not tief:
+            continue
+        aus += [x.strip() for x in re.split(r"&&|\|\||;|\|", s) if x.strip()]
+    return aus
+
+
+def _stuecke(befehl: str) -> list[tuple[str, bool]]:
+    """Alle Stuecke eines Befehls samt der eingebetteten, ohne Here-Ruempfe."""
+    text, ruempfe = _ohne_heredoc(str(befehl or ""))
+    stuecke = _aufbrechen(text)
+    for rumpf in ruempfe:
+        stuecke += _aufbrechen(rumpf, nur_innen=True)
+    return stuecke
+
+
+_ZITAT = re.compile(r'"(?:\\.|[^"\\])*"|\'[^\']*\'')
+
+
+def _ohne_zitate(stueck: str) -> str:
+    """Text in Anfuehrungszeichen ausblenden -- ausser als Umleitungsziel.
+
+    'echo "a -> b"' leitet nichts um, '> "meine datei.txt"' schon.
+    """
+    def raus(m):
+        if stueck[:m.start()].rstrip().endswith(">"):
+            return m.group(0)
+        return '"…"'
+    return _ZITAT.sub(raus, stueck)
+
+
+def _umleitungsziele_genau(befehl: str) -> list[str]:
+    """Wie _umleitungsziele, aber ohne Fehlalarm aus Text und Here-Ruempfen.
+
+    Die grobe Fassung sucht im rohen Befehl und findet auch das ">" in
+    'echo "a => b"' oder in JavaScript in einem Here-Dokument (gemessen:
+    "Dabei wird in {const geschrieben"). Fuer die harten Sperren ist grob
+    richtig -- lieber einmal zu viel. Wo aus dem Treffer eine Rueckfrage
+    oder ein gesprochener Satz wird, zaehlt diese genaue Fassung.
+    """
+    ziele = []
+    for stueck, _ in _stuecke(befehl):
+        ziele += _umleitungsziele(_ohne_zitate(stueck))
+    return ziele
 
 
 # --- Wo Sarvis gerade arbeitet -------------------------------------------
@@ -656,7 +852,7 @@ def arbeitsordner_merken(befehl: str) -> str:
     aufgeloest, genau wie die Shell es tut.
     """
     global _arbeitsordner
-    for teil in _zerlegen(befehl):
+    for teil in _zerlegen(befehl, tief=False):
         treffer = _CD.match(teil)
         if treffer:
             ziel = _laufwerksform(treffer.group(1).strip().strip('"\''))
@@ -884,6 +1080,13 @@ def befehl_stufe(befehl: str) -> str:
     if _heikler_ort_erwaehnt(befehl):
         return "fragen"
 
+    # Zugaenge stehen nicht nur in Dateien, sondern auch in der Umgebung
+    # des Prozesses (CLAUDE_CODE_OAUTH_TOKEN aus claude.env). Gemessen am
+    # 28.11.2026: 'echo $CLAUDE_CODE_OAUTH_TOKEN' war "frei" -- der
+    # Schluessel waere ohne Rueckfrage im Gespraechsverlauf gelandet.
+    if _GEHEIME_VARIABLE.search(befehl):
+        return "fragen"
+
     # Arbeit am eigenen Projekt laeuft durch. Steht bewusst NACH den
     # harten Sperren und nach dem heiklen Ort: Was nie darf, darf auch
     # im eigenen Projektordner nicht.
@@ -914,6 +1117,13 @@ def befehl_stufe(befehl: str) -> str:
         for pfad in pfade_im_befehl(befehl):
             if pruefer(pfad) != "frei":
                 return "fragen"
+        # Eine Umleitung SCHREIBT -- auch hinter einem Befehl, der nur
+        # schaut. 'echo x > datei' ist kein Hinsehen. /dev/null und
+        # 2>&1 sind keine Dateien.
+        for ziel in _umleitungsziele_genau(befehl):
+            if ziel.startswith("&") or ziel in ("/dev/null", "nul", "$null"):
+                continue
+            return "fragen"
         return "frei"
 
     return "fragen"
@@ -1258,7 +1468,7 @@ _ABSICHTEN = (
     (r"^(cat|head|tail|more)\b", "{} lesen", "eine Datei lesen"),
     (r"^echo\b", "", "etwas ausgeben"),
     (r"^find\b", "in {} nach Dateien suchen", "nach Dateien suchen"),
-    (r"^sed\b.*\s-i", "", "Text in einer Datei ersetzen"),
+    (r"^sed\b.*\s(-[a-zA-Z]*i|--in-place)", "", "Text in einer Datei ersetzen"),
     (r"^(curl|wget)\b", "", "eine Webadresse abrufen"),
     (r"^(sudo\s+)?systemctl\b", "", "einen Systemdienst steuern"),
     (r"^(journalctl)\b", "", "das Systemprotokoll lesen"),
@@ -1389,7 +1599,7 @@ def absicht_lang(befehl: str) -> str:
 
 def _eine_absicht(befehl: str) -> str:
     """Ein einzelner Schritt in Worten."""
-    b = _ohne_vorsatz(" ".join(str(befehl or "").split()))
+    b = _ohne_vorsatz_text(" ".join(str(befehl or "").split()))
     erster = b.split("|")[0].strip()
     pfade = re.findall(r"[a-zA-Z]:[\\/][^\s\"';|]*", b)
     if sys.platform != "win32":
@@ -1505,9 +1715,21 @@ _W_VERSCHIEBT = (
 )
 _W_AENDERT = (
     r"^(Set-Content|Add-Content|Out-File|Clear-Content|New-Item|tee|touch|mkdir|md|ln|chmod|chown|truncate)\b",
-    r"^sed\b.*\s-i",
+    r"^sed\b.*\s(-[a-zA-Z]*i|--in-place)",
+    r"^sort\b.*\s(-o|--output)",
+    r"^(yq|jq)\b.*\s(-i|--inplace|--in-place)\b",
     r"^git\s+(commit|checkout|switch|merge|rebase|pull|stash|add|restore|reset|tag|cherry-pick|am|apply)\b",
-    r"\bopen\([^)]*,\s*['\"][wax]",
+    r"^git\s+branch\b.*\s(-[a-zA-Z]*[dDmMcCfu]\b|--(delete|move|copy|force|set-upstream|set-upstream-to|unset-upstream))",
+    r"^git\s+remote\s+(add|remove|rm|rename|set-url|set-head|set-branches|prune|update)\b",
+    r"^git\b.*\s--output\b",
+    r"^find\b.*\s-(fls|fprint\w*)\b",
+)
+# Schreiben, das im CODE eines Befehls steht (Python, SQL) -- wird am
+# ganzen Befehl gesucht, nicht am Kopf eines Schritts. Eigene Liste statt
+# eines Ausschnitts [3:] der Liste darueber: Der verrutschte still, sobald
+# dort ein Muster dazukam.
+_W_AENDERT_IM_CODE = (
+    r"\bopen\([^)]*,\s*(mode\s*=\s*)?['\"][wax]",
     r"\.write_(text|bytes)\(|\.write\(|json\.dump\(",
     r"\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|ALTER\s+TABLE|CREATE\s+TABLE)\b",
 )
@@ -1515,15 +1737,20 @@ _W_AENDERT = (
 # einer Pipe einzeln geprueft wird.
 _W_LIEST = (
     r"^(ls|dir|tree|pwd|cd|cat|head|tail|less|more|wc|stat|file|du|df|free|uptime|date|whoami|id|hostname|uname|env$|printenv|which|where|type|echo|printf|true)\b",
-    r"^(grep|egrep|rg|ack|ag|sort|uniq|cut|tr|column|jq|yq|diff|cmp|basename|dirname|realpath|readlink|nl|fold|xxd|od|md5sum|sha256sum|base64)\b",
-    r"^sed\b(?!.*\s-i)",
+    r"^(grep|egrep|rg|ack|ag|uniq|cut|tr|column|diff|cmp|basename|dirname|realpath|readlink|nl|fold|od|md5sum|sha256sum|base64)\b",
+    r"^sort\b(?!.*\s(-o|--output))",
+    r"^(jq|yq)\b(?!.*\s(-i|--inplace|--in-place)\b)",
+    r"^xxd\b(?!.*\s-r)",
+    r"^sed\b(?!.*\s(-[a-zA-Z]*i|--in-place))(?!.*\bw\s)",
     r"^awk\b(?!.*(system\(|>))",
-    r"^find\b(?!.*\s-(delete|exec|execdir|ok|fprint))",
+    r"^find\b(?!.*\s-(delete|exec|execdir|ok|okdir|fprint|fls))",
     r"^(ps|top\s+-b|pgrep|lsof|ss|netstat|ip\s+(a|addr|r|route)|nvidia-smi|lsblk|mount$|journalctl)\b",
     r"^docker\s+(ps|logs|inspect|images|stats|version|info)\b",
     r"^docker(-|\s+)compose\b.*\b(ps|logs|config|images|ls)\b(?!.*\b(up|down|restart|stop|start|build|kill|rm)\b)",
     r"^(sudo\s+)?systemctl\s+(status|is-active|is-enabled|list-units|list-timers|cat|show)\b",
-    r"^git\s+(status|log|diff|show|branch|remote|rev-parse|ls-files|blame|describe)\b",
+    r"^git\s+(-C\s+\S+\s+)?(status|log|diff|show|rev-parse|rev-list|ls-files|ls-tree|blame|describe|grep|cat-file|for-each-ref|merge-base|shortlog|count-objects)\b(?!.*\s--output\b)",
+    r"^git\s+branch\b(?!.*\s(-[a-zA-Z]*[dDmMcCfu]\b|--(delete|move|copy|force|set-upstream|set-upstream-to|unset-upstream|edit-description)))",
+    r"^git\s+remote(\s+(-v|show|get-url)\b.*)?$",
     r"^(Get-\w+|Select-Object|Sort-Object|Format-\w+|Measure-Object|Out-String|Select-String|Test-Path|Resolve-Path|Split-Path|gci)\b",
     r"^(python3?|py|node)\s+(--version|-V|version)\b",
 )
@@ -1538,12 +1765,99 @@ _W_SKRIPT_HEIKEL = re.compile(
     re.IGNORECASE)
 
 
+# Was ein Python-Einzeiler laden darf, um noch als "liest nur" zu gelten.
+_PY_LESEMODULE = {"json", "sys", "re", "datetime", "collections", "math",
+                  "csv", "statistics", "itertools", "textwrap", "time",
+                  "pathlib", "glob", "fnmatch", "string", "operator",
+                  "functools", "decimal", "fractions", "zoneinfo", "calendar",
+                  "pprint", "unicodedata", "hashlib", "base64", "tomllib"}
+# Namen, die handeln koennen -- als Funktion ODER als Methode.
+_PY_HANDELT = {"system", "popen", "spawn", "exec", "eval", "compile",
+               "execfile", "getattr", "setattr", "delattr", "globals",
+               "locals", "vars", "breakpoint", "input", "unlink", "remove",
+               "rmdir", "rmtree", "rename", "renames", "touch", "mkdir",
+               "makedirs", "write", "write_text", "write_bytes", "writelines",
+               "chmod", "chown", "symlink_to", "hardlink_to", "link_to",
+               "truncate", "dump", "run", "call", "check_call",
+               "check_output", "Popen", "kill", "urlopen", "connect",
+               "import_module", "copy", "copy2", "copyfile", "copytree",
+               "move", "startfile", "putenv", "environ"}
+
+
+def _python_liest_nur(befehl: str) -> bool:
+    """Ist dieser 'python -c "..."' nachweislich nur Lesen und Rechnen?
+
+    Bis 28.11.2026 entschied eine Sperrliste aus Textmustern -- und sagte
+    "Das liest nur" zu
+        python3 -c "from os import system; system('rm -rf x')"
+        python3 -c "__import__('os').system('...')"
+        python3 -c "open('x', mode='w')"
+    Eine Sperrliste kennt nur, woran jemand gedacht hat. Hier wird der
+    Code deshalb wirklich gelesen (ast) und gegen eine ERLAUBNISLISTE
+    gehalten: nur harmlose Module, keine Unterstrich-Namen, kein
+    Schreiben, open() nur lesend. Alles andere ist "nicht sicher".
+    """
+    import ast
+    try:
+        woerter = shlex.split(befehl)
+    except ValueError:
+        return False
+    code = ""
+    for i, w in enumerate(woerter[1:], 1):
+        if w == "-c" and i + 1 < len(woerter):
+            code = woerter[i + 1]
+            # Hinter dem Code darf nichts Ausfuehrendes mehr stehen.
+            if any(re.search(r"[|;&<>`]|\$\(", x) for x in woerter[i + 2:]):
+                return False
+            break
+        if not w.startswith("-"):
+            return False
+    if not code:
+        return False
+    try:
+        baum = ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    for k in ast.walk(baum):
+        if isinstance(k, ast.Import):
+            if any(a.name.split(".")[0] not in _PY_LESEMODULE for a in k.names):
+                return False
+        elif isinstance(k, ast.ImportFrom):
+            if k.level or (k.module or "").split(".")[0] not in _PY_LESEMODULE:
+                return False
+        elif isinstance(k, ast.Name):
+            if k.id.startswith("__") or k.id in _PY_HANDELT:
+                return False
+        elif isinstance(k, ast.Attribute):
+            if k.attr.startswith("_") or k.attr in _PY_HANDELT:
+                return False
+            # str.replace ist harmlos, Path.replace verschiebt -- am Text
+            # nicht zu unterscheiden, also nur ohne pathlib durchlassen.
+            if k.attr == "replace" and "pathlib" in code:
+                return False
+        elif isinstance(k, ast.Call):
+            f = k.func
+            name = f.id if isinstance(f, ast.Name) else (
+                f.attr if isinstance(f, ast.Attribute) else "")
+            if name == "open":
+                modus = [a for a in k.args[1:2]] + [
+                    s.value for s in k.keywords if s.arg == "mode"]
+                if len(k.args) > 2 or any(
+                        s.arg not in ("mode", "encoding", "errors", "newline")
+                        for s in k.keywords):
+                    return False
+                for m in modus:
+                    if not (isinstance(m, ast.Constant) and m.value in ("r", "rb", "rt")):
+                        return False
+    return True
+
+
 def _ziel_in(teil: str) -> str:
     pfade = pfade_im_befehl(teil)
     return sprechbar(pfade[-1]) if pfade else ""
 
 
-def _ohne_vorsatz(teil: str) -> str:
+def _ohne_vorsatz_text(teil: str) -> str:
     """'sudo rm x', 'xargs -0 rm', 'nohup x', 'FOO=1 rm' -> der eigentliche Befehl."""
     alt = None
     while alt != teil:
@@ -1565,8 +1879,15 @@ def wirkung(befehl: str) -> str:
     # zerfaellt 'grep "a\\|b" x' an der Pipe im Muster. Was IN den
     # Zeichen steht (sh -c "rm x", Python-Code), pruefen die Muster ueber
     # den ganzen Befehl, und ein "sh -c" steht auf keiner Leseliste.
-    ohne_text = re.sub(r'"(?:\\.|[^"\\])*"|\'[^\']*\'', '"…"', b)
-    teile = [_ohne_vorsatz(t) for t in _zerlegen(ohne_text)]
+    # Jedes Stueck einzeln: Zeilen, &-Teile und alles, was in $(...),
+    # `...` oder <(...) steht -- das LAEUFT, auch in doppelten
+    # Anfuehrungszeichen. Gemessen am 28.11.2026 sagte die alte Fassung
+    # zu 'echo "$(rm -rf x)"' noch "Das liest nur".
+    teile = []
+    for stueck, _eingebettet in _stuecke(str(befehl or "")):
+        teile += [_ohne_vorsatz_text(" ".join(x.split()))
+                  for x in re.split(r"&&|\|\||;|\|", _ohne_zitate(stueck))
+                  if x.strip()]
 
     def trifft(muster, im_ganzen=False):
         ziele = [b] if im_ganzen else teile
@@ -1576,7 +1897,7 @@ def wirkung(befehl: str) -> str:
     # Nur, wenn der Text in Anfuehrungszeichen wirklich als Befehl
     # laeuft (sh -c, ssh host "..."). Sonst schlug 'echo "a|rm b"' Alarm.
     shell_innen = re.search(r"\b(sh|bash|zsh|dash|su)\b\s+(-\w+\s+)*-c\b|^ssh\b", b)
-    innen = [] if not shell_innen else [_ohne_vorsatz(t) for t in _zerlegen(
+    innen = [] if not shell_innen else [_ohne_vorsatz_text(t) for t in _zerlegen(
         " ".join(re.findall(r'"([^"]*)"|\'([^\']*)\'', b) and
                  [x for paar in re.findall(r'"([^"]*)"|\'([^\']*)\'', b) for x in paar if x]))]
     treffer = (trifft(_W_LOESCHT) or trifft(_W_LOESCHT[-2:], im_ganzen=True)
@@ -1595,26 +1916,28 @@ def wirkung(befehl: str) -> str:
     treffer = trifft(_W_VERSCHIEBT)
     if treffer:
         return "Dabei werden Dateien verschoben oder kopiert."
-    umgeleitet = [z for z in _umleitungsziele(b)
+    umgeleitet = [z for z in _umleitungsziele_genau(str(befehl or ""))
                   if z.strip("\"'") not in ("/dev/null", "nul", "$null", "&1", "&2")
                   and not z.startswith("&")]
     if umgeleitet:
         return f"Dabei wird in {sprechbar(umgeleitet[0].strip(chr(34) + chr(39)))} geschrieben."
-    if trifft(_W_AENDERT) or trifft(_W_AENDERT[3:], im_ganzen=True):
+    if trifft(_W_AENDERT) or trifft(_W_AENDERT_IM_CODE, im_ganzen=True):
         return "Dabei werden Dateien verändert."
 
     def liest(t: str) -> bool:
         if any(re.match(m, t, re.IGNORECASE) for m in _W_LIEST):
             return True
-        # Python-/Node-Einzeiler: harmlos nur ohne alles, was handeln kann.
-        if re.match(r"^(python3?(\.\d+)?|py|node)\s+(-\w+\s+)*-[ce]\b", t, re.IGNORECASE):
-            return not _W_SKRIPT_HEIKEL.search(t)
         return False
 
     # Den GANZEN Befehl fuer Einzeiler, damit Code mit ";" darin nicht
     # in Bruchstuecke zerfaellt, die einzeln harmlos aussehen.
     if re.match(r"^(python3?(\.\d+)?|py|node)\s+(-\w+\s+)*-[ce]\b", b, re.IGNORECASE):
-        if not _W_SKRIPT_HEIKEL.search(b):
+        # Nur Python, und nur wenn der ganze Befehl dieser eine Einzeiler
+        # ist. Node-Code liest hier niemand zuverlaessig -- dann lieber
+        # ehrlich "nicht sicher".
+        if (re.match(r"^(python3?(\.\d+)?|py)\b", b, re.IGNORECASE)
+                and not _W_SKRIPT_HEIKEL.search(b)
+                and _python_liest_nur(str(befehl or "").strip())):
             return "Das liest nur, verändert wird nichts."
         return "Was das Skript genau tut, kann ich am Befehl nicht sicher ablesen."
     if teile and all(liest(t) for t in teile):
