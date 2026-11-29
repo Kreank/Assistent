@@ -72,4 +72,18 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
                    + "Maße (Meter, gemessen=false heißt geschätzt): "
                    + json.dumps(kurz, ensure_ascii=False))
 
-    return [raum_referenzmass, raum_zeigen]
+    @tool(
+        "raum_neu_rechnen",
+        "Rechnet die zuletzt aufgenommene Raumaufnahme noch einmal ganz neu: neue "
+        "Zeichnung, neue Frage nach dem Referenzmaß, neuer 3D-Auftrag. Für 'rechne "
+        "meinen Raum nochmal' oder wenn die Zeichnung offensichtlich falsch war.",
+        {"type": "object", "properties": {}},
+    )
+    async def raum_neu_rechnen(args):
+        kennung = ablauf.zuletzt()
+        if not kennung:
+            return _fehler("Es gibt noch keinen aufgenommenen Raum.")
+        ablauf.starten(kennung)
+        return _ok("Läuft. Die neue Zeichnung kommt in wenigen Sekunden von selbst.")
+
+    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen]

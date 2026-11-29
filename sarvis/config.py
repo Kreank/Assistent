@@ -1197,6 +1197,7 @@ WERKZEUG_STUFEN = {
     # Raumscan (29.11.2026): rechnet nur Saschas eigene Zeichnung nach.
     "raum_referenzmass":  "still",
     "raum_zeigen":        "still",
+    "raum_neu_rechnen":   "still",
     # Name -> still (Eingang/Ablage), Pfad -> schutz.versenden_stufe.
     # Siehe hirn._pfadstufe.
     "datei_schicken":     "pfad",

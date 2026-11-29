@@ -37,6 +37,20 @@ def einrichten(sagen=None, melden=None) -> None:
     _ruf["melden"] = melden
 
 
+def nachholen() -> None:
+    """Beim Start des Endpunkts (netz/server.starten): Pakete mit der Datei
+    NEU_RECHNEN laufen noch einmal durch (nach einem Update der Rechnung)."""
+    try:
+        schleife = asyncio.get_running_loop()
+        for marke in ABLAGE.glob("*/NEU_RECHNEN"):
+            kennung = marke.parent.name
+            marke.unlink()
+            log.info("Raumscan %s: wird neu gerechnet", kennung)
+            schleife.call_later(20, starten, kennung)
+    except (OSError, RuntimeError) as e:
+        log.warning("Raumscan nachrechnen: %s", e)
+
+
 def ordner(kennung: str) -> Path:
     return ABLAGE / kennung
 

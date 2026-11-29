@@ -958,4 +958,6 @@ async def starten(endpunkt: Endpunkt, traeger: NetzTraeger,
     seite = web.TCPSite(runner, "127.0.0.1", hafen)
     await seite.start()
     log.info("Endpunkt hört auf 127.0.0.1:%d", hafen)
+    from ..raum import ablauf as raum_ablauf
+    raum_ablauf.nachholen()
     return runner

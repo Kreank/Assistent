@@ -25,6 +25,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
+from scipy import ndimage as nd
 
 log = logging.getLogger("sarvis.raum")
 
@@ -35,6 +36,8 @@ FENSTER_BREITE = 1.00
 FENSTER_HOEHE = 1.20
 FENSTER_BRUESTUNG = 0.90
 RAUMHOEHE_VORGABE = 2.50
+MOEBEL_WANDRAND = 0.2        # Punkte naeher an der Wand gehoeren zur Wand (verwaschen)
+MOEBEL_MAX_M = 3.2           # laengere Bloecke sind Wandreste
 WAND_ABSTAND = 0.12          # Moebel naeher als das an der Wand gelten als Wand
 KONFIDENZ_MIN = 120          # 0..255, ARCore-Rohtiefe
 
@@ -335,6 +338,157 @@ def waende_rechteck(plan: Plan, wolke, paket: Paket, kameras_xy):
     return (grenzen["links"], grenzen["rechts"], grenzen["unten"], grenzen["oben"]), gemessen
 
 
+# --- Schritt 3b: Umriss aus der Punktwolke (seit 29.11.2026) -------------------
+# Erste echte Aufnahme: angetippte Ecken waren unbrauchbar (Mitte der Wand,
+# verschiedene Hoehen, 19 Stueck) -> Umriss kommt jetzt aus den Wandpunkten.
+# Innenraum = vom Kameraweg aus erreichbare Flaeche zwischen den Waenden;
+# Kandidatenlinien = Spitzen der Wandpunkte je Achse; Linien, die kaum
+# etwas erklaeren, fallen weg; uebrig bleibt ein rechtwinkliges Polygon
+# (Rechteck, L, U ...).
+NISCHE_MAX = 0.8             # schmalere Einbuchtungen gelten als Moebel
+LINIE_SCHWELLE_M2 = 0.6      # Linie bleibt, wenn sie mehr als das an Flaeche erklaert
+
+def _linien(werte, lo, hi, min_anteil=0.12, abstand=0.35):
+    n = int((hi - lo) / ZELLE) + 1
+    hist, kanten = np.histogram(werte, bins=n, range=(lo, lo + n * ZELLE))
+    gl = np.convolve(hist, [0.25, 0.5, 0.25], "same")
+    grenze = gl.max() * min_anteil
+    kand = []
+    for i in range(1, n - 1):
+        if gl[i] >= grenze and gl[i] >= gl[i - 1] and gl[i] >= gl[i + 1]:
+            m = (kanten[i] + kanten[i + 1]) / 2
+            nah = werte[np.abs(werte - m) < 1.5 * ZELLE]
+            kand.append((float(np.median(nah)), float(gl[i])))
+    kand.sort(key=lambda k: -k[1])
+    aus = []
+    for v, s in kand:
+        if all(abs(v - a) >= abstand for a, _ in aus):
+            aus.append((v, s))
+    return sorted(aus)
+
+
+def umriss_aus_wolke(wand_xy, kameras_xy):
+    """Rechtwinkliger Umriss (auch L/U-Form) aus Wandpunkten + Kameraweg.
+    Rueckgabe (polygon Nx2, info) oder (None, grund)."""
+    if len(wand_xy) < 2000 or len(kameras_xy) < 5:
+        return None, "zu wenig Punkte"
+    lo = np.percentile(wand_xy, 0.2, 0) - 1.0
+    hi = np.percentile(wand_xy, 99.8, 0) + 1.0
+    nx, ny = ((hi - lo) / ZELLE).astype(int) + 1
+    hist, _, _ = np.histogram2d(wand_xy[:, 0], wand_xy[:, 1], bins=[nx, ny],
+                                range=[[lo[0], lo[0] + nx * ZELLE], [lo[1], lo[1] + ny * ZELLE]])
+    wand = hist >= max(3, np.percentile(hist[hist > 0], 60))
+    wand = nd.binary_closing(wand, iterations=2)
+    ci = ((kameras_xy - lo) / ZELLE).astype(int)
+    ci[:, 0] = ci[:, 0].clip(0, nx - 1); ci[:, 1] = ci[:, 1].clip(0, ny - 1)
+    innen = None
+    for r in (0.15, 0.25, 0.35, 0.5):
+        k = max(1, int(r / ZELLE))
+        frei = ~nd.binary_dilation(wand, iterations=k)
+        lab, _ = nd.label(frei)
+        ids = set(lab[ci[:, 0], ci[:, 1]].tolist()) - {0}
+        if not ids:
+            continue
+        m = np.isin(lab, list(ids))
+        if m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any():
+            continue                      # laeuft nach aussen aus (Tuer offen)
+        innen = nd.binary_fill_holes(nd.binary_dilation(m, iterations=k))
+        break
+    if innen is None:
+        return None, "kein geschlossener Raum"
+    # nur Wandpunkte nahe am Raum zaehlen fuer die Linien
+    nahe = nd.binary_dilation(innen, iterations=int(0.4 / ZELLE))
+    wi = ((wand_xy - lo) / ZELLE).astype(int)
+    ok = (wi[:, 0] >= 0) & (wi[:, 0] < nx) & (wi[:, 1] >= 0) & (wi[:, 1] < ny)
+    wi, wp = wi[ok], wand_xy[ok]
+    wp = wp[nahe[wi[:, 0], wi[:, 1]]]
+    ix, iy = np.nonzero(innen)
+    ax0, ax1 = lo[0] + ix.min() * ZELLE, lo[0] + (ix.max() + 1) * ZELLE
+    ay0, ay1 = lo[1] + iy.min() * ZELLE, lo[1] + (iy.max() + 1) * ZELLE
+    xs = [v for v, _ in _linien(wp[:, 0], ax0 - 0.5, ax1 + 0.5)]
+    ys = [v for v, _ in _linien(wp[:, 1], ay0 - 0.5, ay1 + 0.5)]
+    # Raender sicherstellen
+    if not xs or xs[0] > ax0 + 0.3: xs.insert(0, ax0)
+    if xs[-1] < ax1 - 0.3: xs.append(ax1)
+    if not ys or ys[0] > ay0 + 0.3: ys.insert(0, ay0)
+    if ys[-1] < ay1 - 0.3: ys.append(ay1)
+    gx, gy = set(xs), set(ys)
+
+    def zellen(xs, ys):
+        C = np.zeros((len(xs) - 1, len(ys) - 1), bool)
+        fehl = 0
+        for i in range(len(xs) - 1):
+            a0, a1 = int((xs[i] - lo[0]) / ZELLE), int((xs[i + 1] - lo[0]) / ZELLE)
+            for j in range(len(ys) - 1):
+                b0, b1 = int((ys[j] - lo[1]) / ZELLE), int((ys[j + 1] - lo[1]) / ZELLE)
+                blk = innen[max(a0, 0):max(a1, a0 + 1), max(b0, 0):max(b1, b0 + 1)]
+                if not blk.size:
+                    continue
+                s = int(blk.sum())
+                C[i, j] = s > blk.size * 0.3
+                fehl += (blk.size - s) if C[i, j] else s
+        return C, fehl * ZELLE * ZELLE
+
+    # Linien weglassen, die kaum etwas erklaeren (Moebel, verwaschene Wand)
+    C, fehl = zellen(xs, ys)
+    while True:
+        best = None
+        for achse, L in ((0, xs), (1, ys)):
+            for k in range(1, len(L) - 1):
+                t = L[:k] + L[k + 1:]
+                _, f = zellen(t, ys) if achse == 0 else zellen(xs, t)
+                if best is None or f < best[0]:
+                    best = (f, achse, k)
+        if best is None or best[0] - fehl > LINIE_SCHWELLE_M2:
+            break
+        fehl = best[0]
+        if best[1] == 0: xs = xs[:best[2]] + xs[best[2] + 1:]
+        else: ys = ys[:best[2]] + ys[best[2] + 1:]
+    C, fehl = zellen(xs, ys)
+    # Schmale Einbuchtungen (< NISCHE_MAX) sind fast immer hohe Moebel an der
+    # Wand (Schrank), kein Mauervorsprung: auffuellen.
+    for i in range(C.shape[0]):
+        for j in range(C.shape[1]):
+            dx, dy = xs[i + 1] - xs[i], ys[j + 1] - ys[j]
+            if not C[i, j] and min(dx, dy) < NISCHE_MAX and max(dx, dy) < 3.0:
+                nachbarn = sum(1 for a, b in ((i - 1, j), (i + 1, j), (i, j - 1), (i, j + 1))
+                               if 0 <= a < C.shape[0] and 0 <= b < C.shape[1] and C[a, b])
+                if nachbarn:
+                    C[i, j] = True
+    lab, n = nd.label(C)
+    if not n:
+        return None, "keine ZELLEellen"
+    groesse = nd.sum(C, lab, range(1, n + 1))
+    C = nd.binary_fill_holes(lab == (1 + int(np.argmax(groesse))))
+    # Rand verfolgen: gerichtete Kanten gegen den Uhrzeiger um die Innenzellen
+    kanten = {}
+    I, J = C.shape
+    def inn(i, j): return 0 <= i < I and 0 <= j < J and C[i, j]
+    for i in range(I):
+        for j in range(J):
+            if not C[i, j]: continue
+            if not inn(i, j - 1): kanten[(i, j)] = (i + 1, j)          # unten, nach rechts
+            if not inn(i + 1, j): kanten[(i + 1, j)] = (i + 1, j + 1)  # rechts, nach oben
+            if not inn(i, j + 1): kanten[(i + 1, j + 1)] = (i, j + 1)  # oben, nach links
+            if not inn(i - 1, j): kanten[(i, j + 1)] = (i, j)          # links, nach unten
+    start = min(kanten)
+    weg, p = [start], kanten[start]
+    while p != start and len(weg) < 10000:
+        weg.append(p); p = kanten[p]
+    # kollineare Punkte weg
+    ecken = []
+    for k in range(len(weg)):
+        a, b, c = weg[k - 1], weg[k], weg[(k + 1) % len(weg)]
+        if (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) != 0:
+            ecken.append(b)
+    poly = np.array([[xs[i], ys[j]] for i, j in ecken], float)
+    gemessen = []
+    for k in range(len(ecken)):
+        (i0, j0), (i1, j1) = ecken[k], ecken[(k + 1) % len(ecken)]
+        gemessen.append(xs[i0] in gx if i0 == i1 else ys[j0] in gy)
+    return poly, {"gemessen": gemessen, "flaeche_maske": float(innen.sum() * ZELLE * ZELLE)}
+
+
 def rechtwinklig(punkte):
     """Polygon aus angetippten Ecken: Kanten auf 0/90 Grad einrasten."""
     p = np.array(punkte, float)
@@ -366,6 +520,45 @@ def _gegen_uhrzeiger(poly):
 
 # --- Schritt 5: Moebel --------------------------------------------------------
 
+def _polygon_maske(umriss, x0, y0, nx, ny, schrumpf=0.0):
+    """Raster (nx, ny) mit True innerhalb des Umrisses, optional um schrumpf (m) verkleinert."""
+    from PIL import Image, ImageDraw
+    from scipy import ndimage
+    bild = Image.new("L", (nx, ny), 0)
+    ImageDraw.Draw(bild).polygon([((x - x0) / ZELLE, (y - y0) / ZELLE) for x, y in umriss], fill=1)
+    m = np.asarray(bild, bool).T
+    k = int(round(schrumpf / ZELLE))
+    return ndimage.binary_erosion(m, iterations=k) if k else m
+
+
+def _naechste_wand(punkt, umriss):
+    """(Abstand, Drehung) zur naechsten Wand; Drehung: Vorderseite weg von der Wand."""
+    best = None
+    for a, b in zip(umriss, np.roll(umriss, -1, 0)):
+        d = b - a
+        lang = float(np.hypot(*d)) or 1e-9
+        t = float(np.clip(np.dot(np.asarray(punkt) - a, d) / lang ** 2, 0, 1))
+        abst = float(np.linalg.norm(np.asarray(punkt) - (a + t * d)))
+        # Umriss gegen den Uhrzeiger: Innen liegt links der Kante
+        nx_, ny_ = -d[1] / lang, d[0] / lang          # Normale nach innen
+        if abs(nx_) > abs(ny_):
+            dreh = 270 if nx_ > 0 else 90
+        else:
+            dreh = 180 if ny_ > 0 else 0
+        if best is None or abst < best[0]:
+            best = (abst, dreh)
+    return best
+
+
+def _im_raum(punkt, umriss) -> bool:
+    x, y = punkt
+    drin = False
+    for (x1, y1), (x2, y2) in zip(umriss, np.roll(umriss, -1, 0)):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            drin = not drin
+    return drin
+
+
 def hindernisse(plan: Plan, wolke, umriss, bilder_n):
     """Belegungsraster ueber dem Boden -> Bloecke (x0, y0, x1, y1, hoehe).
 
@@ -393,10 +586,12 @@ def hindernisse(plan: Plan, wolke, umriss, bilder_n):
     fx, fy, _ = raster((h > -0.04) & (h < 0.04))
     frei = np.zeros((nx, ny))
     np.add.at(frei, (fx, fy), 1)
-    # Hindernisse, nicht direkt an der Wand
-    innen = (xy[:, 0] > ux0 + WAND_ABSTAND) & (xy[:, 0] < ux1 - WAND_ABSTAND) & \
-            (xy[:, 1] > uy0 + WAND_ABSTAND) & (xy[:, 1] < uy1 - WAND_ABSTAND)
-    ix, iy, hh = raster((h > 0.06) & (h < 2.3) & innen)
+    # Hindernisse, nicht direkt an der Wand (Umriss kann L/U-Form haben)
+    raum = _polygon_maske(umriss, ux0, uy0, nx, ny)
+    kern = _polygon_maske(umriss, ux0, uy0, nx, ny, MOEBEL_WANDRAND)
+    ix, iy, hh = raster((h > 0.06) & (h < 2.3))
+    drin = kern[ix, iy]
+    ix, iy, hh = ix[drin], iy[drin], hh[drin]
     if len(ix) < 200:
         return []
     zahl = np.zeros((nx, ny))
@@ -414,11 +609,26 @@ def hindernisse(plan: Plan, wolke, umriss, bilder_n):
         (a, b), (c, d) = zellen.min(0), zellen.max(0)
         hoehe = float(np.percentile(hoch[marken == k], 90))
         # Richtung naechste Wand pruefen: (Abstand in Zellen, Band, neue Grenze)
+        def bis_wand(schritt):
+            n_ = 0
+            while True:
+                if schritt == "a":
+                    i_ = a - n_ - 1; ok = i_ >= 0 and raum[i_, b:d + 1].all()
+                elif schritt == "c":
+                    i_ = c + n_ + 1; ok = i_ < nx and raum[i_, b:d + 1].all()
+                elif schritt == "b":
+                    i_ = b - n_ - 1; ok = i_ >= 0 and raum[a:c + 1, i_].all()
+                else:
+                    i_ = d + n_ + 1; ok = i_ < ny and raum[a:c + 1, i_].all()
+                if not ok:
+                    return n_
+                n_ += 1
+        la, lc, lb, ld = bis_wand("a"), bis_wand("c"), bis_wand("b"), bis_wand("d")
         kand = []
-        kand.append((a, frei[0:a, b:d + 1], ("a", 0)))
-        kand.append((nx - 1 - c, frei[c + 1:nx, b:d + 1], ("c", nx - 1)))
-        kand.append((b, frei[a:c + 1, 0:b], ("b", 0)))
-        kand.append((ny - 1 - d, frei[a:c + 1, d + 1:ny], ("d", ny - 1)))
+        kand.append((la, frei[a - la:a, b:d + 1], ("a", a - la)))
+        kand.append((lc, frei[c + 1:c + 1 + lc, b:d + 1], ("c", c + lc)))
+        kand.append((lb, frei[a:c + 1, b - lb:b], ("b", b - lb)))
+        kand.append((ld, frei[a:c + 1, d + 1:d + 1 + ld], ("d", d + ld)))
         for abst, band, (seite, wert) in sorted(kand, key=lambda t: t[0]):
             if abst * ZELLE > 1.2 or abst == 0:
                 continue
@@ -434,6 +644,9 @@ def hindernisse(plan: Plan, wolke, umriss, bilder_n):
             break           # nur die naechste Wand
         flaeche = (c - a + 1) * (d - b + 1) * ZELLE * ZELLE
         if flaeche < 0.04:
+            continue
+        # Riesenbloecke sind verwaschene Waende, kein Moebel
+        if max(c - a + 1, d - b + 1) * ZELLE > MOEBEL_MAX_M or flaeche > 0.35 * raum.sum() * ZELLE * ZELLE:
             continue
         aus.append({"x0": ux0 + a * ZELLE, "y0": uy0 + b * ZELLE,
                     "x1": ux0 + (c + 1) * ZELLE, "y1": uy0 + (d + 1) * ZELLE,
@@ -525,9 +738,9 @@ def _art_aus_form(block, umriss):
     t = block["y1"] - block["y0"]
     lang, kurz = max(b, t), min(b, t)
     hoch = block["hoehe"]
-    x0, y0 = umriss.min(0)
-    x1, y1 = umriss.max(0)
-    an_wand = min(block["x0"] - x0, x1 - block["x1"], block["y0"] - y0, y1 - block["y1"]) < 0.35
+    ecken = [(block["x0"], block["y0"]), (block["x1"], block["y0"]),
+             (block["x1"], block["y1"]), (block["x0"], block["y1"])]
+    an_wand = min(_naechste_wand(e, umriss)[0] for e in ecken) < 0.35
     if hoch > 1.4 and an_wand:
         return "schrank" if kurz > 0.45 else "regal"
     if 0.6 < hoch <= 1.4 and an_wand and kurz < 0.65:
@@ -539,13 +752,7 @@ def _art_aus_form(block, umriss):
 
 def _drehung(mitte, umriss):
     """Vorderseite weg von der naechsten Wand (0 = Vorderseite zeigt nach -y)."""
-    x0, y0 = umriss.min(0)
-    x1, y1 = umriss.max(0)
-    abst = {180: mitte[1] - y0,      # Wand unten -> Front zeigt nach +y
-            0: y1 - mitte[1],        # Wand oben -> Front nach -y
-            270: mitte[0] - x0,      # Wand links -> Front nach +x
-            90: x1 - mitte[0]}       # Wand rechts -> Front nach -x
-    return min(abst, key=abst.get)
+    return _naechste_wand(mitte, umriss)[1]
 
 
 def _farbe(bild, box):
@@ -604,11 +811,19 @@ def moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe: Path):
         if art not in VORGABE_MASSE:
             continue
         xy = np.median([f["xy"] for f in g], 0)
+        if not _im_raum(xy, umriss):
+            continue        # ausserhalb (Nachbarraum, Fenster, Spiegel)
         b, t, h = VORGABE_MASSE[art]
         gemessene = [f["breite_m"] for f in g if f["breite_m"]]
         if gemessene and art not in ("stuhl", "pflanze"):
             b = float(np.clip(np.median(gemessene), b * 0.5, b * 1.8))
-        dreh = _drehung(xy, umriss)
+        abst, dreh = _naechste_wand(xy, umriss)
+        if abst < t / 2:
+            # Mitte aus dem Bild liegt oft auf der Wand: so weit hereinruecken,
+            # dass das Moebel davor steht
+            schub = t / 2 - abst + 0.02
+            rx, ry = {0: (0, -1), 180: (0, 1), 90: (-1, 0), 270: (1, 0)}[dreh]
+            xy = np.array([xy[0] + rx * schub, xy[1] + ry * schub])
         moebel.append({"art": art, "mitte": [float(xy[0]), float(xy[1])], "breite": b,
                        "tiefe": t, "hoehe": h, "drehung": dreh, "gemessen": False,
                        "_fund": max(g, key=lambda f: f["flaeche"]), "_quelle": "bild"})
@@ -684,7 +899,13 @@ def oeffnungen_bauen(paket, plan, waende):
                         "abstand": round(max(0.0, a["pos"] - breite / 2), 2),
                         "breite": breite, "hoehe": hoehe, "bruestung": brust,
                         "gemessen": False})
-    return aus
+    # Ueberlappende Oeffnungen (ungenaue Tipps): Tuer vor Fenster, die erste gewinnt
+    behalten = []
+    for o in sorted(aus, key=lambda o: o["art"] != "tuer"):
+        if all(o["wand"] != k["wand"] or o["abstand"] >= k["abstand"] + k["breite"]
+               or k["abstand"] >= o["abstand"] + o["breite"] for k in behalten):
+            behalten.append(o)
+    return behalten
 
 
 # --- alles zusammen -----------------------------------------------------------
@@ -701,7 +922,19 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
     hinweise = []
 
     ecken = [p for p in paket.m.get("punkte") or [] if p.get("art") == "ecke"]
-    if len(ecken) >= 3:
+    wolken_umriss, info = None, None
+    if len(wolke):
+        h = plan.hoehe(wolke)
+        try:
+            wolken_umriss, info = umriss_aus_wolke(plan.nach_plan(wolke[(h > 0.3) & (h < 2.1)]), kameras)
+        except Exception:
+            log.exception("Umriss aus der Wolke")
+            wolken_umriss = None
+    if wolken_umriss is not None:
+        umriss = wolken_umriss
+        alle_gemessen = all(info["gemessen"])
+        quelle = "wolke"
+    elif len(ecken) >= 3:
         umriss = rechtwinklig(plan.nach_plan(np.array([p["position"] for p in ecken], float)))
         alle_gemessen = True
         quelle = "ecken"
@@ -760,8 +993,6 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
         hinweise.append("Die Ausrichtung der Wände war unsicher.")
     if boden_quelle == "geschaetzt":
         hinweise.append("Der Boden wurde nicht erkannt, die Höhen sind geschätzt.")
-    if quelle != "ecken":
-        hinweise.append("Tipp: Bei verwinkelten Räumen die Ecken antippen, dann stimmt die Form genau.")
 
     raum = {"format": "raum/1", "kennung": kennung, "titel": "Raum",
             "massstab": 1.0, "raumhoehe": round(hoehe, 2), "raumhoehe_gemessen": hoehe_gem,
