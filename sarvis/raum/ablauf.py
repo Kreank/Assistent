@@ -51,6 +51,50 @@ def nachholen() -> None:
         log.warning("Raumscan nachrechnen: %s", e)
 
 
+KALIBRIERUNG = "kalibrierung.json"
+
+
+def _geraet(kennung: str) -> str:
+    try:
+        b = json.loads((ordner(kennung) / "bericht.json").read_text())
+        return ((b.get("zahlen") or {}).get("geraet") or {}).get("modell") or "?"
+    except (OSError, ValueError):
+        return "?"
+
+
+def _kalibrierung_lesen() -> dict:
+    try:
+        return json.loads((ABLAGE / KALIBRIERUNG).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def kalibrierung_merken(kennung: str, massstab: float) -> None:
+    """Saschas Referenzmass als Lernstoff: Gesamtmassstab je Geraet und Aufnahme."""
+    alle = _kalibrierung_lesen()
+    liste = [e for e in alle.get(_geraet(kennung), []) if e.get("kennung") != kennung]
+    liste.append({"kennung": kennung, "massstab": round(float(massstab), 5),
+                  "zeit": time.strftime("%Y-%m-%d %H:%M")})
+    alle[_geraet(kennung)] = liste[-20:]
+    try:
+        (ABLAGE / KALIBRIERUNG).write_text(json.dumps(alle, ensure_ascii=False, indent=2))
+    except OSError as e:
+        log.warning("Kalibrierung: %s", e)
+
+
+def kalibrierfaktor(kennung: str) -> float | None:
+    """Ab 2 frueheren Korrekturen desselben Geraets, die sich einig sind
+    (Streuung < 3 %), deren Median -- sonst None. Verschaetzt sich das Handy
+    immer gleich, ist das so schon vor der Rueckfrage weg."""
+    import statistics
+    werte = [e["massstab"] for e in _kalibrierung_lesen().get(_geraet(kennung), [])
+             if e.get("kennung") != kennung]
+    if len(werte) < 2 or max(werte) - min(werte) > 0.03:
+        return None
+    f = statistics.median(werte)
+    return f if 0.003 <= abs(f - 1) <= 0.08 else None
+
+
 def ordner(kennung: str) -> Path:
     return ABLAGE / kennung
 
@@ -187,6 +231,11 @@ async def _ablauf(kennung: str) -> None:
                      "Magst du den Raum noch einmal aufnehmen, langsamer und einmal ganz rundherum?",
                      "Raumscan: kein Grundriss")
         return
+    f = kalibrierfaktor(kennung)
+    if f:
+        raum = grundriss.skalieren(raum, f)
+        raum.setdefault("_herkunft", {})["vorkorrektur"] = round(f, 5)
+        (aus / "raum.json").write_text(json.dumps(raum, ensure_ascii=False, indent=2))
     ref = referenz_waehlen(raum)
     frage = _frage(ref) if ref else ""
     _zustand_schreiben(kennung, referenz=ref, frage=frage, sekunden_2d=round(time.monotonic() - beginn, 1))
@@ -333,6 +382,7 @@ async def referenzmass(mass_m: float, wand: str = "", kennung: str = "") -> str:
     (aus / "raum.json").write_text(json.dumps(neu, ensure_ascii=False, indent=2))
     _zustand_schreiben(kennung, referenz_bestaetigt={"wand": wid, "mass": mass_m,
                                                      "faktor": round(faktor, 5)})
+    kalibrierung_merken(kennung, float(neu.get("massstab", faktor)))
     try:
         await _blatt_zeigen(kennung, neu, "")
     except Exception as e:

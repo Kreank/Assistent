@@ -55,6 +55,12 @@ def main():
                    help="Raum umfahren (Bodenpunkte, +-5 cm daneben) + Oeffnungen als Paare")
     a.add_argument("--schacht", action="store_true",
                    help="Schacht in der Ecke (x 3,8-4,2, z 0-0,35) + Vorsprung an Wand x=0 (z 2,0-2,5, 0,3 tief), bis zur Decke")
+    a.add_argument("--nische", action="store_true",
+                   help="Nische in Wand z=3,4: x 2,0-2,8, Hoehe 0,9-2,0, 0,3 tief")
+    a.add_argument("--unterzug", action="store_true",
+                   help="Unterzug quer: z 1,6-1,9, 0,3 hoch unter der Decke")
+    a.add_argument("--schraege", action="store_true",
+                   help="Dachschraege ueber Wand z=0: Kniestock 1,0 m, 45 Grad")
     a.add_argument("--decke", action="store_true", help="jedes 9. Bild nach oben (Station Decke)")
     a.add_argument("--verdeckt", action="store_true",
                    help="mit --umfahren: zwei Ecken 0,4-0,6 m vor der Ecke getippt (Schrank davor)")
@@ -73,6 +79,8 @@ def main():
         return W.T @ (np.asarray(p, float) - ursprung)
 
     kisten = [(np.array([x0, 0, z0]), np.array([x1, h, z1])) for _, x0, z0, x1, z1, h in MOEBEL]
+    if arg.unterzug:
+        kisten += [(np.array([0, RAUM[2] - 0.3, 1.6]), np.array([RAUM[0], RAUM[2], 1.9]))]
     if arg.schacht:
         kisten += [(np.array([3.8, 0, 0]), np.array([RAUM[0], RAUM[2], 0.35])),
                    (np.array([0, 0, 2.0]), np.array([0.3, RAUM[2], 2.5]))]
@@ -86,6 +94,21 @@ def main():
             t1, t2 = (lo - o) / r, (hi - o) / r
         aus = np.nanmin(np.where(np.maximum(t1, t2) > 0, np.maximum(t1, t2), np.inf), 1)
         t = np.minimum(t, aus)
+        if arg.nische:
+            # Strahl trifft die Wand z=3,4 im Nischenfeld -> weiter bis zur Rueckwand
+            p_ = o + r * t[:, None]
+            im = (np.abs(p_[:, 2] - RAUM[1]) < 1e-6) & (p_[:, 0] > 2.0) & (p_[:, 0] < 2.8) & \
+                 (p_[:, 1] > 0.9) & (p_[:, 1] < 2.0)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                tz = (RAUM[1] + 0.3 - o[:, 2]) / r[:, 2]
+                tx = np.where(r[:, 0] > 0, (2.8 - o[:, 0]) / r[:, 0], (2.0 - o[:, 0]) / r[:, 0])
+                ty = np.where(r[:, 1] > 0, (2.0 - o[:, 1]) / r[:, 1], (0.9 - o[:, 1]) / r[:, 1])
+            t = np.where(im, np.nanmin(np.stack([tz, tx, ty]), 0), t)
+        if arg.schraege:
+            # Ebene y = 1,0 + z (45 Grad), steigt von der Wand z=0 in den Raum
+            with np.errstate(divide="ignore", invalid="ignore"):
+                ts = (1.0 + o[:, 2] - o[:, 1]) / (r[:, 1] - r[:, 2])
+            t = np.where((ts > 0) & (ts < t), ts, t)
         for k0, k1 in kisten:
             with np.errstate(divide="ignore", invalid="ignore"):
                 a1, a2 = (k0 - o) / r, (k1 - o) / r

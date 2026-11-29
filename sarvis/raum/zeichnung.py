@@ -59,6 +59,41 @@ def svg(raum: dict, breite_px: int = 480) -> str:
         teile.append(f'<text x="{mx:.1f}" y="{my + 4:.1f}" text-anchor="middle" font-size="11" '
                      f'font-weight="600" fill="#2c3a48" stroke="#ffffff" stroke-width="3" '
                      f'paint-order="stroke">{html.escape(name)} {_cm(b["breite"])}×{_cm(b["tiefe"])}</text>')
+    waende_nach_id = {w["id"]: w for w in raum["waende"]}
+    for b in raum.get("bauteile") or []:
+        art = b.get("art")
+        if art == "unterzug" and b.get("von") and b.get("bis"):
+            (ax, ay), (bx2, by2) = b["von"], b["bis"]
+            dx, dy = bx2 - ax, by2 - ay
+            lang = math.hypot(dx, dy) or 1
+            nx_, ny_ = -dy / lang * b["breite"] / 2, dx / lang * b["breite"] / 2
+            ecken = [P(ax + nx_, ay + ny_), P(bx2 + nx_, by2 + ny_), P(bx2 - nx_, by2 - ny_), P(ax - nx_, ay - ny_)]
+            teile.append('<polygon points="%s" fill="none" stroke="#6b7a89" stroke-width="1.5" '
+                         'stroke-dasharray="8 4"/>' % " ".join("%.1f,%.1f" % e for e in ecken))
+            mx, my = P((ax + bx2) / 2, (ay + by2) / 2)
+            teile.append(f'<text x="{mx:.1f}" y="{my - 6:.1f}" text-anchor="middle" font-size="11" fill="#4a5a6a" '
+                         f'stroke="#ffffff" stroke-width="3" paint-order="stroke">Unterzug {_cm(b["breite"])}×{_cm(b["hoehe"])}</text>')
+        elif art in ("nische", "dachschraege") and b.get("wand") in waende_nach_id:
+            w = waende_nach_id[b["wand"]]
+            (ax, ay), (bx2, by2) = w["von"], w["bis"]
+            lang = w["laenge"] or 1
+            ux, uy = (bx2 - ax) / lang, (by2 - ay) / lang
+            ix, iy = -uy, ux                         # nach innen
+            if art == "nische":
+                s0, s1, t = b["abstand"], b["abstand"] + b["breite"], b.get("tiefe", 0.25)
+                ecken = [P(ax + ux * s0, ay + uy * s0), P(ax + ux * s1, ay + uy * s1),
+                         P(ax + ux * s1 - ix * t, ay + uy * s1 - iy * t), P(ax + ux * s0 - ix * t, ay + uy * s0 - iy * t)]
+                teile.append('<polygon points="%s" fill="#ffffff" stroke="#1d2731" stroke-width="1.5" '
+                             'stroke-dasharray="4 3"/>' % " ".join("%.1f,%.1f" % e for e in ecken))
+            else:
+                hoehe_r = raum.get("raumhoehe", 2.5)
+                tief = max(0.2, (hoehe_r - b["kniestock"]) / max(0.2, math.tan(math.radians(b["neigung_grad"]))))
+                p0, p1 = P(ax + ix * tief, ay + iy * tief), P(bx2 + ix * tief, by2 + iy * tief)
+                teile.append(f'<line x1="{p0[0]:.1f}" y1="{p0[1]:.1f}" x2="{p1[0]:.1f}" y2="{p1[1]:.1f}" '
+                             f'stroke="#6b7a89" stroke-width="1.5" stroke-dasharray="8 4"/>')
+                mx, my = P((ax + bx2) / 2 + ix * tief / 2, (ay + by2) / 2 + iy * tief / 2)
+                teile.append(f'<text x="{mx:.1f}" y="{my + 4:.1f}" text-anchor="middle" font-size="11" fill="#4a5a6a">'
+                             f'Dachschräge ab {_m(b["kniestock"])}, {b["neigung_grad"]:.0f}°</text>')
     # Moebel (unter den Waenden)
     for m in raum["moebel"]:
         cx, cy = m["mitte"]
@@ -165,9 +200,21 @@ def blatt(raum: dict, frage: str = "", druck: bool = False) -> str:
         zeilen.append(f'<tr><td>{html.escape(NAMEN.get(m["art"], "Möbel"))}</td>'
                       f'<td>{"" if m.get("gemessen") else "ca. "}{_cm(m["breite"])} × {_cm(m["tiefe"])} × {_cm(m["hoehe"])} cm</td></tr>')
     for b in raum.get("bauteile") or []:
-        if b.get("breite") is not None and b.get("tiefe") is not None:
-            zeilen.append(f'<tr><td>{html.escape(BAUTEIL_NAMEN.get(b["art"], "Bauteil"))}</td>'
-                          f'<td>{_cm(b["breite"])} × {_cm(b["tiefe"])} cm, bis zur Decke</td></tr>')
+        name = html.escape(BAUTEIL_NAMEN.get(b["art"], "Bauteil"))
+        if b["art"] == "nische":
+            text = (f'{_cm(b["breite"])} breit, {_cm(b["hoehe"])} hoch, {_cm(b["tiefe"])} tief, '
+                    f'ab {_cm(b["bruestung"])} cm, Wand {b["wand"]}')
+        elif b["art"] == "unterzug":
+            text = f'{_cm(b["breite"])} breit, {_cm(b["hoehe"])} unter der Decke'
+        elif b["art"] == "dachschraege":
+            text = f'über Wand {b["wand"]}, Kniestock {_cm(b["kniestock"])} cm, {b["neigung_grad"]:.0f}°'
+        elif b.get("breite") is not None and b.get("tiefe") is not None:
+            text = f'{_cm(b["breite"])} × {_cm(b["tiefe"])} cm, bis zur Decke'
+        else:
+            continue
+        zeilen.append(f'<tr><td>{name}</td><td>{text} cm</td></tr>'.replace(" cm cm", " cm")
+                      .replace("°  cm", "°").replace("° cm", "°").replace("Decke cm", "Decke")
+                      .replace(f'Wand {b.get("wand")} cm', f'Wand {b.get("wand")}'))
     hinweise = "".join(f"<li>{html.escape(h)}</li>" for h in
                        (raum.get("_herkunft") or {}).get("hinweise", []))
     massstab = ""
@@ -176,6 +223,16 @@ def blatt(raum: dict, frage: str = "", druck: bool = False) -> str:
     frage_html = f'<div class="frage">{html.escape(frage)}</div>' if frage and not druck else ""
     druck_css = ("@page{size:A4;margin:12mm}main{max-width:none;padding:0}"
                  ".blatt{max-width:none;border:none;padding:0}tr{break-inside:avoid}") if druck else ""
+    g = raum.get("guete") or {}
+    guete_txt = ""
+    if g.get("unschaerfe_cm") is not None:
+        farbe = {"gut": "#2e7d32", "mittel": "#b26a00", "grob": "#c62828"}.get(g["stufe"], "#5b6b7d")
+        guete_txt = (f' · <span style="color:{farbe};font-weight:600">Messgüte {g["stufe"]}</span>'
+                     f' (Wände ±{g["unschaerfe_cm"]:.0f} cm unscharf)')
+    vork = (raum.get("_herkunft") or {}).get("vorkorrektur")
+    if vork:
+        massstab = (massstab or "") + (f'<p class="klein">Mit deinen bisherigen Korrekturen vorab '
+                                       f'angepasst (Faktor {vork:.3f}).</p>')
     import datetime
     stand = datetime.date.today().strftime("%d.%m.%Y")
     return f"""<!doctype html><html lang="de"><head><meta charset="utf-8">
@@ -196,7 +253,7 @@ td{{border-top:1px solid #eef1f4;padding:6px 4px;vertical-align:top}}
 {druck_css}
 </style></head><body><main>
 <h1>{html.escape(raum.get("titel") or "Raum")}</h1>
-<p class="kopf">{stand} · {fl:.1f} m² · Raumhöhe {hoehe} · {len(raum["waende"])} Wände · {len(raum["moebel"])} Möbel</p>
+<p class="kopf">{stand} · {fl:.1f} m² · Raumhöhe {hoehe} · {len(raum["waende"])} Wände · {len(raum["moebel"])} Möbel{guete_txt}</p>
 {frage_html}
 <div class="blatt">{svg(raum)}</div>
 <p class="klein leg"><span>schwarz = gemessen</span><span class="ca">orange / gestrichelt = geschätzt („ca.“)</span><span>Punkt = Vorderseite</span></p>

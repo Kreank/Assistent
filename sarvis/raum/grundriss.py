@@ -725,6 +725,12 @@ def bauteile_aus_wolke(plan, wolke, umriss, raumhoehe):
         r = [x0 + a * ZELLE, y0 + b * ZELLE, x0 + (c + 1) * ZELLE, y0 + (d + 1) * ZELLE]
         if max(r[2] - r[0], r[3] - r[1]) < 0.2:
             continue            # Lampe, Leiste
+        unten = (h > 1.2) & (h < 2.1)       # Moebel unter einem Balken reichen selten so hoch
+        uxy = plan.nach_plan(wolke[unten])
+        im_fuss = ((uxy[:, 0] > r[0] - 0.05) & (uxy[:, 0] < r[2] + 0.05) &
+                   (uxy[:, 1] > r[1] - 0.05) & (uxy[:, 1] < r[3] + 0.05)).sum()
+        if im_fuss < 40:
+            continue            # haengt von der Decke (Unterzug, Lampe), steht nicht auf dem Boden
         # an die Waende anschliessen (Rueckseite sieht man nicht)
         waende = 0
         for seite, wert in ((0, x0), (2, x1), (1, y0), (3, y1)):
@@ -808,7 +814,7 @@ def _im_raum(punkt, umriss) -> bool:
     return drin
 
 
-def hindernisse(plan: Plan, wolke, umriss, bilder_n, bauteile=None):
+def hindernisse(plan: Plan, wolke, umriss, bilder_n, bauteile=None, raumhoehe=None):
     """Belegungsraster ueber dem Boden -> Bloecke (x0, y0, x1, y1, hoehe).
 
     Von einem Schrank an der Wand sieht die Kamera oft nur die Front -- im
@@ -838,7 +844,16 @@ def hindernisse(plan: Plan, wolke, umriss, bilder_n, bauteile=None):
     # Hindernisse, nicht direkt an der Wand (Umriss kann L/U-Form haben)
     raum = _polygon_maske(umriss, ux0, uy0, nx, ny)
     kern = _polygon_maske(umriss, ux0, uy0, nx, ny, MOEBEL_WANDRAND)
-    ix, iy, hh = raster((h > 0.06) & (h < 2.3))
+    maske = (h > 0.06) & (h < 2.3)
+    # Punkte eines Unterzugs gehoeren nicht zu den Moebeln darunter
+    for b in bauteile or []:
+        if b.get("art") == "unterzug" and b.get("von") and raumhoehe:
+            a_, e_ = np.array(b["von"]), np.array(b["bis"])
+            d_ = e_ - a_
+            l_ = float(np.linalg.norm(d_)) or 1
+            q_ = (xy - a_) @ np.array([-d_[1], d_[0]]) / l_
+            maske &= ~((np.abs(q_) < b["breite"] / 2 + 0.1) & (h > raumhoehe - b["hoehe"] - 0.1))
+    ix, iy, hh = raster(maske)
     drin = kern[ix, iy]
     ix, iy, hh = ix[drin], iy[drin], hh[drin]
     if len(ix) < 200:
@@ -848,6 +863,8 @@ def hindernisse(plan: Plan, wolke, umriss, bilder_n, bauteile=None):
     hoch = np.zeros((nx, ny))
     np.maximum.at(hoch, (ix, iy), hh)
     for b in bauteile or []:
+        if "mitte" not in b:
+            continue
         bx, by = (b["breite"], b["tiefe"]) if b.get("drehung", 0) in (0, 180) else (b["tiefe"], b["breite"])
         a0 = max(0, int((b["mitte"][0] - bx / 2 - 0.05 - ux0) / ZELLE))
         a1 = int((b["mitte"][0] + bx / 2 + 0.05 - ux0) / ZELLE) + 1
@@ -1022,14 +1039,16 @@ def _farbe(bild, box):
 
 def _in_bauteil(x, y, bauteile, rand=0.1) -> bool:
     for b in bauteile or []:
+        if "mitte" not in b:
+            continue
         bx, by = (b["breite"], b["tiefe"]) if b.get("drehung", 0) in (0, 180) else (b["tiefe"], b["breite"])
         if abs(x - b["mitte"][0]) <= bx / 2 + rand and abs(y - b["mitte"][1]) <= by / 2 + rand:
             return True
     return False
 
 
-def moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe: Path, bauteile=None):
-    bloecke = [bl for bl in hindernisse(plan, wolke, umriss, len(paket.bilder), bauteile)
+def moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe: Path, bauteile=None, raumhoehe=None):
+    bloecke = [bl for bl in hindernisse(plan, wolke, umriss, len(paket.bilder), bauteile, raumhoehe)
                if not _in_bauteil((bl["x0"] + bl["x1"]) / 2, (bl["y0"] + bl["y1"]) / 2, bauteile)]
     moebel = []
     # Funde je Block sammeln; Funde ohne Block (Stuhlbeine!) werden eigene Moebel
@@ -1230,6 +1249,183 @@ def oeffnungen_bauen(paket, plan, waende, raumhoehe=RAUMHOEHE_VORGABE):
 
 # --- alles zusammen -----------------------------------------------------------
 
+GUETE_STUFEN = ((3.0, "gut"), (7.0, "mittel"))   # Unschaerfe in cm -> Stufe, sonst "grob"
+
+
+def guete(plan, wolke, waende):
+    """Wie scharf liegen die Wandpunkte auf den gezeichneten Waenden?
+
+    Je Wand die Streuung der Punkte quer zur Wand (robust, 1,48 x MAD) --
+    verwaschene Waende heissen: Posen haben gewackelt oder das Handy war zu
+    nah/zu schnell. Ein Mass fuer die Aufnahme, kein Beweis fuer die Laenge.
+    """
+    if not len(wolke):
+        return {"stufe": "unbekannt", "unschaerfe_cm": None, "waende": {}}
+    h = plan.hoehe(wolke)
+    xy = plan.nach_plan(wolke[(h > 0.3) & (h < 2.1)])
+    je = {}
+    for w in waende:
+        a, b = np.array(w["von"]), np.array(w["bis"])
+        d = b - a
+        lang = float(np.linalg.norm(d))
+        if lang < 0.6:
+            continue
+        u = d / lang
+        nrm = np.array([u[1], -u[0]])
+        rel = xy - a
+        e, q = rel @ u, rel @ nrm
+        sel = (e > 0.2) & (e < lang - 0.2) & (np.abs(q) < 0.3)
+        if sel.sum() < 80:
+            continue
+        qq = q[sel]
+        mad = float(np.median(np.abs(qq - np.median(qq))))
+        je[w["id"]] = round(1.4826 * mad * 100, 1)
+    if not je:
+        return {"stufe": "unbekannt", "unschaerfe_cm": None, "waende": {}}
+    wert = float(np.median(list(je.values())))
+    stufe = next((n for g, n in GUETE_STUFEN if wert < g), "grob")
+    return {"stufe": stufe, "unschaerfe_cm": round(wert, 1), "waende": je}
+
+
+def _wand_achsen(w):
+    a, b = np.array(w["von"], float), np.array(w["bis"], float)
+    d = b - a
+    lang = float(np.linalg.norm(d))
+    u = d / (lang or 1)
+    return a, u, np.array([u[1], -u[0]]), lang      # aussen = rechts (Gegen-Uhrzeiger)
+
+
+def nischen_finden(plan, wolke, waende, oeffnungen, raumhoehe, unschaerfe_cm=None):
+    """Flaechen HINTER der Wandlinie (0,1-0,6 m), begrenzt in Breite und Hoehe."""
+    from scipy import ndimage
+    if not len(wolke):
+        return []
+    h = plan.hoehe(wolke)
+    xy = plan.nach_plan(wolke)
+    qmin = max(0.1, 3 * (unschaerfe_cm or 0) / 100)
+    aus = []
+    for w in waende:
+        a, u, aussen, lang = _wand_achsen(w)
+        if lang < 0.6:
+            continue
+        rel = xy - a
+        e, q = rel @ u, rel @ aussen
+        sel = (e > 0.1) & (e < lang - 0.1) & (q > qmin) & (q < 0.65) & (h > 0.05) & (h < raumhoehe - 0.05)
+        if sel.sum() < 60:
+            continue
+        ne, nh = int(lang / ZELLE) + 1, int(raumhoehe / ZELLE) + 1
+        ie = (e[sel] / ZELLE).astype(int).clip(0, ne - 1)
+        ih = (h[sel] / ZELLE).astype(int).clip(0, nh - 1)
+        zahl = np.zeros((ne, nh))
+        np.add.at(zahl, (ie, ih), 1)
+        marken, n = ndimage.label(ndimage.binary_closing(zahl >= 2, iterations=2))
+        for k in range(1, n + 1):
+            z = np.argwhere(marken == k)
+            (e0, h0), (e1, h1) = z.min(0) * ZELLE, (z.max(0) + 1) * ZELLE
+            if e1 - e0 < 0.3 or h1 - h0 < 0.3 or zahl[marken == k].sum() < 40:
+                continue
+            if any(o["wand"] == w["id"] and min(e1, o["abstand"] + o["breite"]) - max(e0, o["abstand"])
+                   > 0.5 * (e1 - e0) for o in oeffnungen):
+                continue           # Tuer/Fenster, keine Nische
+            if h0 < 0.1 and h1 > 1.8:
+                continue           # bodentief und hoch: eher Durchgang
+            drin = sel.copy()
+            drin[sel] = marken[ie, ih] == k
+            aus.append({"art": "nische", "wand": w["id"], "abstand": round(float(e0), 2),
+                        "breite": round(float(e1 - e0), 2), "hoehe": round(float(h1 - h0), 2),
+                        "bruestung": round(float(h0), 2),
+                        "tiefe": round(float(np.median(q[drin])), 2), "gemessen": True})
+    return aus
+
+
+def dachschraegen_finden(plan, wolke, waende, raumhoehe):
+    """Decke, die von einer Wand aus schraeg ansteigt: Profil der hoechsten
+    Punkte ueber dem Abstand zur Wand ist eine Gerade (20-60 Grad)."""
+    if not len(wolke):
+        return []
+    h = plan.hoehe(wolke)
+    xy = plan.nach_plan(wolke)
+    aus = []
+    for w in waende:
+        a, u, aussen, lang = _wand_achsen(w)
+        if lang < 1.5:
+            continue
+        rel = xy - a
+        e, d = rel @ u, -(rel @ aussen)          # d = Abstand nach innen
+        sel = (e > 0.3) & (e < lang - 0.3) & (d > 0.15) & (d < 3.5) & (h > 0.8)
+        if sel.sum() < 200:
+            continue
+        bins = np.arange(0.15, 3.5, 0.1)
+        pd, ph = d[sel], h[sel]
+        prof = []
+        for b0 in bins:
+            m = (pd >= b0) & (pd < b0 + 0.1)
+            if m.sum() >= 15:
+                prof.append((b0 + 0.05, float(np.percentile(ph[m], 95))))
+        # nur das zusammenhaengende Stueck ab der Wand, bis die Decke erreicht ist
+        lauf = []
+        for x, y in prof:
+            if y >= raumhoehe - 0.1:
+                break
+            lauf.append((x, y))
+        prof = lauf if prof and prof[0][0] < 0.6 else []
+        if len(prof) < 5:
+            continue
+        X, Y = np.array(prof).T
+        steig, kn = np.polyfit(X, Y, 1)
+        rest = float(np.std(Y - (steig * X + kn)))
+        if 0.36 < steig < 1.73 and rest < 0.06 and 0.3 < kn < raumhoehe - 0.4 and X.max() - X.min() > 0.6:
+            aus.append({"art": "dachschraege", "wand": w["id"], "kniestock": round(float(kn), 2),
+                        "neigung_grad": round(float(np.degrees(np.arctan(steig))), 1), "gemessen": True})
+    return aus
+
+
+def unterzuege_finden(plan, wolke, umriss, raumhoehe):
+    """Langer schmaler Balken knapp unter der Decke, quer durch den Raum."""
+    from scipy import ndimage
+    if not len(wolke):
+        return []
+    h = plan.hoehe(wolke)
+    sel = (h > raumhoehe - 0.7) & (h < raumhoehe - 0.08)
+    if sel.sum() < 100:
+        return []
+    xy, hh = plan.nach_plan(wolke[sel]), h[sel]
+    x0, y0 = umriss.min(0)
+    x1, y1 = umriss.max(0)
+    nx, ny = int((x1 - x0) / ZELLE) + 1, int((y1 - y0) / ZELLE) + 1
+    kern = _polygon_maske(umriss, x0, y0, nx, ny, 0.2)
+    ix = ((xy[:, 0] - x0) / ZELLE).astype(int)
+    iy = ((xy[:, 1] - y0) / ZELLE).astype(int)
+    ok = (ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny)
+    ix, iy, hh = ix[ok], iy[ok], hh[ok]
+    drin = kern[ix, iy]
+    ix, iy, hh = ix[drin], iy[drin], hh[drin]
+    zahl = np.zeros((nx, ny))
+    np.add.at(zahl, (ix, iy), 1)
+    marken, n = ndimage.label(ndimage.binary_closing(zahl >= 3, iterations=2))
+    aus = []
+    for k in range(1, n + 1):
+        z = np.argwhere(marken == k)
+        (a, b), (c, d) = z.min(0), z.max(0)
+        bx, by = (c - a + 1) * ZELLE, (d - b + 1) * ZELLE
+        lang, breit = max(bx, by), min(bx, by)
+        if lang < 1.2 or not (0.08 <= breit <= 0.7) or lang / breit < 3:
+            continue
+        unter = float(np.percentile(hh[marken[ix, iy] == k], 10))
+        quer = (iy if bx >= by else ix)[marken[ix, iy] == k] * ZELLE
+        breit = float(np.percentile(quer, 95) - np.percentile(quer, 5)) + ZELLE
+        if bx >= by:      # laeuft in x: bis an die Waende verlaengern
+            ym = float(y0 + (b + d + 1) / 2 * ZELLE)
+            von, bis = [float(x0), ym], [float(x1), ym]
+        else:
+            xm = float(x0 + (a + c + 1) / 2 * ZELLE)
+            von, bis = [xm, float(y0)], [xm, float(y1)]
+        aus.append({"art": "unterzug", "von": [round(v, 2) for v in von], "bis": [round(v, 2) for v in bis],
+                    "breite": round(float(breit), 2), "hoehe": round(float(raumhoehe - unter), 2),
+                    "gemessen": True})
+    return aus
+
+
 def raumhoehe(paket, plan, wolke, boden_y):
     """(hoehe, gemessen?) aus Deckenebene oder Deckenspitze der Tiefe."""
     hoehe, hoehe_gem = RAUMHOEHE_VORGABE, False
@@ -1350,9 +1546,22 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
                          "mitte": [round(float(v), 2) for v in mitte],
                          "breite": round(float(breite), 2), "tiefe": round(float(tiefe), 2),
                          "hoehe": None, "drehung": dreh, "gemessen": True})
-    funde = erkennungen(paket, plan)
-    moebel = moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe, bauteile)
     oeffnungen = oeffnungen_bauen(paket, plan, waende, hoehe)
+    guete_info = guete(plan, wolke, waende)
+    if hoehe_gem:
+        weitere = ((nischen_finden(plan, wolke, waende, oeffnungen, hoehe, guete_info.get("unschaerfe_cm"))
+                    if guete_info["stufe"] in ("gut", "mittel") else [])
+                   + dachschraegen_finden(plan, wolke, waende, hoehe)
+                   + unterzuege_finden(plan, wolke, umriss, hoehe))
+        for b in weitere:
+            b["id"] = f"b{len(bauteile) + 1}"
+            b["variante"] = None
+            bauteile.append(b)
+    if guete_info["stufe"] == "grob":
+        hinweise.append("Die Wände sind in der Aufnahme verwaschen. Nächstes Mal langsamer und "
+                        "mit 1–2 m Abstand, dann werden die Maße genauer.")
+    funde = erkennungen(paket, plan)
+    moebel = moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe, bauteile, hoehe)
 
     if not len(wolke):
         hinweise.append("Ohne Tiefenbilder: Möbel sind nur grob eingezeichnet.")
@@ -1365,6 +1574,7 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
             "massstab": 1.0, "raumhoehe": round(hoehe, 2), "raumhoehe_gemessen": hoehe_gem,
             "umriss": [[round(float(x), 3), round(float(y), 3)] for x, y in umriss],
             "waende": waende, "oeffnungen": oeffnungen, "moebel": moebel, "bauteile": bauteile,
+            "guete": guete_info,
             "_herkunft": {"umriss": quelle, "boden": boden_quelle,
                           "winkel_grad": round(math.degrees(winkel), 1),
                           "punkte": int(len(wolke)), "funde": len(funde),
@@ -1396,5 +1606,10 @@ def skalieren(raum: dict, faktor: float) -> dict:
         for k in ("breite", "tiefe", "hoehe", "abstand"):
             if b.get(k) is not None:
                 b[k] = round(b[k] * faktor, 2)
+        for k in ("von", "bis"):
+            if b.get(k):
+                b[k] = [round(v * faktor, 2) for v in b[k]]
+        if b.get("kniestock") is not None:
+            b["kniestock"] = round(b["kniestock"] * faktor, 2)
     r["raumhoehe"] = round(r["raumhoehe"] * faktor, 2)
     return r
