@@ -53,7 +53,7 @@ from aiohttp import WSMsgType, web
 
 from .. import config, gespraeche
 from ..werkzeuge import eingang
-from . import blaetter, geraete
+from . import blaetter, geraete, raumscan
 from .fernsicht import Fernsicht
 from .traeger import NetzTraeger, Oberflaeche, als_text
 
@@ -222,6 +222,15 @@ class Endpunkt:
             await self.datei_an(pfad, name)
         return web.json_response({"gut": True, "name": pfad.name,
                                   "bytes": len(roh)})
+
+    async def _raumscan(self, anfrage: web.Request) -> web.Response:
+        """Raumaufnahme aus der App (seit 29.11.2026), siehe netz/raumscan.py.
+
+        Eigener Eingang statt /datei: Das Paket ist Rohmaterial fuer den
+        Werkraum und gehoert nicht in Sarvis' Gespraech.
+        """
+        return await raumscan.annehmen(anfrage, self._wer,
+                                       config.DATEN / "raumscan")
 
     async def _dateien(self, anfrage: web.Request) -> web.Response:
         """Was es fuer die App zum Herunterladen gibt -- und was sie schickte.
@@ -877,6 +886,7 @@ class Endpunkt:
         app.router.add_get("/", self._seite)
         app.router.add_get("/leben", self._leben)
         app.router.add_post("/datei", self._datei)
+        app.router.add_post("/raumscan", self._raumscan)
         app.router.add_get("/dateien", self._dateien)
         app.router.add_get("/faeden", self._faeden)
         app.router.add_get("/verlauf", self._verlauf)

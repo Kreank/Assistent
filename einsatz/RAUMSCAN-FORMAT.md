@@ -1,0 +1,111 @@
+# Raumscan-Paket `raumscan/1` (29.11.2026)
+
+**Einzige Quelle für das Format.** Gegenseite im Server: `sarvis/netz/raumscan.py`
+(prüft jedes Paket beim Eingang; von Hand: `python -m sarvis.netz.raumscan paket.zip`).
+Plan und Zweck: `/srv/storage/projects/werkraum/docs/RAUMSCAN-PLAN.md`.
+
+## Hochladen
+
+```
+POST https://sarvis.tech-artist.de/raumscan
+X-Sarvis-Schluessel: <Geräteschlüssel wie am Draht>
+Content-Type: multipart/form-data   — genau ein Feld: name="paket", filename="raum.zip"
+```
+
+| Antwort | Bedeutung |
+|---|---|
+| `200 {"gut": true, "kennung": "20261129-153000-a1b2c3", "bericht": {…}}` | angenommen und geprüft |
+| `400 {"fehler": "kein Feld 'paket'" \| "leer"}` | |
+| `401 {"fehler": "kein Zugang"}` | Schlüssel fehlt/falsch |
+| `413 {"fehler": "zu gross"}` | über 500 MB |
+
+`bericht`:
+
+```json
+{"ampel": "gruen|gelb|rot",
+ "fehler":   ["Klartext …"],     // Formfehler im Paket – Sache der App
+ "hinweise": ["Klartext …"],     // für Sascha: was er bei der Aufnahme besser macht
+ "zahlen":   {"bilder": 140, "tracking_anteil": 0.97, "weg_m": 11.2, "spruenge": 0,
+              "rundum_anteil": 0.94, "tiefe_bilder": 140, "tiefe_gueltig_anteil": 0.81,
+              "tiefe_median_m": 2.4, "ebenen": {"boden": 1, "wand": 4},
+              "bodenflaeche_m2": 14.2, "punkte": {"ecke": 4}, "dauer_s": 62.0,
+              "bewegungsfeld_m": [2.1, 1.8], "geraet": {…}, "tiefe_modus": "automatisch"},
+ "von": "<Gerätename>", "bytes": 123456789}
+```
+
+Die App zeigt `ampel` + `hinweise` an. `fehler` und `zahlen` gehören in ein
+aufklappbares „Details“ (für die Probe wichtig, später für Sascha nicht).
+
+## Inhalt des ZIP
+
+```
+manifest.json
+bilder/0000.jpg …        JPEG, unrotiert in Sensor-Ausrichtung
+tiefe/0000.u16 …         optional, roh uint16 little-endian, Millimeter, 0 = ungültig
+tiefe/0000.k8  …         optional, roh uint8 Konfidenz 0–255
+```
+
+ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
+
+## `manifest.json`
+
+```json
+{
+  "format": "raumscan/1",
+  "geraet":   {"modell": "Xiaomi 14", "android": "15", "arcore": "1.xx.xxx",
+               "app": "<versionName>"},
+  "aufnahme": {"start": "2026-11-29T15:30:00+01:00", "ende": "…",
+               "tiefe": "aus|automatisch|roh",
+               "kamera": {"cpu_breite": 1920, "cpu_hoehe": 1440,
+                          "sensor_ausrichtung": 90, "fokus": "fest|auto"}},
+  "bilder": [
+    {"datei": "bilder/0000.jpg", "zeit_ns": 123456789000,
+     "breite": 1920, "hoehe": 1440,
+     "intrinsik": {"fx": 1450.1, "fy": 1450.1, "cx": 958.2, "cy": 721.7},
+     "pose": {"t": [x, y, z], "q": [qx, qy, qz, qw]},
+     "tracking": "TRACKING|PAUSED|STOPPED",
+     "tiefe": {"datei": "tiefe/0000.u16", "breite": 160, "hoehe": 120,
+               "konfidenz": "tiefe/0000.k8"}}
+  ],
+  "ebenen": [
+    {"id": "e1", "art": "boden|decke|wand|sonstig",
+     "pose": {"t": […], "q": […]},
+     "polygon": [[x, z], …],
+     "flaeche_m2": 12.3}
+  ],
+  "punkte": [
+    {"art": "ecke|tuer|fenster|sonstig", "position": [x, y, z], "zeit_ns": …}
+  ],
+  "verlauf": [{"zeit_ns": …, "pose": {"t": […], "q": […]}, "tracking": "…"}]
+}
+```
+
+### Bedeutung – genau so, sonst stimmen die Maße nicht
+
+- **Welt:** ARCore-Weltkoordinaten, Meter, **+Y oben** (Schwerkraft), Ursprung beliebig.
+- **`bilder[].pose`** = `frame.camera.pose` (**nicht** `displayOrientedPose`):
+  Kamera→Welt, Kameraachsen OpenGL-Art (X rechts, Y oben, Blick entlang −Z),
+  bezogen auf das **unrotierte CPU-Bild**. `t` = `pose.translation`,
+  `q` = `pose.rotationQuaternion` (Reihenfolge x, y, z, w).
+- **`intrinsik`** = `frame.camera.imageIntrinsics` (passt zum CPU-Bild aus
+  `frame.acquireCameraImage()`), in Pixeln dieses Bildes.
+- **`tiefe`** = `frame.acquireDepthImage16Bits()` (Millimeter) bzw.
+  `acquireRawDepthImage16Bits()` bei `"tiefe": "roh"`; Konfidenz aus
+  `acquireRawDepthConfidenceImage()`. Gleicher Bildausschnitt wie das CPU-Bild,
+  nur kleiner – der Server skaliert die Intrinsik. Zeilen ohne Polsterung
+  schreiben (Row-Stride beachten!).
+- **`ebenen`**: nur `TrackingState.TRACKING` und `subsumedBy == null`.
+  `pose` = `plane.centerPose`, `polygon` = `plane.polygon` (x/z-Paare in
+  Ebenen-Koordinaten). Art: `HORIZONTAL_UPWARD_FACING` → `boden` (der tiefste
+  große) bzw. `sonstig` (Tisch etc.), `HORIZONTAL_DOWNWARD_FACING` → `decke`,
+  `VERTICAL` → `wand`. Stand **am Ende** der Aufnahme.
+- **`punkte`**: Antippen → `frame.hitTest()` → erster Treffer auf Ebene oder
+  Tiefe → `hitPose.translation`.
+- **`verlauf`**: alle Posen mit ~10 Hz, auch zwischen Schlüsselbildern (klein,
+  hilft beim Erkennen von Sprüngen).
+
+### Schlüsselbilder
+
+Neues Bild, wenn `tracking == TRACKING` **und** seit dem letzten Bild
+≥ 0,25 m bewegt **oder** ≥ 15° gedreht **oder** ≥ 2 s vergangen.
+Höchstens 400 Bilder. JPEG-Qualität 90.
