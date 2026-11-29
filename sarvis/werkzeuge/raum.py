@@ -68,6 +68,8 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
         kurz = {k: raum[k] for k in ("raumhoehe", "waende", "oeffnungen")}
         kurz["moebel"] = [{k: m[k] for k in ("art", "breite", "tiefe", "hoehe", "gemessen")}
                           for m in raum["moebel"]]
+        kurz["bauteile"] = [{k: b.get(k) for k in ("art", "breite", "tiefe", "hoehe")}
+                            for b in raum.get("bauteile") or []]
         return _ok(("Die Zeichnung liegt vor Sascha. " if offen else "Gerade sieht niemand zu. ")
                    + "Maße (Meter, gemessen=false heißt geschätzt): "
                    + json.dumps(kurz, ensure_ascii=False))

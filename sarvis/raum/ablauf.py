@@ -222,6 +222,9 @@ So gehst du vor (Anleitung: /opt/raumscan/blender/ANLEITUNG.md, Format:
    raum.json NICHT ändern. Art „sonstig“: aus dem Ausschnitt bestimmen, was es ist.
    Passt kein Bausatz, leg einen neuen in /moebel/ an (die Bibliothek wächst
    mit jedem Raum) und benutze ihn.
+   `bauteile` (Schacht, Vorsprung, Pfeiler …) baut der Baukasten selbst aus
+   seiner Bauteil-Bibliothek. Wähle anhand der Raumhöhe und der Ausschnitte
+   eine passende Variante (Altbau/Plattenbau/Neubau/Dachgeschoss), mehr nicht.
 3. Ablieferung: `werk/index.html` = drehbarer 3D-Raum (Betrachter aus dem
    Baukasten, betrachter_bauen.py), dazu die Renders als Bilder auf der Seite;
    `werk/dateien/raum.glb` und `werk/dateien/raum.blend` zum Mitnehmen.

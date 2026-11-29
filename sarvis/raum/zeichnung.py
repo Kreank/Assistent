@@ -11,6 +11,11 @@ import math
 
 from .grundriss import NAMEN
 
+BAUTEIL_NAMEN = {"schacht": "Schacht", "vorsprung": "Vorsprung", "pfeiler": "Pfeiler",
+                 "saeule": "Säule", "kamin": "Kamin", "kachelofen": "Kachelofen",
+                 "podest": "Podest", "stufe": "Stufe", "nische": "Nische",
+                 "unterzug": "Unterzug", "dachschraege": "Dachschräge"}
+
 
 def _m(wert: float) -> str:
     return f"{wert:.2f}".replace(".", ",") + " m"
@@ -37,6 +42,23 @@ def svg(raum: dict, breite_px: int = 480) -> str:
     # Boden
     punkte = " ".join("%.1f,%.1f" % P(x, y) for x, y in umriss)
     teile.append(f'<polygon points="{punkte}" fill="#f6f3ee" stroke="none"/>')
+    # Bauteile (Schacht, Vorsprung, Pfeiler ...): schraffiert wie Mauerwerk
+    teile.append('<defs><pattern id="mauer" width="6" height="6" patternUnits="userSpaceOnUse" '
+                 'patternTransform="rotate(45)"><rect width="6" height="6" fill="#d5d9de"/>'
+                 '<line x1="0" y1="0" x2="0" y2="6" stroke="#8e98a3" stroke-width="1.6"/></pattern></defs>')
+    for b in raum.get("bauteile") or []:
+        if "mitte" not in b:
+            continue
+        cx, cy = b["mitte"]
+        bx, by = (b["breite"], b["tiefe"]) if b.get("drehung", 0) in (0, 180) else (b["tiefe"], b["breite"])
+        (ax, ay), (ex, ey) = P(cx - bx / 2, cy + by / 2), P(cx + bx / 2, cy - by / 2)
+        teile.append(f'<rect x="{ax:.1f}" y="{ay:.1f}" width="{ex - ax:.1f}" height="{ey - ay:.1f}" '
+                     f'fill="url(#mauer)" stroke="#1d2731" stroke-width="2"/>')
+        mx, my = P(cx, cy)
+        name = BAUTEIL_NAMEN.get(b["art"], "Bauteil")
+        teile.append(f'<text x="{mx:.1f}" y="{my + 4:.1f}" text-anchor="middle" font-size="11" '
+                     f'font-weight="600" fill="#2c3a48" stroke="#ffffff" stroke-width="3" '
+                     f'paint-order="stroke">{html.escape(name)} {_cm(b["breite"])}×{_cm(b["tiefe"])}</text>')
     # Moebel (unter den Waenden)
     for m in raum["moebel"]:
         cx, cy = m["mitte"]
@@ -142,6 +164,10 @@ def blatt(raum: dict, frage: str = "", druck: bool = False) -> str:
     for m in raum["moebel"]:
         zeilen.append(f'<tr><td>{html.escape(NAMEN.get(m["art"], "Möbel"))}</td>'
                       f'<td>{"" if m.get("gemessen") else "ca. "}{_cm(m["breite"])} × {_cm(m["tiefe"])} × {_cm(m["hoehe"])} cm</td></tr>')
+    for b in raum.get("bauteile") or []:
+        if b.get("breite") is not None and b.get("tiefe") is not None:
+            zeilen.append(f'<tr><td>{html.escape(BAUTEIL_NAMEN.get(b["art"], "Bauteil"))}</td>'
+                          f'<td>{_cm(b["breite"])} × {_cm(b["tiefe"])} cm, bis zur Decke</td></tr>')
     hinweise = "".join(f"<li>{html.escape(h)}</li>" for h in
                        (raum.get("_herkunft") or {}).get("hinweise", []))
     massstab = ""

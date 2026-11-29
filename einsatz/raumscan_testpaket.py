@@ -53,6 +53,8 @@ def main():
     a.add_argument("--rauschen", type=float, default=0.01, help="Tiefenrauschen (m)")
     a.add_argument("--umfahren", action="store_true",
                    help="Raum umfahren (Bodenpunkte, +-5 cm daneben) + Oeffnungen als Paare")
+    a.add_argument("--schacht", action="store_true",
+                   help="Schacht in der Ecke (x 3,8-4,2, z 0-0,35) + Vorsprung an Wand x=0 (z 2,0-2,5, 0,3 tief), bis zur Decke")
     a.add_argument("--decke", action="store_true", help="jedes 9. Bild nach oben (Station Decke)")
     a.add_argument("--verdeckt", action="store_true",
                    help="mit --umfahren: zwei Ecken 0,4-0,6 m vor der Ecke getippt (Schrank davor)")
@@ -71,6 +73,9 @@ def main():
         return W.T @ (np.asarray(p, float) - ursprung)
 
     kisten = [(np.array([x0, 0, z0]), np.array([x1, h, z1])) for _, x0, z0, x1, z1, h in MOEBEL]
+    if arg.schacht:
+        kisten += [(np.array([3.8, 0, 0]), np.array([RAUM[0], RAUM[2], 0.35])),
+                   (np.array([0, 0, 2.0]), np.array([0.3, RAUM[2], 2.5]))]
 
     def schneiden(o, r):
         """o, r in Raumkoordinaten (N,3) -> Strahlparameter t."""
@@ -151,6 +156,9 @@ def main():
     if arg.umfahren:
         r = np.random.default_rng(7)
         ecken = [(0, 0), (RAUM[0], 0), (RAUM[0], RAUM[1]), (0, RAUM[1])]
+        if arg.schacht:
+            ecken = [(0, 0), (3.8, 0), (3.8, 0.35), (RAUM[0], 0.35), (RAUM[0], RAUM[1]), (0, RAUM[1]),
+                     (0, 2.5), (0.3, 2.5), (0.3, 2.0), (0, 2.0)]
         if arg.verdeckt:
             ecken = [(0, 0), (RAUM[0] - 0.4, 0.4), (RAUM[0], RAUM[1]), (0.6, RAUM[1] - 0.5)]
         pkt = [welt([x + r.normal(0, 0.05), 0, zz + r.normal(0, 0.05)]).tolist() for x, zz in ecken]
