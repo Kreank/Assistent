@@ -135,7 +135,11 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
   oben. Der Server nutzt die **Oberkanten**: Raumhöhe (falls keine `decke`),
   und eine flache Einbuchtung aus mehreren Wandstücken mit Oberkante deutlich
   unter der Decke ist eine **Türlaibung** (Sturz) → Wand gerade durchgezogen,
-  Tür bekommt `laibung` (Tiefe in m) in raum.json. Sind Wände getippt, sucht
+  Tür bekommt `laibung` (Tiefe in m) in raum.json. Flache getippte Knicke
+  (ab 4 cm) bleiben dann als Vorsprung/Schacht erhalten (sonst erst ab 12 cm).
+- **Türaufschlag** wird nicht gemessen (Tiefe sieht durch jede Tür das
+  Nachbarzimmer): Zimmertüren schlagen ins Zimmer auf, im Flur (≤ 1,6 m breit,
+  doppelt so lang, ≥ 2 Türen) deshalb nach außen → `aufschlag` in raum.json. Sind Wände getippt, sucht
   der Server Schacht/Vorsprung NICHT zusätzlich in der Wolke.
 - **`decke`** (optional): getippter Deckenumriss; Median der Höhen über dem
   getippten Boden = Raumhöhe (vor Deckenebenen und Wolke). Von den

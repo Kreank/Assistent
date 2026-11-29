@@ -637,7 +637,8 @@ def umriss_aus_umfahren(punkte_plan, wand_xy=None, winkel_fang=20.0, wand_h=None
     p = np.array(punkte_plan, float)
     keep = [0]
     for i in range(1, len(p)):
-        if np.linalg.norm(p[i] - p[keep[-1]]) > 0.1:
+        # nur Doppel-Tipps weg: ein 5-cm-Versatz ist echt (Flur 29.11.)
+        if np.linalg.norm(p[i] - p[keep[-1]]) > 0.025:
             keep.append(i)
     p = p[keep]
     if len(p) > 3 and np.linalg.norm(p[-1] - p[0]) < 0.1:
@@ -789,13 +790,14 @@ def _ohne_gerade(poly):
     return np.array(aus)
 
 
-def bauteile_aus_umriss(umriss):
+def bauteile_aus_umriss(umriss, min_tiefe=None):
     """Kleine rechteckige Knicke im Umriss -> gerade Wand + Bauteil.
 
     Ecke mit einem einspringenden Punkt = Schacht in der Ecke; zwei
     einspringende Punkte hintereinander mitten an einer Wand = Vorsprung.
     Rueckgabe (umriss, [bauteil, ...]) mit Bauteilen als Rechteck
     (x0, y0, x1, y1, art)."""
+    min_tiefe = BAUTEIL_MIN if min_tiefe is None else min_tiefe
     poly = _gegen_uhrzeiger(np.array(umriss, float))
     teile = []
     for _ in range(12):
@@ -814,7 +816,7 @@ def bauteile_aus_umriss(umriss):
                     w = v0 + (v1 - v)
                     ecken = np.array([v0, v, v1, w])
                     poly = np.array([w if j == k else q for j, q in enumerate(poly)])
-                    if min(a, b) >= BAUTEIL_MIN:     # sonst nur Messrauschen: glaetten
+                    if min(a, b) >= min_tiefe:       # sonst nur Messrauschen: glaetten
                         teile.append((*ecken.min(0), *ecken.max(0), "schacht"))
                     gefunden = True
                     break
@@ -833,7 +835,7 @@ def bauteile_aus_umriss(umriss):
                         poly[j] = poly[j] + sv * (ziel - poly[j] @ sv)
                     neu = [q for j, q in enumerate(poly) if j not in (k, k2)]
                     poly = _ohne_gerade(np.array(neu))
-                    if d1 >= BAUTEIL_MIN:
+                    if d1 >= min_tiefe:
                         teile.append((*ecken.min(0), *ecken.max(0), "vorsprung"))
                     gefunden = True
                     break
@@ -977,6 +979,8 @@ def tuer_schwenkbereiche(waende, oeffnungen):
     aus = []
     for o in oeffnungen:
         w = nach_id.get(o.get("wand"))
+        # auch bei Aufschlag nach aussen: vor einer Tuer steht nichts, sonst
+        # kaeme man nicht durch -- dort Gesehenes ist Tuerblatt/Durchblick
         if o.get("art") != "tuer" or not w:
             continue
         a, b = np.array(w["von"], float), np.array(w["bis"], float)
@@ -984,6 +988,21 @@ def tuer_schwenkbereiche(waende, oeffnungen):
         n = np.array([-u[1], u[0]])                 # Gegen-Uhrzeiger: innen = links
         aus.append((a + u * o["abstand"], u, n, float(o["breite"])))
     return aus
+
+
+def tuer_aufschlag(umriss, oeffnungen):
+    """Aufschlagrichtung der Tueren. Messen laesst sie sich nicht zuverlaessig
+    (durch jede Tuer sieht man das Nachbarzimmer, an Ecken stoert die
+    Nachbarwand) -- also die Bauregel: Zimmertueren schlagen ins Zimmer auf.
+    Im Flur (schmal, lang, mehrere Tueren) gehen sie darum nach AUSSEN auf.
+    Setzt o["aufschlag"] = "innen" | "aussen"."""
+    tueren = [o for o in oeffnungen if o.get("art") == "tuer"]
+    ausdehnung = np.ptp(np.asarray(umriss, float), axis=0)
+    schmal, lang = float(ausdehnung.min()), float(ausdehnung.max())
+    flur = schmal <= 1.6 and lang >= 2 * schmal and len(tueren) >= 2
+    for o in tueren:
+        o["aufschlag"] = "aussen" if flur else "innen"
+    return flur
 
 
 def _in_schwenk(xy, zonen):
@@ -1752,7 +1771,10 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
         if not all(gem.values()):
             hinweise.append("Nicht alle Wände waren gut zu sehen. Die markierten Maße sind geschätzt.")
     umriss = _gegen_uhrzeiger(umriss)
-    umriss, bauteil_rechtecke = bauteile_aus_umriss(umriss)
+    # Wurden auch die Waende von Hand getippt, hat der Mensch Schacht und
+    # Vorsprung im Umriss gezeigt: auch flache (ab 4 cm) sind dann echt
+    von_hand = quelle == "umfahren" and any(w.get("punkte") for w in paket.m.get("waende") or [])
+    umriss, bauteil_rechtecke = bauteile_aus_umriss(umriss, 0.04 if von_hand else None)
     # Ursprung links unten
     versatz = umriss.min(0)
     plan.versatz = versatz
@@ -1777,10 +1799,7 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
 
     bauteil_rechtecke = [(x0 - versatz[0], y0 - versatz[1], x1 - versatz[0], y1 - versatz[1], art)
                          for x0, y0, x1, y1, art in bauteil_rechtecke]
-    # Wurden auch die Waende von Hand getippt, hat der Mensch Schacht und
-    # Vorsprung schon im Umriss gezeigt -- die (oft verwaschene) Wolke
-    # erfindet sonst zusaetzliche.
-    von_hand = quelle == "umfahren" and any(w.get("punkte") for w in paket.m.get("waende") or [])
+    # von Hand getippt: die (oft verwaschene) Wolke erfindet sonst zusaetzliche
     if hoehe_gem and not von_hand:
         for r in bauteile_aus_wolke(plan, wolke, umriss, hoehe):
             mx, my = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
@@ -1817,9 +1836,14 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
     elif guete_info["stufe"] == "grob":
         hinweise.append("Die Wände sind in der Aufnahme verwaschen. Nächstes Mal langsamer und "
                         "mit 1–2 m Abstand, dann werden die Maße genauer.")
+    if tuer_aufschlag(umriss, oeffnungen):
+        hinweise.append("Flur erkannt: Die Türen sind nach außen aufschlagend gezeichnet "
+                        "(Zimmertüren gehen ins Zimmer auf).")
     funde = erkennungen(paket, plan)
     moebel = moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe, bauteile, hoehe,
                           tuer_schwenkbereiche(waende, oeffnungen))
+    # flache Kleinteile ohne Erkennung (Schuhe, Taschen, Matten) sind keine Moebel
+    moebel = [m for m in moebel if not (m.get("art") == "sonstig" and (m.get("hoehe") or 1) < 0.15)]
 
     if not len(wolke):
         hinweise.append("Ohne Tiefenbilder: Möbel sind nur grob eingezeichnet.")

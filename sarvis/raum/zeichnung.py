@@ -29,7 +29,11 @@ def svg(raum: dict, breite_px: int = 480) -> str:
     umriss = raum["umriss"]
     xs = [p[0] for p in umriss]
     ys = [p[1] for p in umriss]
-    rand = 0.85
+    # Tueren, die nach aussen aufschlagen (Flur), brauchen Platz vor der Wand;
+    # die Masslinien ruecken entsprechend weiter hinaus
+    aus_auf = max([o["breite"] for o in raum.get("oeffnungen") or []
+                   if o.get("aufschlag") == "aussen"] or [0.0])
+    rand = 0.85 + aus_auf
     x0, x1 = min(xs) - rand, max(xs) + rand
     y0, y1 = min(ys) - rand, max(ys) + rand
     f = breite_px / (x1 - x0)
@@ -54,7 +58,13 @@ def svg(raum: dict, breite_px: int = 480) -> str:
         (ax, ay), (ex, ey) = P(cx - bx / 2, cy + by / 2), P(cx + bx / 2, cy - by / 2)
         teile.append(f'<rect x="{ax:.1f}" y="{ay:.1f}" width="{ex - ax:.1f}" height="{ey - ay:.1f}" '
                      f'fill="url(#mauer)" stroke="#1d2731" stroke-width="2"/>')
-        mx, my = P(cx, cy)
+        lx, ly = cx, cy
+        if min(bx, by) < 0.3:           # flaches Teil: Schrift daneben in den Raum
+            sx = sum(xs) / len(xs) - cx
+            sy = sum(ys) / len(ys) - cy
+            d = math.hypot(sx, sy) or 1
+            lx, ly = cx + sx / d * 0.3, cy + sy / d * 0.3
+        mx, my = P(lx, ly)
         name = BAUTEIL_NAMEN.get(b["art"], "Bauteil")
         teile.append(f'<text x="{mx:.1f}" y="{my + 4:.1f}" text-anchor="middle" font-size="11" '
                      f'font-weight="600" fill="#2c3a48" stroke="#ffffff" stroke-width="3" '
@@ -127,7 +137,7 @@ def svg(raum: dict, breite_px: int = 480) -> str:
         dx, dy = bx - ax, by - ay
         lang = math.hypot(dx, dy) or 1
         nx, ny = dy / lang, -dx / lang          # aussen bei gegen-Uhrzeiger-Umriss
-        ab = 0.42
+        ab = 0.42 + aus_auf
         qa, qb = P(ax + nx * ab, ay + ny * ab), P(bx + nx * ab, by + ny * ab)
         farbe = "#1d2731" if w.get("gemessen") else "#b26a00"
         teile.append(f'<line x1="{qa[0]:.1f}" y1="{qa[1]:.1f}" x2="{qb[0]:.1f}" y2="{qb[1]:.1f}" '
@@ -162,12 +172,12 @@ def svg(raum: dict, breite_px: int = 480) -> str:
             teile.append(f'<line x1="{p0[0]:.1f}" y1="{p0[1]:.1f}" x2="{p1[0]:.1f}" y2="{p1[1]:.1f}" '
                          f'stroke="#3a8fd6" stroke-width="4"/>')
         else:
-            # Tuerblatt als Viertelkreis nach innen
-            nx, ny = -uy, ux
+            # Tuerblatt als Viertelkreis nach innen (bzw. aussen, Flur)
+            nx, ny = (uy, -ux) if o.get("aufschlag") == "aussen" else (-uy, ux)
             r = o["breite"]
             e = P(ax + ux * s0 + nx * r, ay + uy * s0 + ny * r)
             rp = r * f
-            teile.append(f'<path d="M{p1[0]:.1f},{p1[1]:.1f} A{rp:.1f},{rp:.1f} 0 0 0 {e[0]:.1f},{e[1]:.1f}" '
+            teile.append(f'<path d="M{p1[0]:.1f},{p1[1]:.1f} A{rp:.1f},{rp:.1f} 0 0 {1 if o.get("aufschlag") == "aussen" else 0} {e[0]:.1f},{e[1]:.1f}" '
                          f'fill="none" stroke="#8a96a3" stroke-width="1" stroke-dasharray="3 3"/>')
             teile.append(f'<line x1="{p0[0]:.1f}" y1="{p0[1]:.1f}" x2="{e[0]:.1f}" y2="{e[1]:.1f}" '
                          f'stroke="#5b6b7d" stroke-width="2"/>')
