@@ -89,9 +89,9 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
   `q` = `pose.rotationQuaternion` (Reihenfolge x, y, z, w).
 - **`intrinsik`** = `frame.camera.imageIntrinsics` (passt zum CPU-Bild aus
   `frame.acquireCameraImage()`), in Pixeln dieses Bildes.
-- **`tiefe`** = `frame.acquireDepthImage16Bits()` (Millimeter) bzw.
+- **`tiefe`** = `frame.acquireDepthImage16Bits()` (Millimeter, geglättet) bzw.
   `acquireRawDepthImage16Bits()` bei `"tiefe": "roh"`; Konfidenz aus
-  `acquireRawDepthConfidenceImage()`. Gleicher Bildausschnitt wie das CPU-Bild,
+  `acquireRawDepthConfidenceImage()` — der Server wertet die Konfidenz NUR bei `"tiefe": "roh"` aus (bei geglätteter Tiefe passt sie nicht). Gleicher Bildausschnitt wie das CPU-Bild,
   nur kleiner – der Server skaliert die Intrinsik. Zeilen ohne Polsterung
   schreiben (Row-Stride beachten!).
 - **`ebenen`**: nur `TrackingState.TRACKING` und `subsumedBy == null`.
