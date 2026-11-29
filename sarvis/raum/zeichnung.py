@@ -1,0 +1,171 @@
+"""Die 2D-Zeichnung als Blatt (HTML mit eingebettetem SVG), seit 29.11.2026.
+
+Das Blatt laeuft unter einer strengen CSP (netz/blaetter.py): kein Skript,
+nur Inline-Stile, Bilder nur als data:. Darum ist alles statisch.
+Gemessenes steht normal, Geschaetztes mit "ca." und gestrichelt.
+"""
+from __future__ import annotations
+
+import html
+import math
+
+from .grundriss import NAMEN
+
+
+def _m(wert: float) -> str:
+    return f"{wert:.2f}".replace(".", ",") + " m"
+
+
+def _cm(wert: float) -> str:
+    return f"{round(wert * 100):d}"
+
+
+def svg(raum: dict, breite_px: int = 480) -> str:
+    umriss = raum["umriss"]
+    xs = [p[0] for p in umriss]
+    ys = [p[1] for p in umriss]
+    rand = 0.85
+    x0, x1 = min(xs) - rand, max(xs) + rand
+    y0, y1 = min(ys) - rand, max(ys) + rand
+    f = breite_px / (x1 - x0)
+    hoehe_px = (y1 - y0) * f
+
+    def P(x, y):           # Grundriss -> Bild (y nach unten)
+        return (x - x0) * f, (y1 - y) * f
+
+    teile = []
+    # Boden
+    punkte = " ".join("%.1f,%.1f" % P(x, y) for x, y in umriss)
+    teile.append(f'<polygon points="{punkte}" fill="#f6f3ee" stroke="none"/>')
+    # Moebel (unter den Waenden)
+    for m in raum["moebel"]:
+        cx, cy = m["mitte"]
+        b, t = m["breite"], m["tiefe"]
+        w = math.radians(m.get("drehung", 0))
+        ecken = []
+        for dx, dy in ((-b / 2, -t / 2), (b / 2, -t / 2), (b / 2, t / 2), (-b / 2, t / 2)):
+            ecken.append(P(cx + dx * math.cos(w) - dy * math.sin(w),
+                           cy + dx * math.sin(w) + dy * math.cos(w)))
+        strich = "" if m.get("gemessen") else ' stroke-dasharray="5 4"'
+        teile.append('<polygon points="%s" fill="#dfe6ee" stroke="#5b6b7d" stroke-width="1.5"%s/>'
+                     % (" ".join("%.1f,%.1f" % e for e in ecken), strich))
+        # Vorderseite markieren
+        fx, fy = P(cx + (t / 2) * math.sin(w), cy - (t / 2) * math.cos(w))
+        teile.append(f'<circle cx="{fx:.1f}" cy="{fy:.1f}" r="2.5" fill="#5b6b7d"/>')
+        mx, my = P(cx, cy)
+        name = NAMEN.get(m["art"], "Möbel")
+        mass = f'{"" if m.get("gemessen") else "ca. "}{_cm(b)}×{_cm(t)}'
+        gross = max(11, min(14, int(min(b, t) * f / 3)))
+        teile.append(f'<text x="{mx:.1f}" y="{my - 2:.1f}" text-anchor="middle" '
+                     f'font-size="{gross}" font-weight="600" fill="#2c3a48">{html.escape(name)}</text>')
+        teile.append(f'<text x="{mx:.1f}" y="{my + gross:.1f}" text-anchor="middle" '
+                     f'font-size="{gross - 2}" fill="#4a5a6a">{mass}</text>')
+    # Waende + Masse
+    for w in raum["waende"]:
+        (ax, ay), (bx, by) = w["von"], w["bis"]
+        pa, pb = P(ax, ay), P(bx, by)
+        teile.append(f'<line x1="{pa[0]:.1f}" y1="{pa[1]:.1f}" x2="{pb[0]:.1f}" y2="{pb[1]:.1f}" '
+                     f'stroke="#1d2731" stroke-width="5" stroke-linecap="square"/>')
+        # Masslinie aussen
+        dx, dy = bx - ax, by - ay
+        lang = math.hypot(dx, dy) or 1
+        nx, ny = dy / lang, -dx / lang          # aussen bei gegen-Uhrzeiger-Umriss
+        ab = 0.42
+        qa, qb = P(ax + nx * ab, ay + ny * ab), P(bx + nx * ab, by + ny * ab)
+        farbe = "#1d2731" if w.get("gemessen") else "#b26a00"
+        teile.append(f'<line x1="{qa[0]:.1f}" y1="{qa[1]:.1f}" x2="{qb[0]:.1f}" y2="{qb[1]:.1f}" '
+                     f'stroke="{farbe}" stroke-width="1"/>')
+        for q in (qa, qb):
+            teile.append(f'<circle cx="{q[0]:.1f}" cy="{q[1]:.1f}" r="2.5" fill="{farbe}"/>')
+        mx, my = (qa[0] + qb[0]) / 2, (qa[1] + qb[1]) / 2
+        winkel = math.degrees(math.atan2(qb[1] - qa[1], qb[0] - qa[0]))
+        if winkel > 90 or winkel < -90:
+            winkel += 180
+        text = f'{w["id"]}  {"" if w.get("gemessen") else "ca. "}{_m(w["laenge"])}'
+        teile.append(f'<text x="{mx:.1f}" y="{my - 6:.1f}" text-anchor="middle" font-size="15" '
+                     f'font-weight="700" fill="{farbe}" transform="rotate({winkel:.1f} {mx:.1f} {my:.1f})">'
+                     f'{html.escape(text)}</text>')
+    # Oeffnungen
+    waende = {w["id"]: w for w in raum["waende"]}
+    for o in raum["oeffnungen"]:
+        w = waende.get(o["wand"])
+        if not w:
+            continue
+        (ax, ay), (bx, by) = w["von"], w["bis"]
+        lang = w["laenge"] or 1
+        ux, uy = (bx - ax) / lang, (by - ay) / lang
+        s0, s1 = o["abstand"], o["abstand"] + o["breite"]
+        p0, p1 = P(ax + ux * s0, ay + uy * s0), P(ax + ux * s1, ay + uy * s1)
+        teile.append(f'<line x1="{p0[0]:.1f}" y1="{p0[1]:.1f}" x2="{p1[0]:.1f}" y2="{p1[1]:.1f}" '
+                     f'stroke="#ffffff" stroke-width="7"/>')
+        if o["art"] == "fenster":
+            teile.append(f'<line x1="{p0[0]:.1f}" y1="{p0[1]:.1f}" x2="{p1[0]:.1f}" y2="{p1[1]:.1f}" '
+                         f'stroke="#3a8fd6" stroke-width="4"/>')
+        else:
+            # Tuerblatt als Viertelkreis nach innen
+            nx, ny = -uy, ux
+            r = o["breite"]
+            e = P(ax + ux * s0 + nx * r, ay + uy * s0 + ny * r)
+            rp = r * f
+            teile.append(f'<path d="M{p1[0]:.1f},{p1[1]:.1f} A{rp:.1f},{rp:.1f} 0 0 0 {e[0]:.1f},{e[1]:.1f}" '
+                         f'fill="none" stroke="#8a96a3" stroke-width="1" stroke-dasharray="3 3"/>')
+            teile.append(f'<line x1="{p0[0]:.1f}" y1="{p0[1]:.1f}" x2="{e[0]:.1f}" y2="{e[1]:.1f}" '
+                         f'stroke="#5b6b7d" stroke-width="2"/>')
+        mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
+        nx, ny = -uy, ux
+        lx, ly = P(ax + ux * (s0 + s1) / 2 + nx * 0.22, ay + uy * (s0 + s1) / 2 + ny * 0.22)
+        etikett = ("Tür " if o["art"] == "tuer" else "Fenster ") + \
+                  ("" if o.get("gemessen") else "ca. ") + _cm(o["breite"])
+        teile.append(f'<text x="{lx:.1f}" y="{ly + 4:.1f}" text-anchor="middle" font-size="12" '
+                     f'fill="#3a4a5a">{html.escape(etikett)}</text>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {breite_px} {hoehe_px:.0f}" '
+            f'width="100%" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" '
+            f'role="img" aria-label="Grundriss">{"".join(teile)}</svg>')
+
+
+def flaeche(umriss) -> float:
+    s = 0.0
+    for (x1, y1), (x2, y2) in zip(umriss, umriss[1:] + umriss[:1]):
+        s += x1 * y2 - x2 * y1
+    return abs(s) / 2
+
+
+def blatt(raum: dict, frage: str = "") -> str:
+    fl = flaeche(raum["umriss"])
+    hoehe = ("" if raum.get("raumhoehe_gemessen") else "ca. ") + _m(raum["raumhoehe"])
+    zeilen = []
+    for m in raum["moebel"]:
+        zeilen.append(f'<tr><td>{html.escape(NAMEN.get(m["art"], "Möbel"))}</td>'
+                      f'<td>{"" if m.get("gemessen") else "ca. "}{_cm(m["breite"])} × {_cm(m["tiefe"])} × {_cm(m["hoehe"])} cm</td></tr>')
+    hinweise = "".join(f"<li>{html.escape(h)}</li>" for h in
+                       (raum.get("_herkunft") or {}).get("hinweise", []))
+    massstab = ""
+    if abs(float(raum.get("massstab", 1)) - 1) > 1e-4:
+        massstab = f'<p class="klein">Nach deinem Referenzmaß nachgerechnet (Faktor {raum["massstab"]:.3f}).</p>'
+    frage_html = f'<div class="frage">{html.escape(frage)}</div>' if frage else ""
+    return f"""<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{html.escape(raum.get("titel") or "Raum")} – Grundriss</title>
+<style>
+body{{margin:0;background:#fff;color:#1d2731;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}}
+main{{max-width:960px;margin:0 auto;padding:16px}}
+h1{{font-size:20px;margin:4px 0 2px}}
+.kopf{{color:#5b6b7d;margin:0 0 12px}}
+.blatt{{border:1px solid #e3e7ec;border-radius:10px;padding:8px;background:#fff;max-width:640px}}
+.frage{{background:#fff6e5;border:1px solid #f0c674;border-radius:10px;padding:10px 12px;margin:12px 0}}
+table{{border-collapse:collapse;width:100%;margin-top:12px}}
+td{{border-top:1px solid #eef1f4;padding:6px 4px;vertical-align:top}}
+.klein{{color:#6b7a89;font-size:13px}}
+.leg span{{display:inline-block;margin-right:14px}}
+.ca{{color:#b26a00}}
+</style></head><body><main>
+<h1>{html.escape(raum.get("titel") or "Raum")}</h1>
+<p class="kopf">{fl:.1f} m² · Raumhöhe {hoehe} · {len(raum["waende"])} Wände · {len(raum["moebel"])} Möbel</p>
+{frage_html}
+<div class="blatt">{svg(raum)}</div>
+<p class="klein leg"><span>schwarz = gemessen</span><span class="ca">orange / gestrichelt = geschätzt („ca.“)</span><span>Punkt = Vorderseite</span></p>
+{massstab}
+{"<table>" + "".join(zeilen) + "</table>" if zeilen else ""}
+{f'<ul class="klein">{hinweise}</ul>' if hinweise else ""}
+<p class="klein">Der 3D-Raum wird im Werkraum gebaut und kommt nach.</p>
+</main></body></html>"""

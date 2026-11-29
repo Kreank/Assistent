@@ -274,6 +274,15 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*; \
     soffice --version; pdftoppm -v 2>&1 | head -1
 
+# --- Raumscan (29.11.2026) ------------------------------------------------
+#
+# Pillow: JPEGs aus der ARCore-Aufnahme lesen, Moebel-Ausschnitte
+# schneiden (sarvis/raum/). Eigene Schicht ganz hinten, damit die
+# schweren Schichten oben (torch, CUDA) aus dem Zwischenspeicher kommen.
+# Das Erkennungsmodell (YOLOX-S, Apache-2.0) liegt NICHT im Image, sondern
+# unter /srv/data/sarvis/modelle/yolox_s.onnx.
+RUN pip install --no-cache-dir "pillow>=11"
+
 # --- Wer hier arbeitet ----------------------------------------------------
 #
 # Nicht root. Sarvis schreibt in /srv/data/sarvis und -- wenn er an

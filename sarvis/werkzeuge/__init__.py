@@ -85,6 +85,9 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     # Der Werkraum (25.11.2026): alles, wofuer Code geschrieben wird, baut der
     # Werkmeister in seiner abgesperrten Box. Sarvis gibt nur Auftraege.
     alle += werkraum.werkzeuge(protokoll, leuchten, sagen, melden)
+    # Raumscan (29.11.2026): Grundriss aus der ARCore-Aufnahme, 3D im Werkraum.
+    from . import raum as raum_werkzeuge
+    alle += raum_werkzeuge.werkzeuge(protokoll, leuchten, sagen, melden)
     # Dateien aufs Handy -- Erzeugtes UND was auf dem Server liegt.
     alle += versand.werkzeuge(protokoll, leuchten)
     alle += projekte.werkzeuge(protokoll, leuchten)

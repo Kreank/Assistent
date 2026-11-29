@@ -299,6 +299,11 @@ async def annehmen(anfrage, wer, ablage: Path):
     (ordner / "bericht.json").write_text(json.dumps(bericht, ensure_ascii=False, indent=2))
     log.info("Raumscan %s von %s: %s, %d Bilder, %.1f MB", kennung, name,
              bericht["ampel"], bericht["zahlen"].get("bilder", 0), groesse / 1e6)
+    # Rot heisst: unbrauchbar -- dann kein Grundriss, nur der Bericht.
+    if bericht["ampel"] != "rot":
+        from ..raum import ablauf
+        ablauf.starten(kennung)
+        bericht["hinweise"].append("Die Zeichnung kommt gleich über Sarvis.")
     return web.json_response({"gut": True, "kennung": kennung, "bericht": bericht})
 
 
