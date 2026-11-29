@@ -520,11 +520,20 @@ def umriss_aus_wolke(wand_xy, kameras_xy, hoch_xy=None, wand_h=None):
     return poly, {"gemessen": gemessen, "flaeche_maske": float(innen.sum() * ZELLE * ZELLE)}
 
 
-def _wand_hinter(wand_xy, a, b, aussen, hinein=0.15, hinaus=0.8):
+NAH_M = 0.12          # bis hierhin gilt eine Spitze als "an der Tipplinie"
+KOPFHOEHE_M = 1.5     # Wandpunkte darueber: echte Wand, kein Moebel davor
+
+
+def _wand_hinter(wand_xy, a, b, aussen, hinein=0.15, hinaus=0.8, wand_h=None, sperren=()):
     """Wandlage zur Kante a-b: aeusserste deutliche Spitze der Wandpunkte im
     Band [-hinein, +hinaus] (Meter, nach aussen positiv). Moebel vor der Wand
     (Schrank in der Ecke) liefern weiter innen eine Spitze -- die aeusserste
-    gewinnt. Rueckgabe: Versatz nach aussen oder None."""
+    gewinnt. Rueckgabe: Versatz nach aussen oder None.
+
+    sperren: Abschnitte entlang der Kante (Meter ab a), in denen eine Tuer
+    oder ein Durchgang liegt -- was dahinter liegt, ist das Nachbarzimmer.
+    wand_h: Hoehe je Wandpunkt. Steht an der Tipplinie eine Wand bis ueber
+    Kopfhoehe, bleibt die Kante dort (Flur mit offenen Tueren)."""
     if wand_xy is None or len(wand_xy) < 200:
         return None
     d = b - a
@@ -540,7 +549,10 @@ def _wand_hinter(wand_xy, a, b, aussen, hinein=0.15, hinaus=0.8):
     quer = rel @ aussen
     rand = min(0.25, lang * 0.2)        # Ecken selbst auslassen (Nachbarwand)
     sel = (entlang > rand) & (entlang < lang - rand) & (quer > -hinein) & (quer < hinaus)
+    for lo, hi in sperren:
+        sel &= ~((entlang > lo - 0.15) & (entlang < hi + 0.15) & (quer > NAH_M))
     werte = quer[sel]
+    hoch = (wand_h[sel] > KOPFHOEHE_M) if wand_h is not None else None
     if len(werte) < 60:
         return None
     spitzen = _spitzen(werte, None, 0.25)
@@ -551,17 +563,31 @@ def _wand_hinter(wand_xy, a, b, aussen, hinein=0.15, hinaus=0.8):
     # hinter einem Vorsprung) reichen nur ein Stueck weit.
     e = entlang[sel]
     innen_lang = lang - 2 * rand
+    nah = [w for w, _ in spitzen if abs(w) <= NAH_M]
     for wert, _ in sorted(spitzen, key=lambda sp: -sp[0]):
-        auf = e[np.abs(werte - wert) < 0.08]
+        um = np.abs(werte - wert) < 0.08
+        auf = e[um]
         if not len(auf):
             continue
         faecher = np.unique(((auf - rand) / 0.1).astype(int))
-        if len(faecher) * 0.1 >= 0.35 * innen_lang:
-            return wert
+        if len(faecher) * 0.1 < 0.35 * innen_lang:
+            continue
+        if wert > NAH_M and nah and hoch is not None:
+            # Weiter draussen liegt nur dann die Wand, wenn an der Tipplinie
+            # KEINE kopfhohe Flaeche fast durchgehend steht. Ein Schrank in
+            # der Ecke deckt nur ein Stueck ab; im Flur mit offenen Tueren
+            # steht die Wand an der Linie und nur die Tueren fehlen.
+            an = e[hoch & (np.abs(werte - nah[0]) < 0.08)]
+            abgedeckt = len(np.unique(((an - rand) / 0.1).astype(int))) * 0.1 if len(an) else 0.0
+            frei = innen_lang - sum(min(hi, lang - rand) - max(lo, rand) for lo, hi in sperren
+                                    if hi > rand and lo < lang - rand)
+            if abgedeckt >= 0.7 * max(frei, 0.1):
+                return nah[0]
+        return wert
     return None
 
 
-def umriss_aus_umfahren(punkte_plan, wand_xy=None, winkel_fang=20.0):
+def umriss_aus_umfahren(punkte_plan, wand_xy=None, winkel_fang=20.0, wand_h=None, oeffnungen=()):
     """Vom Nutzer der Reihe nach umfahrener Umriss (Bodenpunkte, Reihenfolge gilt).
 
     Kanten bis winkel_fang Grad neben 0/90 werden achsparallel (schraege
@@ -598,9 +624,26 @@ def umriss_aus_umfahren(punkte_plan, wand_xy=None, winkel_fang=20.0):
         # Lage der Kante: Mittel beider Tipps quer zur Richtung
         q = ((a - mitte) @ aussen + (b - mitte) @ aussen) / 2
         mitte = mitte + aussen * q
-        s0 = mitte - u * 10
-        versatz = _wand_hinter(wand_xy, mitte - u * (np.linalg.norm(d) / 2),
-                               mitte + u * (np.linalg.norm(d) / 2), aussen)
+        lang = np.linalg.norm(d)
+        a0 = mitte - u * (lang / 2)
+        # Oeffnungen auf dieser Kante: Tueren/Fenster tippt man direkt an der
+        # Wand (davor steht nichts) -- sie zeigen, wo die Wand wirklich liegt,
+        # und was man durch sie sieht, ist das Nachbarzimmer.
+        sperren, oeff_quer = [], []
+        for l, r, durch in oeffnungen:
+            ql, qr = (np.asarray(l) - a0) @ aussen, (np.asarray(r) - a0) @ aussen
+            if -0.15 < ql < 0.8 and -0.15 < qr < 0.8 and abs(ql - qr) < 0.15:
+                el, er = sorted(((np.asarray(l) - a0) @ u, (np.asarray(r) - a0) @ u))
+                # nur, wenn die Oeffnung ueberwiegend auf DIESER Kante liegt
+                if min(er, lang) - max(el, 0) >= 0.6 * (er - el):
+                    oeff_quer.append((ql + qr) / 2)
+                    if durch:
+                        sperren.append((el, er))
+        versatz = _wand_hinter(wand_xy, a0, mitte + u * (lang / 2), aussen,
+                               wand_h=wand_h, sperren=sperren)
+        if oeff_quer:
+            # direkt an der Wand getippt -- genauer als eine verwaschene Wolke
+            versatz = float(np.median(oeff_quer))
         if versatz is not None:
             mitte = mitte + aussen * versatz
         gemessen.append(versatz is not None)
@@ -610,8 +653,11 @@ def umriss_aus_umfahren(punkte_plan, wand_xy=None, winkel_fang=20.0):
     for i in range(n):
         (p1, u1), (p2, u2) = linien[i - 1], linien[i]
         A = np.array([u1, -u2]).T
-        if abs(np.linalg.det(A)) < 1e-6:          # parallel: Tipp behalten
-            ecken.append(p[i])
+        if abs(np.linalg.det(A)) < 1e-6:
+            # parallel (Kante dazwischen weggefallen): Tipp auf beide Linien
+            # legen -> kleine Stufe statt schraeger Wand
+            for pl, ul in ((p1, u1), (p2, u2)):
+                ecken.append(pl + ul * ((p[i] - pl) @ ul))
             continue
         t = np.linalg.solve(A, p2 - p1)
         ecken.append(p1 + u1 * t[0])
@@ -814,7 +860,33 @@ def _im_raum(punkt, umriss) -> bool:
     return drin
 
 
-def hindernisse(plan: Plan, wolke, umriss, bilder_n, bauteile=None, raumhoehe=None):
+def tuer_schwenkbereiche(waende, oeffnungen):
+    """Flaeche vor jeder Tuer, in die das Blatt aufgeht: Rechteck Tuerbreite
+    x Tuerbreite nach innen. Dort steht kein Moebel -- was die Tiefe dort
+    sieht, ist meist das offene Tuerblatt. Rueckgabe [(a, u, n, breite)]."""
+    nach_id = {w["id"]: w for w in waende}
+    aus = []
+    for o in oeffnungen:
+        w = nach_id.get(o.get("wand"))
+        if o.get("art") != "tuer" or not w:
+            continue
+        a, b = np.array(w["von"], float), np.array(w["bis"], float)
+        u = (b - a) / (np.linalg.norm(b - a) or 1)
+        n = np.array([-u[1], u[0]])                 # Gegen-Uhrzeiger: innen = links
+        aus.append((a + u * o["abstand"], u, n, float(o["breite"])))
+    return aus
+
+
+def _in_schwenk(xy, zonen):
+    weg = np.zeros(len(xy), bool)
+    for a, u, n, br in zonen:
+        r = xy - a
+        e, q = r @ u, r @ n
+        weg |= (e > -0.05) & (e < br + 0.05) & (q > -0.1) & (q < br + 0.05)
+    return weg
+
+
+def hindernisse(plan: Plan, wolke, umriss, bilder_n, bauteile=None, raumhoehe=None, schwenk=()):
     """Belegungsraster ueber dem Boden -> Bloecke (x0, y0, x1, y1, hoehe).
 
     Von einem Schrank an der Wand sieht die Kamera oft nur die Front -- im
@@ -845,6 +917,8 @@ def hindernisse(plan: Plan, wolke, umriss, bilder_n, bauteile=None, raumhoehe=No
     raum = _polygon_maske(umriss, ux0, uy0, nx, ny)
     kern = _polygon_maske(umriss, ux0, uy0, nx, ny, MOEBEL_WANDRAND)
     maske = (h > 0.06) & (h < 2.3)
+    if len(schwenk):
+        maske &= ~_in_schwenk(xy, schwenk)
     # Punkte eines Unterzugs gehoeren nicht zu den Moebeln darunter
     for b in bauteile or []:
         if b.get("art") == "unterzug" and b.get("von") and raumhoehe:
@@ -1047,8 +1121,10 @@ def _in_bauteil(x, y, bauteile, rand=0.1) -> bool:
     return False
 
 
-def moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe: Path, bauteile=None, raumhoehe=None):
-    bloecke = [bl for bl in hindernisse(plan, wolke, umriss, len(paket.bilder), bauteile, raumhoehe)
+def moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe: Path, bauteile=None, raumhoehe=None,
+                 schwenk=()):
+    bloecke = [bl for bl in hindernisse(plan, wolke, umriss, len(paket.bilder), bauteile, raumhoehe,
+                                        schwenk)
                if not _in_bauteil((bl["x0"] + bl["x1"]) / 2, (bl["y0"] + bl["y1"]) / 2, bauteile)]
     moebel = []
     # Funde je Block sammeln; Funde ohne Block (Stuhlbeine!) werden eigene Moebel
@@ -1414,6 +1490,12 @@ def unterzuege_finden(plan, wolke, umriss, raumhoehe):
         unter = float(np.percentile(hh[marken[ix, iy] == k], 10))
         quer = (iy if bx >= by else ix)[marken[ix, iy] == k] * ZELLE
         breit = float(np.percentile(quer, 95) - np.percentile(quer, 5)) + ZELLE
+        # Ein Unterzug traegt von Wand zu Wand: er muss den Raum (ohne den
+        # 0,2-m-Rand) weitgehend durchqueren und eine echte Balkenbreite haben.
+        # Sonst: Garderobe, Tuerstuerze, Lampen, Regal oben.
+        spann = (x1 - x0 if bx >= by else y1 - y0) - 0.4
+        if breit < 0.12 or lang < 0.7 * spann:
+            continue
         if bx >= by:      # laeuft in x: bis an die Waende verlaengern
             ym = float(y0 + (b + d + 1) / 2 * ZELLE)
             von, bis = [float(x0), ym], [float(x1), ym]
@@ -1478,8 +1560,15 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
     if umfahren.get("geschlossen") and len(umfahren.get("punkte") or []) >= 3:
         h_all = plan.hoehe(wolke) if len(wolke) else np.zeros(0)
         wand_xy = plan.nach_plan(wolke[(h_all > 0.3) & (h_all < 2.1)]) if len(wolke) else None
+        band_all = (h_all > 0.3) & (h_all < 2.1)
+        oeff = [(plan.nach_plan(np.array([o["links"]], float))[0],
+                 plan.nach_plan(np.array([o["rechts"]], float))[0],
+                 o.get("art") in ("tuer", "durchgang", "fensterfront"))
+                for o in paket.m.get("oeffnungen") or []
+                if o.get("links") and o.get("rechts")]
         umfahren_poly, umfahren_gem = umriss_aus_umfahren(
-            plan.nach_plan(np.array(umfahren["punkte"], float)), wand_xy)
+            plan.nach_plan(np.array(umfahren["punkte"], float)), wand_xy,
+            wand_h=h_all[band_all] if len(wolke) else None, oeffnungen=oeff)
     if umfahren_poly is not None:
         umriss = umfahren_poly
         alle_gemessen = True
@@ -1561,7 +1650,8 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
         hinweise.append("Die Wände sind in der Aufnahme verwaschen. Nächstes Mal langsamer und "
                         "mit 1–2 m Abstand, dann werden die Maße genauer.")
     funde = erkennungen(paket, plan)
-    moebel = moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe, bauteile, hoehe)
+    moebel = moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe, bauteile, hoehe,
+                          tuer_schwenkbereiche(waende, oeffnungen))
 
     if not len(wolke):
         hinweise.append("Ohne Tiefenbilder: Möbel sind nur grob eingezeichnet.")
