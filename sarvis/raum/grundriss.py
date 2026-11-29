@@ -1897,11 +1897,24 @@ def abhaengung_polygon(abh, plan, umriss):
     if abh.get("_flaeche"):
         # Flaeche aus den tieferen Deckenebenen: achsparalleles Rechteck, im Raum
         f = plan.nach_plan(np.array(abh["_flaeche"], float))
-        lo = np.maximum(f.min(0), np.min(umriss, 0))
-        hi = np.minimum(f.max(0), np.max(umriss, 0))
-        if np.all(hi - lo > 0.3):
-            aus["polygon"] = [[round(float(x), 3), round(float(y), 3)]
-                              for x, y in ((lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1]))]
+        lo, hi = f.min(0), f.max(0)
+        poly = [tuple(map(float, q)) for q in umriss]
+        # Umriss mit dem Rechteck schneiden (Sutherland-Hodgman, Rechteck konvex)
+        for achse, grenze, unten in ((0, lo[0], True), (0, hi[0], False), (1, lo[1], True), (1, hi[1], False)):
+            innen = (lambda q: q[achse] >= grenze) if unten else (lambda q: q[achse] <= grenze)
+            neu_ = []
+            for i, q in enumerate(poly):
+                v = poly[i - 1]
+                if innen(q) != innen(v):
+                    t_ = (grenze - v[achse]) / ((q[achse] - v[achse]) or 1e-9)
+                    neu_.append((v[0] + t_ * (q[0] - v[0]), v[1] + t_ * (q[1] - v[1])))
+                if innen(q):
+                    neu_.append(q)
+            poly = neu_
+            if not poly:
+                break
+        if len(poly) >= 3 and np.ptp(np.array(poly), 0).min() > 0.3:
+            aus["polygon"] = [[round(x, 3), round(y, 3)] for x, y in poly]
             aus["kante_geschaetzt"] = True
         return aus
     if not tief or not hoch:
