@@ -117,11 +117,35 @@ async def _blatt_zeigen(kennung: str, raum: dict, frage: str) -> bool:
     else:
         bk = await asyncio.to_thread(blaetter.hinlegen, pfad, "html", titel, "", 30.0)
         _zustand_schreiben(kennung, blatt=bk)
+    # Immer auch als PDF (Sascha 29.11.2026): Fassung fuer A4, per Chrome gedruckt
+    pdf_bk, pdf = "", aus / "grundriss.pdf"
+    try:
+        from ..werkzeuge import dokument
+        druck = aus / "grundriss_druck.html"
+        druck.write_text(zeichnung.blatt(raum, "", druck=True))
+        pdf.unlink(missing_ok=True)
+        fehler = await dokument._drucken(druck, pdf)
+        if fehler:
+            log.warning("Raumscan %s: PDF: %s", kennung, fehler)
+        else:
+            name = f"Grundriss {kennung[:13]}.pdf"
+            if z.get("pdf_blatt"):
+                await asyncio.to_thread(blaetter.erneuern, z["pdf_blatt"], pdf, "pdf", titel, name)
+                pdf_bk = z["pdf_blatt"]
+            else:
+                pdf_bk = await asyncio.to_thread(blaetter.hinlegen, pdf, "pdf", titel, name, 30.0)
+                _zustand_schreiben(kennung, pdf_blatt=pdf_bk)
+    except Exception:
+        log.exception("Raumscan %s: PDF", kennung)
     sicht = anzeige_modul.aktuelle()
     if not sicht.ueber_netz():
         return False
     sicht.blatt(bk, sorte="html", titel=titel, adresse=blaetter.adresse(bk),
                 bytes_=pfad.stat().st_size)
+    if pdf_bk:
+        sicht.blatt(pdf_bk, sorte="datei", titel=titel + " (PDF)",
+                    adresse=blaetter.adresse(pdf_bk), datei=f"Grundriss {kennung[:13]}.pdf",
+                    bytes_=pdf.stat().st_size)
     draht = sicht.draht()
     return bool(draht and draht.wie_viele())
 

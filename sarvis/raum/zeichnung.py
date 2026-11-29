@@ -130,7 +130,8 @@ def flaeche(umriss) -> float:
     return abs(s) / 2
 
 
-def blatt(raum: dict, frage: str = "") -> str:
+def blatt(raum: dict, frage: str = "", druck: bool = False) -> str:
+    """druck=True: Fassung fuer das PDF (A4, ohne Frage und ohne 3D-Hinweis)."""
     fl = flaeche(raum["umriss"])
     hoehe = ("" if raum.get("raumhoehe_gemessen") else "ca. ") + _m(raum["raumhoehe"])
     zeilen = []
@@ -142,7 +143,11 @@ def blatt(raum: dict, frage: str = "") -> str:
     massstab = ""
     if abs(float(raum.get("massstab", 1)) - 1) > 1e-4:
         massstab = f'<p class="klein">Nach deinem Referenzmaß nachgerechnet (Faktor {raum["massstab"]:.3f}).</p>'
-    frage_html = f'<div class="frage">{html.escape(frage)}</div>' if frage else ""
+    frage_html = f'<div class="frage">{html.escape(frage)}</div>' if frage and not druck else ""
+    druck_css = ("@page{size:A4;margin:12mm}main{max-width:none;padding:0}"
+                 ".blatt{max-width:none;border:none;padding:0}tr{break-inside:avoid}") if druck else ""
+    import datetime
+    stand = datetime.date.today().strftime("%d.%m.%Y")
     return f"""<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(raum.get("titel") or "Raum")} – Grundriss</title>
@@ -158,14 +163,15 @@ td{{border-top:1px solid #eef1f4;padding:6px 4px;vertical-align:top}}
 .klein{{color:#6b7a89;font-size:13px}}
 .leg span{{display:inline-block;margin-right:14px}}
 .ca{{color:#b26a00}}
+{druck_css}
 </style></head><body><main>
 <h1>{html.escape(raum.get("titel") or "Raum")}</h1>
-<p class="kopf">{fl:.1f} m² · Raumhöhe {hoehe} · {len(raum["waende"])} Wände · {len(raum["moebel"])} Möbel</p>
+<p class="kopf">{stand} · {fl:.1f} m² · Raumhöhe {hoehe} · {len(raum["waende"])} Wände · {len(raum["moebel"])} Möbel</p>
 {frage_html}
 <div class="blatt">{svg(raum)}</div>
 <p class="klein leg"><span>schwarz = gemessen</span><span class="ca">orange / gestrichelt = geschätzt („ca.“)</span><span>Punkt = Vorderseite</span></p>
 {massstab}
 {"<table>" + "".join(zeilen) + "</table>" if zeilen else ""}
 {f'<ul class="klein">{hinweise}</ul>' if hinweise else ""}
-<p class="klein">Der 3D-Raum wird im Werkraum gebaut und kommt nach.</p>
+{"" if druck else '<p class="klein">Der 3D-Raum wird im Werkraum gebaut und kommt nach.</p>'}
 </main></body></html>"""
