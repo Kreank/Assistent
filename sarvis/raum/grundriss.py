@@ -1249,6 +1249,24 @@ def _in_bauteil(x, y, bauteile, rand=0.1) -> bool:
     return False
 
 
+EINZELSTUECKE = {"wc", "spuele", "waschbecken", "badewanne", "dusche", "kuehlschrank", "herd", "tv",
+                 "mikrowelle"}
+EINZELSTUECK_RADIUS = 1.6
+
+
+def _raum_deuten(moebel):
+    """Bad: COCO kennt weder Waschbecken noch Waschmaschine/Hochschrank.
+    'Spuele' im Bad ist das Waschbecken, ein 'Kuehlschrank' ein Hochschrank
+    (hoch) bzw. die Waschmaschine (niedrig)."""
+    if not any(m["art"] in ("wc", "badewanne", "dusche") for m in moebel):
+        return
+    for m in moebel:
+        if m["art"] == "spuele":
+            m["art"] = "waschbecken"
+        elif m["art"] == "kuehlschrank":
+            m["art"] = "schrank" if (m.get("hoehe") or 0) > 1.2 else "sonstig"
+
+
 def moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe: Path, bauteile=None, raumhoehe=None,
                  schwenk=()):
     bloecke = [bl for bl in hindernisse(plan, wolke, umriss, len(paket.bilder), bauteile, raumhoehe,
@@ -1283,15 +1301,31 @@ def moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe: Path, bauteile=None
         moebel.append({"art": art, "mitte": mitte, "breite": breite, "tiefe": tiefe,
                        "hoehe": bl["hoehe"], "drehung": dreh, "gemessen": True,
                        "_fund": bester, "_quelle": "tiefe"})
-    # lose Funde zusammenfassen (dasselbe Ding in vielen Bildern)
+    # lose Funde zusammenfassen (dasselbe Ding in vielen Bildern). Die Lage
+    # aus dem Bild streut leicht um einen Meter (Bad 29.11.: 1 WC -> 4) --
+    # Dinge, die es je Raum meist nur einmal gibt, mit grossem Radius.
     gruppen = []
     for f in sorted(lose, key=lambda f: -f["wert"]):
         for g in gruppen:
-            if g[0]["art"] == f["art"] and np.linalg.norm(g[0]["xy"] - f["xy"]) < 0.5:
+            radius = EINZELSTUECK_RADIUS if f["art"] in EINZELSTUECKE else 0.5
+            if g[0]["art"] == f["art"] and np.linalg.norm(g[0]["xy"] - f["xy"]) < radius:
                 g.append(f)
                 break
         else:
             gruppen.append([f])
+    # Einzelstuecke: weitere Gruppen derselben Art nur, wenn fast so oft
+    # gesehen und deutlich woanders (zweites WC) -- sonst Spiegelbild/Streuung
+    staerke = lambda g: sum(f["wert"] for f in g)
+    behalten = []
+    for g in sorted(gruppen, key=staerke, reverse=True):
+        if g[0]["art"] in EINZELSTUECKE:
+            gleiche = [h for h in behalten if h[0]["art"] == g[0]["art"]]
+            if any(staerke(g) < 0.6 * staerke(h)
+                   or np.linalg.norm(np.median([f["xy"] for f in g], 0)
+                                     - np.median([f["xy"] for f in h], 0)) < 2.0 for h in gleiche):
+                continue
+        behalten.append(g)
+    gruppen = behalten
     for g in gruppen:
         if len(g) < 2 and g[0]["wert"] < 0.6:
             continue        # nur einmal und unsicher gesehen: weglassen
@@ -1315,6 +1349,7 @@ def moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe: Path, bauteile=None
         moebel.append({"art": art, "mitte": [float(xy[0]), float(xy[1])], "breite": b,
                        "tiefe": t, "hoehe": h, "drehung": dreh, "gemessen": False,
                        "_fund": max(g, key=lambda f: f["flaeche"]), "_quelle": "bild"})
+    _raum_deuten(moebel)
     # Ausschnitte + Farben
     for n, m in enumerate(moebel, 1):
         m["id"] = f"m{n}"
@@ -1662,6 +1697,27 @@ def _getippte_hoehe(paket):
     return h if 1.9 < h < 4.5 else None
 
 
+def richtung_aus_tipps(paket):
+    """Hauptrichtung (Bogenmass, wie hauptrichtung()) aus dem getippten
+    Bodenumriss: laengengewichtetes Mittel der Kantenwinkel modulo 90 Grad.
+    None, wenn kein geschlossener Umriss oder die Kanten nicht rechtwinklig
+    zueinander stehen."""
+    u = paket.m.get("umriss") or {}
+    p = np.array([(q[0], -q[2]) for q in u.get("punkte") or []], float)
+    if not u.get("geschlossen") or len(p) < 4:
+        return None
+    d = np.roll(p, -1, 0) - p
+    lang = np.hypot(d[:, 0], d[:, 1])
+    gut = lang >= 0.3
+    if gut.sum() < 3:
+        return None
+    phi = np.arctan2(d[gut, 1], d[gut, 0])
+    z = (lang[gut] * np.exp(4j * phi)).sum()
+    if abs(z) < 0.6 * lang[gut].sum():         # nicht ueberwiegend rechtwinklig
+        return None
+    return float(np.angle(z) / 4) % (math.pi / 2)
+
+
 def raumhoehe(paket, plan, wolke, boden_y):
     """(hoehe, gemessen?) aus getippten Ecken, Deckenebene oder Deckenspitze der Tiefe."""
     hoehe, hoehe_gem = RAUMHOEHE_VORGABE, False
@@ -1696,6 +1752,11 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
     wolke, _ = punktwolke(paket)
     boden_y, boden_quelle = boden_finden(paket, wolke)
     winkel, sicher = hauptrichtung(paket, wolke, boden_y)
+    getippt_w = richtung_aus_tipps(paket)
+    if getippt_w is not None:
+        # Der Mensch hat die Ecken getippt: seine Kanten geben die Achsen vor
+        # (Bad 29.11.: Wolke 74 Grad, Tipps 52 Grad -> alle Waende schraeg)
+        winkel, sicher = getippt_w, True
     plan = Plan(winkel, boden_y)
     kameras = plan.nach_plan(np.array([b["pose"]["t"] for b in paket.bilder], float)) \
         if paket.bilder else np.zeros((0, 2))
