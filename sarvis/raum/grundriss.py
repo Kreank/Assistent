@@ -1830,6 +1830,27 @@ def decke_deuten(paket, vg):
         return roh, True, abh
     h = float(np.median(hs))
     if vg.get("decke_abgehaengt"):
+        # Liegt eine erkannte Deckenebene deutlich UNTER den Tipps, haengt
+        # nur ein Teil ab und die Tipps sind die Rohdecke (Bad 29.11. 17:17:
+        # Ecken auf 2,50 getippt, Ebenen bei 2,19 -> nicht 2,50 + 20 cm).
+        tiefer = []
+        for e in paket.m.get("ebenen") or []:
+            if e.get("art") != "decke" or not e.get("polygon"):
+                continue
+            he = float(e["pose"]["t"][1]) - by
+            if 1.8 < he < h - 0.08:
+                R = quat_matrix(e["pose"]["q"])
+                t = np.array(e["pose"]["t"], float)
+                tiefer.append((he, np.array([[q[0], 0.0, q[1]] for q in e["polygon"]]) @ R.T + t))
+        gh = GEBAEUDE_HOEHE.get(vg.get("gebaeude"))
+        if tiefer:
+            uk = h - vg["abhaengung_m"] if vg.get("abhaengung_m") else float(np.median([x for x, _ in tiefer]))
+            return h, True, {"unterkante": round(uk, 2), "gemessen": not vg.get("abhaengung_m"),
+                             "_flaeche": np.concatenate([f for _, f in tiefer]).tolist()}
+        if gh and abs(h - gh) <= 0.07 and h + (vg.get("abhaengung_m") or ABHAENGUNG_VORGABE) > gh + 0.1:
+            # Tipps treffen genau die uebliche Rohdecke -> sie SIND die Rohdecke;
+            # wo die Abhaengung haengt, wissen wir nicht
+            return h, True, None
         roh = h + (vg.get("abhaengung_m") or 0)
         if not vg.get("abhaengung_m"):
             roh = max(GEBAEUDE_HOEHE.get(vg.get("gebaeude"), 0), h + ABHAENGUNG_VORGABE)
@@ -1873,6 +1894,16 @@ def abhaengung_polygon(abh, plan, umriss):
     (geschaetzt). Alle tief = ganze Decke (polygon None)."""
     aus = {"unterkante": abh["unterkante"], "polygon": None, "gemessen": abh.get("gemessen", False)}
     tief, hoch = abh.get("_tief") or [], abh.get("_hoch") or []
+    if abh.get("_flaeche"):
+        # Flaeche aus den tieferen Deckenebenen: achsparalleles Rechteck, im Raum
+        f = plan.nach_plan(np.array(abh["_flaeche"], float))
+        lo = np.maximum(f.min(0), np.min(umriss, 0))
+        hi = np.minimum(f.max(0), np.max(umriss, 0))
+        if np.all(hi - lo > 0.3):
+            aus["polygon"] = [[round(float(x), 3), round(float(y), 3)]
+                              for x, y in ((lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1]))]
+            aus["kante_geschaetzt"] = True
+        return aus
     if not tief or not hoch:
         return aus
     tp = plan.nach_plan(np.array(tief, float))
@@ -2001,40 +2032,50 @@ def _rechteck(m):
     return m["mitte"][0] - b / 2, m["mitte"][1] - t / 2, m["mitte"][0] + b / 2, m["mitte"][1] + t / 2
 
 
-def entzerren(moebel, umriss):
+def entzerren(moebel, umriss, schwenk=()):
     """Geschaetzte Moebel (Lage nur aus dem Foto) duerfen sich nicht mit
     anderen ueberlappen (Bad 29.11.: WC, Waschbecken und Dusche
-    uebereinander). Gemessene stehen fest; die geschaetzten werden der Reihe
-    nach entlang ihrer Wand auf den naechsten freien Platz geschoben."""
-    x_min, y_min = np.min(umriss, 0)
-    x_max, y_max = np.max(umriss, 0)
+    uebereinander), muessen im Raum stehen (nicht in der Nische, nicht hinter
+    der Wand -- Bad 29.11. 17:17: Schrank halb draussen) und nicht im
+    Tuerschwenk. Gemessene stehen fest; die geschaetzten werden der Reihe nach
+    auf den naechsten freien Platz geschoben, zuerst entlang ihrer Wand."""
+    umriss = np.asarray(umriss, float)
     fest = [m for m in moebel if m.get("gemessen") or m["art"] == "dusche"]
 
-    def stoesst(r):
+    def frei(r):
+        x0, y0, x1, y1 = r[0] + 0.02, r[1] + 0.02, r[2] - 0.02, r[3] - 0.02
+        probe = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1), ((x0 + x1) / 2, (y0 + y1) / 2),
+                          ((x0 + x1) / 2, y0), ((x0 + x1) / 2, y1), (x0, (y0 + y1) / 2), (x1, (y0 + y1) / 2)])
+        if not all(_im_raum(q, umriss) for q in probe):
+            return False
+        if schwenk and _in_schwenk(probe, schwenk).any():
+            return False
         for o in fest:
             b = _rechteck(o)
             if min(r[2], b[2]) - max(r[0], b[0]) > 0.02 and min(r[3], b[3]) - max(r[1], b[1]) > 0.02:
-                return True
-        return False
+                return False
+        return True
 
+    schritte = np.arange(0.05, 3.0, 0.05)
     for m in moebel:
         if m in fest:
             continue
         k = 0 if m.get("drehung", 0) in (0, 180) else 1
-        r = _rechteck(m)
-        halb = (r[2] - r[0] if k == 0 else r[3] - r[1]) / 2
-        lo, hi = ((x_min, x_max) if k == 0 else (y_min, y_max))
-        start = m["mitte"][k]
-        for schritt in [0.0] + [v * s_ for v in np.arange(0.05, 3.0, 0.05) for s_ in (1, -1)]:
-            neu = start + schritt
-            if not (lo + halb <= neu <= hi - halb):
-                continue
-            m["mitte"][k] = neu
-            if not stoesst(_rechteck(m)):
+        start = list(m["mitte"])
+        wege = [(0.0, 0.0)]
+        wege += [(v * s_, 0.0) if k == 0 else (0.0, v * s_) for v in schritte for s_ in (1, -1)]
+        wege += [(0.0, v * s_) if k == 0 else (v * s_, 0.0) for v in schritte for s_ in (1, -1)]
+        lo, hi = umriss.min(0), umriss.max(0)
+        wege += sorted(((x - start[0], y - start[1]) for x in np.arange(lo[0], hi[0] + 0.01, 0.1)
+                        for y in np.arange(lo[1], hi[1] + 0.01, 0.1)),
+                       key=lambda d: d[0] ** 2 + d[1] ** 2)
+        for dx, dy in wege:
+            m["mitte"] = [start[0] + dx, start[1] + dy]
+            if frei(_rechteck(m)):
                 break
         else:
-            m["mitte"][k] = start
-        m["mitte"][k] = round(float(m["mitte"][k]), 2)
+            m["mitte"] = start
+        m["mitte"] = [round(float(v), 2) for v in m["mitte"]]
         fest.append(m)
 
 
@@ -2192,6 +2233,12 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
         ni = _nische_auf_wand(a_ - versatz, b_ - versatz, tiefe_, waende, hoehe, vg)
         if ni:
             ni["id"] = f"b{len(bauteile) + 1}"
+            poly = (abhaengung or {}).get("polygon")
+            m_ = (a_ + b_) / 2 - versatz
+            if abhaengung and (poly is None or _im_raum(m_, np.array(poly)) or
+                               any(_im_raum(m_ + d, np.array(poly)) for d in ((0, .15), (0, -.15), (.15, 0), (-.15, 0)))):
+                # unter der Abhaengung endet die Nische an deren Unterkante
+                ni["hoehe"] = round(abhaengung["unterkante"] - 0.02, 2)
             bauteile.append(ni)
     guete_info = guete(plan, wolke, waende)
     if hoehe_gem:
@@ -2216,11 +2263,12 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
         hinweise.append("Flur erkannt: Die Türen sind nach außen aufschlagend gezeichnet "
                         "(Zimmertüren gehen ins Zimmer auf).")
     funde = erkennungen(paket, plan)
+    schwenk = tuer_schwenkbereiche(waende, oeffnungen)
     moebel = moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe, bauteile, hoehe,
-                          tuer_schwenkbereiche(waende, oeffnungen), vg["raumart"])
+                          schwenk, vg["raumart"])
     moebel = einbauten_bauen(paket, plan, umriss, moebel, boden_y)
     dusche_in_nische(moebel, bauteile, waende, vg["raumart"])
-    entzerren(moebel, umriss)
+    entzerren(moebel, umriss, schwenk)
     # flache Kleinteile ohne Erkennung (Schuhe, Taschen, Matten) sind keine Moebel
     moebel = [m for m in moebel if not (m.get("art") == "sonstig" and (m.get("hoehe") or 1) < 0.15)]
 
