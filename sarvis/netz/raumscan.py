@@ -304,6 +304,13 @@ async def annehmen(anfrage, wer, ablage: Path):
         from ..raum import ablauf
         ablauf.starten(kennung)
         bericht["hinweise"].append("Die Zeichnung kommt gleich über Sarvis.")
+        from ..raum import einrichten
+        basis = f"https://{anfrage.host}" if anfrage.host else ""
+        url = einrichten.link(kennung, basis)
+        if url:
+            # Schritt 5 in der App: diese Seite in einer WebView zeigen
+            return web.json_response({"gut": True, "kennung": kennung, "bericht": bericht,
+                                      "einrichten_url": url})
     return web.json_response({"gut": True, "kennung": kennung, "bericht": bericht})
 
 

@@ -245,8 +245,13 @@ async def _ablauf(kennung: str) -> None:
         log.exception("Raumscan %s: Blatt", kennung)
         offen = False
     n = len(raum["moebel"])
+    hand = any(m.get("von_hand") for m in raum["moebel"])
     satz = (f"Die Zeichnung von deinem Raum ist fertig, mit {n} "
             f"{'Möbelstück' if n == 1 else 'Möbelstücken'}. ")
+    if hand:
+        satz = (f"Ich habe deine {n} eingezeichneten "
+                f"{'Möbelstück' if n == 1 else 'Möbelstücke'} übernommen. ")
+        frage = ""
     if not offen:
         satz += "Sag einfach „zeig mir den Grundriss“, dann lege ich sie dir hin. "
     satz += frage + " Den 3D-Raum baut der Werkmeister jetzt nebenher."

@@ -2092,6 +2092,25 @@ def entzerren(moebel, umriss, schwenk=()):
         fest.append(m)
 
 
+def moebel_von_hand(paket_pfad) -> list | None:
+    """Moebel, die der Mensch in Schritt 5 im Grundriss gesetzt hat
+    (raum/einrichten.py). Plan-Koordinaten desselben Grundrisses."""
+    try:
+        liste = json.loads((Path(paket_pfad).parent / "moebel_hand.json").read_text())["moebel"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    aus = []
+    for i, m in enumerate(liste, 1):
+        e = {"id": f"m{i}", "art": m["art"], "mitte": m["mitte"], "breite": m["breite"],
+             "tiefe": m["tiefe"], "hoehe": m["hoehe"], "drehung": m.get("drehung", 0),
+             "gemessen": True, "von_hand": True,
+             "farbe": "#f2f2f0" if m["art"] in ("wc", "waschbecken", "dusche", "badewanne") else "#8a8f96"}
+        if m.get("ausschnitt") and (Path(paket_pfad).parent / "raum" / m["ausschnitt"]).is_file():
+            e["ausschnitt"] = m["ausschnitt"]
+        aus.append(e)
+    return aus
+
+
 def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
     ausgabe.mkdir(parents=True, exist_ok=True)
     paket = Paket(paket_pfad)
@@ -2275,13 +2294,19 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
     if tuer_aufschlag(umriss, oeffnungen, vg["raumart"]):
         hinweise.append("Flur erkannt: Die Türen sind nach außen aufschlagend gezeichnet "
                         "(Zimmertüren gehen ins Zimmer auf).")
-    funde = erkennungen(paket, plan)
     schwenk = tuer_schwenkbereiche(waende, oeffnungen)
-    moebel = moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe, bauteile, hoehe,
-                          schwenk, vg["raumart"])
-    moebel = einbauten_bauen(paket, plan, umriss, moebel, boden_y)
-    dusche_in_nische(moebel, bauteile, waende, vg["raumart"])
-    entzerren(moebel, umriss, schwenk)
+    hand = moebel_von_hand(paket_pfad)
+    funde = []
+    if hand is not None:
+        # Schritt 5: der Mensch hat die Moebel im Grundriss gesetzt -- das gilt
+        moebel = hand
+    else:
+        funde = erkennungen(paket, plan)
+        moebel = moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe, bauteile, hoehe,
+                              schwenk, vg["raumart"])
+        moebel = einbauten_bauen(paket, plan, umriss, moebel, boden_y)
+        dusche_in_nische(moebel, bauteile, waende, vg["raumart"])
+        entzerren(moebel, umriss, schwenk)
     # flache Kleinteile ohne Erkennung (Schuhe, Taschen, Matten) sind keine Moebel
     moebel = [m for m in moebel if not (m.get("art") == "sonstig" and (m.get("hoehe") or 1) < 0.15)]
 
@@ -2299,7 +2324,7 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
             "guete": guete_info, "vorgaben": vg,
             "_herkunft": {"umriss": quelle, "boden": boden_quelle,
                           "winkel_grad": round(math.degrees(winkel), 1),
-                          "punkte": int(len(wolke)), "funde": len(funde),
+                          "punkte": int(len(wolke)), "funde": len(funde), "moebel": "hand" if hand is not None else "erkannt",
                           "hinweise": hinweise}}
     if abhaengung:
         raum["abhaengung"] = abhaengung

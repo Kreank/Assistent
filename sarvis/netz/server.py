@@ -887,6 +887,11 @@ class Endpunkt:
         app.router.add_get("/leben", self._leben)
         app.router.add_post("/datei", self._datei)
         app.router.add_post("/raumscan", self._raumscan)
+        # Schritt 5: Moebel im fertigen Grundriss einzeichnen (Zugang per Schluessel im Link)
+        from ..raum import einrichten
+        app.router.add_get("/raumplan/{kennung}", einrichten.seite)
+        app.router.add_get("/raumplan/{kennung}/daten", einrichten.daten)
+        app.router.add_post("/raumplan/{kennung}/moebel", einrichten.speichern)
         app.router.add_get("/dateien", self._dateien)
         app.router.add_get("/faeden", self._faeden)
         app.router.add_get("/verlauf", self._verlauf)

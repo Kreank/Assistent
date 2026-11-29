@@ -15,6 +15,7 @@ Content-Type: multipart/form-data   — genau ein Feld: name="paket", filename="
 | Antwort | Bedeutung |
 |---|---|
 | `200 {"gut": true, "kennung": "20261129-153000-a1b2c3", "bericht": {…}}` | angenommen und geprüft |
+| `200 {…, "einrichten_url": "https://…/raumplan/<kennung>?s=…"}` | seit 29.11. abends, nur wenn die Ampel nicht rot ist: Schritt 5 „Möbel einzeichnen“ – diese Seite in einer WebView zeigen (siehe `AENDERUNG-RAUMSCAN-EINZEICHNEN-2026-11-29.md`). Der Link enthält einen Schlüssel nur für diese Aufnahme, nie loggen oder teilen. |
 | `400 {"fehler": "kein Feld 'paket'" \| "leer"}` | |
 | `401 {"fehler": "kein Zugang"}` | Schlüssel fehlt/falsch |
 | `413 {"fehler": "zu gross"}` | über 500 MB |
