@@ -81,6 +81,10 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
   "oeffnungen": [
     {"art": "tuer|fenster|fensterfront|durchgang",
      "links": [x, y, z], "rechts": [x, y, z], "unten": [x, y, z]}
+  ],
+  "stationen": [
+    {"name": "boden|ecken|waende|decke|oeffnungen|moebel",
+     "start_ns": …, "ende_ns": …, "erledigt": true, "uebersprungen": false}
   ]
 }
 ```

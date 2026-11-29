@@ -1126,9 +1126,16 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
     if decken:
         hoehe, hoehe_gem = float(np.median([e["pose"]["t"][1] for e in decken])) - boden_y, True
     elif len(wolke) > 5000:
-        oben = np.percentile(plan.hoehe(wolke), 99.5)
-        if 2.1 < oben < 3.6:
-            hoehe, hoehe_gem = float(oben), True
+        # Decke = waagrechte Flaeche -> deutliche Spitze im Hoehen-Histogramm
+        # oberhalb 2 m (Station "Decke"). Das 99,5-%-Quantil allein traf Lampen.
+        hh = plan.hoehe(wolke)
+        oben = hh[(hh > 2.0) & (hh < 4.2)]
+        if len(oben) >= 300:
+            hist, kanten = np.histogram(oben, bins=np.arange(2.0, 4.25, 0.025))
+            i = int(np.argmax(hist))
+            if hist[i] >= 150:
+                nah = oben[np.abs(oben - (kanten[i] + 0.0125)) < 0.05]
+                hoehe, hoehe_gem = float(np.median(nah)), True
     if not (1.9 < hoehe < 4.5):
         hoehe, hoehe_gem = RAUMHOEHE_VORGABE, False
 

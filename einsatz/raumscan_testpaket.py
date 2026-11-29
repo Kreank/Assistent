@@ -53,6 +53,7 @@ def main():
     a.add_argument("--rauschen", type=float, default=0.01, help="Tiefenrauschen (m)")
     a.add_argument("--umfahren", action="store_true",
                    help="Raum umfahren (Bodenpunkte, +-5 cm daneben) + Oeffnungen als Paare")
+    a.add_argument("--decke", action="store_true", help="jedes 9. Bild nach oben (Station Decke)")
     a.add_argument("--verdeckt", action="store_true",
                    help="mit --umfahren: zwei Ecken 0,4-0,6 m vor der Ecke getippt (Schrank davor)")
     arg = a.parse_args()
@@ -105,7 +106,10 @@ def main():
     for i in range(n):
         gier = 2 * math.pi * i / n
         pos_lokal = np.array([2.1 + 0.4 * math.cos(gier), 1.5, 1.6 + 0.3 * math.sin(gier)])
-        R_lokal = blick(gier, math.radians(-18 if i % 2 else -35))
+        neig = -18 if i % 2 else -35
+        if arg.decke and i % 9 == 0:
+            neig = 45                      # Station "Decke": nach oben schwenken
+        R_lokal = blick(gier, math.radians(neig))
         R = W @ R_lokal
         t = welt(pos_lokal)
         name = f"bilder/{i:04d}.jpg"
