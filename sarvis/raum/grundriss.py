@@ -581,6 +581,9 @@ def moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe: Path):
         dreh = _drehung(mitte, umriss)
         bx, by = bl["x1"] - bl["x0"], bl["y1"] - bl["y0"]
         breite, tiefe = (bx, by) if dreh in (0, 180) else (by, bx)
+        # COCO kennt keinen Sessel: ein "Stuhl" mit Sesselmassen ist einer
+        if art == "stuhl" and min(bx, by) > 0.65 and bl["hoehe"] < 1.2:
+            art = "sessel"
         bester = max((f for f in bl["funde"] if f["art"] == art), key=lambda f: f["flaeche"], default=None)
         moebel.append({"art": art, "mitte": mitte, "breite": breite, "tiefe": tiefe,
                        "hoehe": bl["hoehe"], "drehung": dreh, "gemessen": True,
