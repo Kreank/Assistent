@@ -141,6 +141,18 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
   Nachbarzimmer): Zimmertüren schlagen ins Zimmer auf, im Flur (≤ 1,6 m breit,
   doppelt so lang, ≥ 2 Türen) deshalb nach außen → `aufschlag` in raum.json. Sind Wände getippt, sucht
   der Server Schacht/Vorsprung NICHT zusätzlich in der Wolke.
+- **`vorgaben`** (seit 29.11. abends, optional, Schritt 0 der App):
+  `{"raumart": "bad|kueche|wohnen|schlafen|kinder|buero|flur|abstellraum|sonstig",
+  "gebaeude": "altbau|neubau", "waende": "gerade|schief", "decke_abgehaengt": bool,
+  "abhaengung_cm": Zahl}` – Details und Wirkung: `AENDERUNG-RAUMSCAN-VORGABEN-2026-11-29.md`.
+  Raumhöhe = Rohdecke; Abhängung → `abhaengung` in raum.json (zwei Höhenstufen in den
+  Deckentipps = teilweise abgehängt, erkennt der Server selbst).
+- **`einbauten`** (optional): `[{"art": "dusche|badewanne|wc|waschbecken|heizkoerper|
+  einbauschrank|waschmaschine", "punkte": [Ecke, Ecke diagonal am Boden], "oben": [x,y,z]?}]`
+  → gemessene Möbel, ersetzen Erkanntes an derselben Stelle.
+- **Nische von Hand**: geht der getippte Umriss zwischen zwei Wandstücken auf einer Linie
+  0,08–1,0 m nach außen (bis 1,6 m breit, Wände getippt), ist das eine Nische (volle Höhe)
+  → Wand gerade, Bauteil `nische`; im Bad ohne Dusche/Wanne kommt eine Dusche 90×90 hinein.
 - **`decke`** (optional): getippter Deckenumriss; Median der Höhen über dem
   getippten Boden = Raumhöhe (vor Deckenebenen und Wolke). Von den
   ARCore-Deckenebenen zählt sonst nur die größte (kleine = Lampe/Regalboden).

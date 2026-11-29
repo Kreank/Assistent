@@ -18,3 +18,6 @@ for o in paket.m.get('oeffnungen') or []:
 d = paket.m.get('decke') or {}
 for q in d.get('punkte') or []:
     print('decke', np.round(plan.nach_plan(np.array([q], float))[0], 2), round(q[1] - by, 2))
+neu, ni = g.nischen_aus_tipps(P)
+print('nischen', [(np.round(a, 2).tolist(), np.round(b, 2).tolist(), t) for a, b, t in ni])
+print('rest', np.round(neu, 2).tolist())

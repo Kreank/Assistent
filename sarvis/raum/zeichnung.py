@@ -33,7 +33,8 @@ def svg(raum: dict, breite_px: int = 480) -> str:
     # die Masslinien ruecken entsprechend weiter hinaus
     aus_auf = max([o["breite"] for o in raum.get("oeffnungen") or []
                    if o.get("aufschlag") == "aussen"] or [0.0])
-    rand = 0.85 + aus_auf
+    rand = 0.85 + max([aus_auf] + [n.get("tiefe") or 0 for n in raum.get("bauteile") or []
+                                    if n.get("art") == "nische"])
     x0, x1 = min(xs) - rand, max(xs) + rand
     y0, y1 = min(ys) - rand, max(ys) + rand
     f = breite_px / (x1 - x0)
@@ -104,6 +105,16 @@ def svg(raum: dict, breite_px: int = 480) -> str:
                 mx, my = P((ax + bx2) / 2 + ix * tief / 2, (ay + by2) / 2 + iy * tief / 2)
                 teile.append(f'<text x="{mx:.1f}" y="{my + 4:.1f}" text-anchor="middle" font-size="11" fill="#4a5a6a">'
                              f'Dachschräge ab {_m(b["kniestock"])}, {b["neigung_grad"]:.0f}°</text>')
+    abh = raum.get("abhaengung")
+    if abh and abh.get("polygon"):
+        teile.append('<polygon points="%s" fill="#5b6b7d" fill-opacity="0.05" stroke="#8a96a3" '
+                     'stroke-width="1.2" stroke-dasharray="2 4"/>'
+                     % " ".join("%.1f,%.1f" % P(x, y) for x, y in abh["polygon"]))
+        ax_ = sum(x for x, _ in abh["polygon"]) / len(abh["polygon"])
+        ay_ = sum(y for _, y in abh["polygon"]) / len(abh["polygon"])
+        mx, my = P(ax_, ay_)
+        teile.append(f'<text x="{mx:.1f}" y="{my + 26:.1f}" text-anchor="middle" font-size="10" '
+                     f'fill="#6b7a89" font-style="italic">Decke abgehängt {_m(abh["unterkante"])}</text>')
     # Moebel (unter den Waenden)
     for m in raum["moebel"]:
         cx, cy = m["mitte"]
@@ -137,7 +148,9 @@ def svg(raum: dict, breite_px: int = 480) -> str:
         dx, dy = bx - ax, by - ay
         lang = math.hypot(dx, dy) or 1
         nx, ny = dy / lang, -dx / lang          # aussen bei gegen-Uhrzeiger-Umriss
-        ab = 0.42 + aus_auf
+        nisch_t = max([n.get("tiefe") or 0 for n in raum.get("bauteile") or []
+                       if n.get("art") == "nische" and n.get("wand") == w["id"]] or [0])
+        ab = 0.42 + max(aus_auf, nisch_t)
         qa, qb = P(ax + nx * ab, ay + ny * ab), P(bx + nx * ab, by + ny * ab)
         farbe = "#1d2731" if w.get("gemessen") else "#b26a00"
         teile.append(f'<line x1="{qa[0]:.1f}" y1="{qa[1]:.1f}" x2="{qb[0]:.1f}" y2="{qb[1]:.1f}" '
@@ -206,6 +219,14 @@ def blatt(raum: dict, frage: str = "", druck: bool = False) -> str:
     """druck=True: Fassung fuer das PDF (A4, ohne Frage und ohne 3D-Hinweis)."""
     fl = flaeche(raum["umriss"])
     hoehe = ("" if raum.get("raumhoehe_gemessen") else "ca. ") + _m(raum["raumhoehe"])
+    abh = raum.get("abhaengung")
+    if abh:
+        hoehe += (f' · Decke abgehängt auf {"" if abh.get("gemessen") else "ca. "}{_m(abh["unterkante"])}'
+                  + (" (teilweise)" if abh.get("polygon") else ""))
+    vg = raum.get("vorgaben") or {}
+    art_txt = {"bad": "Bad", "kueche": "Küche", "wohnen": "Wohnzimmer", "schlafen": "Schlafzimmer",
+               "flur": "Flur", "buero": "Arbeitszimmer", "kinder": "Kinderzimmer",
+               "abstellraum": "Abstellraum"}.get(vg.get("raumart"))
     zeilen = []
     for m in raum["moebel"]:
         zeilen.append(f'<tr><td>{html.escape(NAMEN.get(m["art"], "Möbel"))}</td>'
@@ -267,7 +288,7 @@ td{{border-top:1px solid #eef1f4;padding:6px 4px;vertical-align:top}}
 {druck_css}
 </style></head><body><main>
 <h1>{html.escape(raum.get("titel") or "Raum")}</h1>
-<p class="kopf">{stand} · {fl:.1f} m² · Raumhöhe {hoehe} · {len(raum["waende"])} Wände · {len(raum["moebel"])} Möbel{guete_txt}</p>
+<p class="kopf">{stand}{" · " + art_txt if art_txt else ""}{" · " + vg["gebaeude"].capitalize() if vg.get("gebaeude") else ""} · {fl:.1f} m² · Raumhöhe {hoehe} · {len(raum["waende"])} Wände · {len(raum["moebel"])} Möbel{guete_txt}</p>
 {frage_html}
 <div class="blatt">{svg(raum)}</div>
 <p class="klein leg"><span>schwarz = gemessen</span><span class="ca">orange / gestrichelt = geschätzt („ca.“)</span><span>Punkt = Vorderseite</span></p>
