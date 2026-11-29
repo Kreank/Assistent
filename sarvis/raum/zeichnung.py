@@ -155,7 +155,7 @@ def svg(raum: dict, breite_px: int = 480) -> str:
         p0, p1 = P(ax + ux * s0, ay + uy * s0), P(ax + ux * s1, ay + uy * s1)
         teile.append(f'<line x1="{p0[0]:.1f}" y1="{p0[1]:.1f}" x2="{p1[0]:.1f}" y2="{p1[1]:.1f}" '
                      f'stroke="#ffffff" stroke-width="7"/>')
-        if o["art"] == "durchgang":
+        if o["art"] in ("durchgang", "durchreiche"):
             for q in (p0, p1):     # nur die Laibungen
                 teile.append(f'<circle cx="{q[0]:.1f}" cy="{q[1]:.1f}" r="3" fill="#1d2731"/>')
         elif o["art"] in ("fenster", "fensterfront"):
@@ -175,8 +175,9 @@ def svg(raum: dict, breite_px: int = 480) -> str:
         nx, ny = -uy, ux
         lx, ly = P(ax + ux * (s0 + s1) / 2 + nx * 0.22, ay + uy * (s0 + s1) / 2 + ny * 0.22)
         etikett = {"tuer": "Tür ", "fenster": "Fenster ", "fensterfront": "Fensterfront ",
-                   "durchgang": "Durchgang "}.get(o["art"], "Öffnung ") + \
-                  ("" if o.get("gemessen") else "ca. ") + _cm(o["breite"])
+                   "durchgang": "Durchgang ", "durchreiche": "Durchreiche "}.get(o["art"], "Öffnung ") + \
+                  ("" if o.get("gemessen") else "ca. ") + _cm(o["breite"]) + \
+                  (f' · Laibung {_cm(o["laibung"])}' if o.get("laibung") else "")
         teile.append(f'<text x="{lx:.1f}" y="{ly + 4:.1f}" text-anchor="middle" font-size="12" '
                      f'fill="#3a4a5a">{html.escape(etikett)}</text>')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {breite_px} {hoehe_px:.0f}" '
@@ -225,7 +226,10 @@ def blatt(raum: dict, frage: str = "", druck: bool = False) -> str:
                  ".blatt{max-width:none;border:none;padding:0}tr{break-inside:avoid}") if druck else ""
     g = raum.get("guete") or {}
     guete_txt = ""
-    if g.get("unschaerfe_cm") is not None:
+    if g.get("waende_getippt"):
+        guete_txt = (' · <span style="color:#2e7d32;font-weight:600">Wände von Hand getippt</span>'
+                     f' (Tiefe für Möbel ±{g.get("unschaerfe_cm") or 0:.0f} cm)')
+    elif g.get("unschaerfe_cm") is not None:
         farbe = {"gut": "#2e7d32", "mittel": "#b26a00", "grob": "#c62828"}.get(g["stufe"], "#5b6b7d")
         guete_txt = (f' · <span style="color:{farbe};font-weight:600">Messgüte {g["stufe"]}</span>'
                      f' (Wände ±{g["unschaerfe_cm"]:.0f} cm unscharf)')

@@ -79,11 +79,13 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
   "verlauf": [{"zeit_ns": …, "pose": {"t": […], "q": […]}, "tracking": "…"}],
   "umriss": {"geschlossen": true, "punkte": [[x, y, z], …]},
   "oeffnungen": [
-    {"art": "tuer|fenster|fensterfront|durchgang",
+    {"art": "tuer|fenster|fensterfront|durchgang|durchreiche",
      "links": [x, y, z], "rechts": [x, y, z], "unten": [x, y, z]}
   ],
+  "waende": [{"kante": 0, "punkte": [[x, y, z], …]}],
+  "decke": {"geschlossen": true, "punkte": [[x, y, z], …]},
   "stationen": [
-    {"name": "boden|ecken|waende|decke|oeffnungen|moebel",
+    {"name": "boden|waende|decke|oeffnungen|moebel",
      "start_ns": …, "ende_ns": …, "erledigt": true, "uebersprungen": false}
   ]
 }
@@ -124,6 +126,20 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
   Treffer an der Fensterunterkante (Wand/Tiefe) → Brüstungshöhe. `fensterfront`
   = bodentiefe Verglasung, `durchgang` = Öffnung ohne Tür. Die alten
   `punkte` mit `tuer`/`fenster` gehen weiter, sind aber unzuverlässig.
+  `durchreiche` (seit 29.11. abends) bekommt wie `fenster` ein `unten`.
+  **Server-Regel:** Öffnungen tippt man direkt an der Wand – ihre Lage legt die
+  Wand fest (vor der verwaschenen Wolke). Was man durch Tür/Durchgang/
+  Fensterfront sieht, zählt nicht als Wand dahinter (Nachbarzimmer).
+- **`waende`** (seit 29.11. abends, optional): je Bodenkante `kante` = i
+  (`umriss.punkte[i]` → `[i+1]`) die von Hand getippten Wandecken, unten und
+  oben. Der Server nutzt die **Oberkanten**: Raumhöhe (falls keine `decke`),
+  und eine flache Einbuchtung aus mehreren Wandstücken mit Oberkante deutlich
+  unter der Decke ist eine **Türlaibung** (Sturz) → Wand gerade durchgezogen,
+  Tür bekommt `laibung` (Tiefe in m) in raum.json. Sind Wände getippt, sucht
+  der Server Schacht/Vorsprung NICHT zusätzlich in der Wolke.
+- **`decke`** (optional): getippter Deckenumriss; Median der Höhen über dem
+  getippten Boden = Raumhöhe (vor Deckenebenen und Wolke). Von den
+  ARCore-Deckenebenen zählt sonst nur die größte (kleine = Lampe/Regalboden).
 - **`verlauf`**: alle Posen mit ~10 Hz, auch zwischen Schlüsselbildern (klein,
   hilft beim Erkennen von Sprüngen).
 

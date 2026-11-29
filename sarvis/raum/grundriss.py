@@ -587,6 +587,45 @@ def _wand_hinter(wand_xy, a, b, aussen, hinein=0.15, hinaus=0.8, wand_h=None, sp
     return None
 
 
+def _fast_gleiche_zusammen(linien, p, abstand=None):
+    """Nachbarkanten mit gleicher Richtung, die weniger als BAUTEIL_MIN
+    gegeneinander versetzt sind, sind EINE Wand (Rauschen, Laibung
+    herausgenommen) -> eine Linie, Lage nach Kantenlaenge gemittelt."""
+    abstand = BAUTEIL_MIN if abstand is None else abstand
+    n = len(linien)
+    if n < 4:
+        return linien, p
+    lang = [float(np.linalg.norm(p[(i + 1) % n] - p[i])) for i in range(n)]
+
+    def gleich(i, j):
+        (m1, u1), (m2, u2) = linien[i], linien[j]
+        return float(u1 @ u2) > 0.999 and abs(float((m2 - m1) @ np.array([u1[1], -u1[0]]))) < abstand
+
+    if all(gleich(i, (i + 1) % n) for i in range(n)):
+        return linien, p
+    start = next(i for i in range(n) if not gleich(i - 1, i))
+    gruppen, akt = [], [start]
+    for k in range(1, n):
+        i = (start + k) % n
+        if gleich(akt[-1], i):
+            akt.append(i)
+        else:
+            gruppen.append(akt)
+            akt = [i]
+    gruppen.append(akt)
+    neu_l, neu_p = [], []
+    for g in gruppen:
+        m0, u = linien[g[0]]
+        aussen = np.array([u[1], -u[0]])
+        w = np.array([max(lang[i], 0.05) for i in g])
+        q = np.array([float((linien[i][0] - m0) @ aussen) for i in g])
+        neu_l.append((m0 + aussen * float((w * q).sum() / w.sum()), u))
+        neu_p.append(p[g[0]])
+    if len(neu_l) < 3:
+        return linien, p
+    return neu_l, np.array(neu_p)
+
+
 def umriss_aus_umfahren(punkte_plan, wand_xy=None, winkel_fang=20.0, wand_h=None, oeffnungen=()):
     """Vom Nutzer der Reihe nach umfahrener Umriss (Bodenpunkte, Reihenfolge gilt).
 
@@ -629,18 +668,28 @@ def umriss_aus_umfahren(punkte_plan, wand_xy=None, winkel_fang=20.0, wand_h=None
         # Oeffnungen auf dieser Kante: Tueren/Fenster tippt man direkt an der
         # Wand (davor steht nichts) -- sie zeigen, wo die Wand wirklich liegt,
         # und was man durch sie sieht, ist das Nachbarzimmer.
-        sperren, oeff_quer = [], []
-        for l, r, durch in oeffnungen:
+        sperren, oeff_quer, laibung = [], [], False
+        for l, r, durch, *rest in oeffnungen:
             ql, qr = (np.asarray(l) - a0) @ aussen, (np.asarray(r) - a0) @ aussen
             if -0.15 < ql < 0.8 and -0.15 < qr < 0.8 and abs(ql - qr) < 0.15:
                 el, er = sorted(((np.asarray(l) - a0) @ u, (np.asarray(r) - a0) @ u))
                 # nur, wenn die Oeffnung ueberwiegend auf DIESER Kante liegt
-                if min(er, lang) - max(el, 0) >= 0.6 * (er - el):
+                # (und nicht hinten in einer Laibung sitzt)
+                auf_kante = min(er, lang) - max(el, 0) >= 0.6 * (er - el)
+                if auf_kante and rest and rest[0]:
+                    laibung = True
+                elif auf_kante:
                     oeff_quer.append((ql + qr) / 2)
                     if durch:
                         sperren.append((el, er))
-        versatz = _wand_hinter(wand_xy, a0, mitte + u * (lang / 2), aussen,
-                               wand_h=wand_h, sperren=sperren)
+        # Ueber einer Laibung zaehlt die Tipplinie (die Wolke saehe die Tuer dahinter)
+        versatz = None if laibung else _wand_hinter(wand_xy, a0, mitte + u * (lang / 2), aussen,
+                                                    wand_h=wand_h, sperren=sperren)
+        if versatz is not None and abs(versatz) <= NAH_M:
+            # Tipp liegt an der Wand: am Boden getippt ist genauer als eine
+            # (oft verwaschene) Wolke. Die Wolke zaehlt nur fuer klare
+            # Spruenge -- Ecke verdeckt, vor dem Moebel getippt.
+            versatz = 0.0
         if oeff_quer:
             # direkt an der Wand getippt -- genauer als eine verwaschene Wolke
             versatz = float(np.median(oeff_quer))
@@ -648,6 +697,8 @@ def umriss_aus_umfahren(punkte_plan, wand_xy=None, winkel_fang=20.0, wand_h=None
             mitte = mitte + aussen * versatz
         gemessen.append(versatz is not None)
         linien.append((mitte, u))
+    linien, p = _fast_gleiche_zusammen(linien, p)
+    n = len(linien)
     # Ecken = Schnitt benachbarter Linien
     ecken = []
     for i in range(n):
@@ -662,6 +713,64 @@ def umriss_aus_umfahren(punkte_plan, wand_xy=None, winkel_fang=20.0, wand_h=None
         t = np.linalg.solve(A, p2 - p1)
         ecken.append(p1 + u1 * t[0])
     return np.array(ecken), gemessen
+
+
+def laibungen_glaetten(punkte_plan, oberkanten, hoehe):
+    """Tuerlaibung: Mehrere aufeinanderfolgende Wandstuecke, deren getippte
+    Oberkante deutlich unter der Decke liegt (Sturz), und die zusammen eine
+    flache Einbuchtung bilden, sind KEIN Raumteil, sondern die Tuer in einer
+    dicken Wand. Die Wand wird gerade durchgezogen.
+
+    oberkanten[i]: Hoehe der Wand ueber Kante i (umriss.punkte[i] ->
+    punkte[i+1]) oder None. Rueckgabe (punkte, laibungen[(a, b, tiefe, sturz)])."""
+    p = [np.asarray(q, float) for q in punkte_plan]
+    n = len(p)
+    if n < 5 or not hoehe:
+        return np.array(p), []
+    niedrig = [o is not None and o < hoehe - 0.25 for o in oberkanten[:n]] + [False] * (n - len(oberkanten))
+    if all(niedrig) or not any(niedrig):
+        return np.array(p), []
+    start = next(i for i in range(n) if not niedrig[i])     # Lauf nicht ueber den Anfang teilen
+    weg, laibungen = set(), []
+    i = 0
+    while i < n:
+        k = (start + i) % n
+        if not niedrig[k]:
+            i += 1
+            continue
+        lauf = []
+        while i < n and niedrig[(start + i) % n]:
+            lauf.append((start + i) % n)
+            i += 1
+        if len(lauf) < 2:
+            continue
+        a, b = p[lauf[0]], p[(lauf[-1] + 1) % n]
+        d = b - a
+        lang = float(np.linalg.norm(d))
+        if not (0.4 < lang < 2.5):
+            continue
+        nrm = np.array([-d[1], d[0]]) / lang
+        innen = [(lauf[0] + j) % n for j in range(1, len(lauf))]
+        tiefe = max(abs(float((p[j] - a) @ nrm)) for j in innen)
+        if not (0.05 < tiefe < 0.6):
+            continue
+        weg.update(innen)
+        sturz = float(np.median([oberkanten[j] for j in lauf]))
+        laibungen.append((a, b, round(tiefe, 2), round(sturz, 2)))
+    return np.array([q for j, q in enumerate(p) if j not in weg]), laibungen
+
+
+def _in_laibung(l, r, laibungen):
+    """Liegt eine Oeffnung (Kanten l, r im Plan) in einer Laibung? -> Tiefe."""
+    m = (np.asarray(l) + np.asarray(r)) / 2
+    for a, b, tiefe, _ in laibungen:
+        d = b - a
+        lang = float(np.linalg.norm(d))
+        e = float((m - a) @ d / lang)
+        q = abs(float((m - a) @ np.array([-d[1], d[0]]) / lang))
+        if -0.1 < e < lang + 0.1 and q < tiefe + 0.15:
+            return tiefe
+    return None
 
 
 BAUTEIL_TIEFE_MAX = 1.0      # tiefere Knicke sind Raumform (L), kein Schacht
@@ -1219,6 +1328,7 @@ OEFFNUNG_VORGABE = {   # art -> (hoehe, bruestung)
     "fenster": (FENSTER_HOEHE, FENSTER_BRUESTUNG),
     "fensterfront": (2.20, 0.0),
     "durchgang": (TUER_HOEHE, 0.0),
+    "durchreiche": (0.60, 0.90),
 }
 
 
@@ -1256,15 +1366,18 @@ def oeffnungen_paare(paket, plan, waende, raumhoehe):
         if art == "fensterfront":
             hoehe = min(hoehe, raumhoehe - 0.05)
         gemessen_bru = False
-        if o.get("unten") and art in ("fenster",):
+        if o.get("unten") and art in ("fenster", "durchreiche"):
             b = float(plan.hoehe(np.array(o["unten"], float)))
             if 0.0 <= b < raumhoehe - 0.4:
                 brust, gemessen_bru = round(b, 2), True
                 hoehe = min(hoehe, raumhoehe - b - 0.2)
-        aus.append({"art": art, "wand": l[1]["id"], "abstand": round(p1, 2),
-                    "breite": round(p2 - p1, 2), "hoehe": round(hoehe, 2),
-                    "bruestung": round(brust, 2), "gemessen": True,
-                    "bruestung_gemessen": gemessen_bru})
+        eintrag = {"art": art, "wand": l[1]["id"], "abstand": round(p1, 2),
+                   "breite": round(p2 - p1, 2), "hoehe": round(hoehe, 2),
+                   "bruestung": round(brust, 2), "gemessen": True,
+                   "bruestung_gemessen": gemessen_bru}
+        if o.get("_laibung"):
+            eintrag["laibung"] = o["_laibung"]
+        aus.append(eintrag)
     return aus
 
 
@@ -1508,12 +1621,40 @@ def unterzuege_finden(plan, wolke, umriss, raumhoehe):
     return aus
 
 
+def _getippte_hoehe(paket):
+    """Raumhoehe aus von Hand getippten Ecken (App ab 29.11.): Deckenumriss,
+    sonst Oberkanten der Wandecken. Bezug ist der getippte Boden (umriss.y).
+    Rueckgabe Meter oder None."""
+    boden = [p[1] for p in (paket.m.get("umriss") or {}).get("punkte") or []]
+    if not boden:
+        return None
+    by = float(np.median(boden))
+    decke = paket.m.get("decke") or {}
+    hoehen = [p[1] - by for p in decke.get("punkte") or []]
+    if len(hoehen) < 3:
+        # je Wand die hoechste Ecke; Stuerze/Laibungen sind niedriger -> oberes Feld
+        oben = [max(p[1] for p in w["punkte"]) - by for w in paket.m.get("waende") or []
+                if w.get("punkte")]
+        oben = [h for h in oben if h > 1.9]
+        hoehen = [h for h in oben if h >= max(oben) - 0.3] if oben else []
+    if len(hoehen) < 3:
+        return None
+    h = float(np.median(hoehen))
+    return h if 1.9 < h < 4.5 else None
+
+
 def raumhoehe(paket, plan, wolke, boden_y):
-    """(hoehe, gemessen?) aus Deckenebene oder Deckenspitze der Tiefe."""
+    """(hoehe, gemessen?) aus getippten Ecken, Deckenebene oder Deckenspitze der Tiefe."""
     hoehe, hoehe_gem = RAUMHOEHE_VORGABE, False
+    getippt = _getippte_hoehe(paket)
+    # Deckenebenen: die groesste ist die Decke -- kleine sind Lampen,
+    # Regalboeden, Hutablagen (Flur 29.11.: 2,47 m und 2,08 m gemittelt = 2,28)
     decken = [e for e in paket.m.get("ebenen") or [] if e.get("art") == "decke"]
-    if decken:
-        hoehe, hoehe_gem = float(np.median([e["pose"]["t"][1] for e in decken])) - boden_y, True
+    if getippt:
+        hoehe, hoehe_gem = getippt, True
+    elif decken:
+        groesste = max(decken, key=lambda e: e.get("flaeche_m2") or 0)
+        hoehe, hoehe_gem = float(groesste["pose"]["t"][1]) - boden_y, True
     elif len(wolke) > 5000:
         # Decke = waagrechte Flaeche -> deutliche Spitze im Hoehen-Histogramm
         # oberhalb 2 m (Station "Decke"). Das 99,5-%-Quantil allein traf Lampen.
@@ -1561,13 +1702,30 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
         h_all = plan.hoehe(wolke) if len(wolke) else np.zeros(0)
         wand_xy = plan.nach_plan(wolke[(h_all > 0.3) & (h_all < 2.1)]) if len(wolke) else None
         band_all = (h_all > 0.3) & (h_all < 2.1)
-        oeff = [(plan.nach_plan(np.array([o["links"]], float))[0],
-                 plan.nach_plan(np.array([o["rechts"]], float))[0],
-                 o.get("art") in ("tuer", "durchgang", "fensterfront"))
-                for o in paket.m.get("oeffnungen") or []
-                if o.get("links") and o.get("rechts")]
+        tipps = plan.nach_plan(np.array(umfahren["punkte"], float))
+        # Oberkante je Wand aus den getippten Wandecken (Station Waende)
+        by_tipp = float(np.median([q[1] for q in umfahren["punkte"]]))
+        oberkanten = [None] * len(tipps)
+        for w in paket.m.get("waende") or []:
+            k = w.get("kante")
+            if isinstance(k, int) and 0 <= k < len(tipps) and w.get("punkte"):
+                oberkanten[k] = max(q[1] for q in w["punkte"]) - by_tipp
+        tipps, laibungen = laibungen_glaetten(tipps, oberkanten, hoehe if hoehe_gem else None)
+        oeff = []
+        for o in paket.m.get("oeffnungen") or []:
+            if not (o.get("links") and o.get("rechts")):
+                continue
+            l = plan.nach_plan(np.array([o["links"]], float))[0]
+            r = plan.nach_plan(np.array([o["rechts"]], float))[0]
+            tiefe = _in_laibung(l, r, laibungen)
+            if tiefe:
+                o["_laibung"] = tiefe
+            oeff.append((l, r, o.get("art") in ("tuer", "durchgang", "fensterfront"), bool(tiefe)))
+        if laibungen:
+            hinweise.append(f"{len(laibungen)} Tür(en) in dicker Wand erkannt (Laibung), "
+                            "die Wand ist dort gerade durchgezogen.")
         umfahren_poly, umfahren_gem = umriss_aus_umfahren(
-            plan.nach_plan(np.array(umfahren["punkte"], float)), wand_xy,
+            tipps, wand_xy,
             wand_h=h_all[band_all] if len(wolke) else None, oeffnungen=oeff)
     if umfahren_poly is not None:
         umriss = umfahren_poly
@@ -1619,7 +1777,11 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
 
     bauteil_rechtecke = [(x0 - versatz[0], y0 - versatz[1], x1 - versatz[0], y1 - versatz[1], art)
                          for x0, y0, x1, y1, art in bauteil_rechtecke]
-    if hoehe_gem:
+    # Wurden auch die Waende von Hand getippt, hat der Mensch Schacht und
+    # Vorsprung schon im Umriss gezeigt -- die (oft verwaschene) Wolke
+    # erfindet sonst zusaetzliche.
+    von_hand = quelle == "umfahren" and any(w.get("punkte") for w in paket.m.get("waende") or [])
+    if hoehe_gem and not von_hand:
         for r in bauteile_aus_wolke(plan, wolke, umriss, hoehe):
             mx, my = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
             if not any(b[0] - 0.1 <= mx <= b[2] + 0.1 and b[1] - 0.1 <= my <= b[3] + 0.1
@@ -1646,7 +1808,13 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
             b["id"] = f"b{len(bauteile) + 1}"
             b["variante"] = None
             bauteile.append(b)
-    if guete_info["stufe"] == "grob":
+    if von_hand:
+        guete_info["waende_getippt"] = True
+    if guete_info["stufe"] == "grob" and von_hand:
+        hinweise.append("Die Wandmaße kommen aus deinen Tipps. Die Tiefenaufnahme war verwaschen, "
+                        "deshalb sind die Möbel nur grob – nächstes Mal bei Station Möbel langsamer "
+                        "und mit 1–2 m Abstand.")
+    elif guete_info["stufe"] == "grob":
         hinweise.append("Die Wände sind in der Aufnahme verwaschen. Nächstes Mal langsamer und "
                         "mit 1–2 m Abstand, dann werden die Maße genauer.")
     funde = erkennungen(paket, plan)
