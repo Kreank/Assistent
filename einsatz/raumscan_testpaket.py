@@ -52,7 +52,9 @@ def main():
     a.add_argument("--ecken", action="store_true", help="vier Ecken + Tuer antippen")
     a.add_argument("--rauschen", type=float, default=0.01, help="Tiefenrauschen (m)")
     a.add_argument("--umfahren", action="store_true",
-                   help="Raum umfahren (Bodenpunkte, +-8 cm daneben) + Oeffnungen als Paare")
+                   help="Raum umfahren (Bodenpunkte, +-5 cm daneben) + Oeffnungen als Paare")
+    a.add_argument("--verdeckt", action="store_true",
+                   help="mit --umfahren: zwei Ecken 0,4-0,6 m vor der Ecke getippt (Schrank davor)")
     arg = a.parse_args()
     rng = np.random.default_rng(1)
 
@@ -145,6 +147,8 @@ def main():
     if arg.umfahren:
         r = np.random.default_rng(7)
         ecken = [(0, 0), (RAUM[0], 0), (RAUM[0], RAUM[1]), (0, RAUM[1])]
+        if arg.verdeckt:
+            ecken = [(0, 0), (RAUM[0] - 0.4, 0.4), (RAUM[0], RAUM[1]), (0.6, RAUM[1] - 0.5)]
         pkt = [welt([x + r.normal(0, 0.05), 0, zz + r.normal(0, 0.05)]).tolist() for x, zz in ecken]
         pkt.append(welt([0.04, 0, 0.03]).tolist())     # zurueck am Start
         m["umriss"] = {"geschlossen": True, "punkte": pkt}

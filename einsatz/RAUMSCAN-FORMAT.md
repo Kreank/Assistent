@@ -112,6 +112,9 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
   `geschlossen: true`, sobald er wieder am ersten Punkt ist; nur dann nutzt der
   Server den Umriss (rastet ihn auf die gemessenen Wände ein), sonst rechnet er
   ihn aus der Punktwolke. Den Schlusspunkt nicht doppelt schicken (schadet aber nicht).
+  Verdeckte Ecken (Schrank/Tisch davor) dürfen bis ~0,8 m VOR der Ecke getippt
+  werden: Jede Kante rückt auf die gemessene Wand dahinter, Ecken = Schnitt der
+  Wände. App-Hinweis dafür: „Ecke verdeckt? Einfach direkt davor tippen.“
 - **`oeffnungen`** (seit 29.11.2026, optional): je Öffnung die linke und rechte
   Kante, ebenfalls am **Boden** unter der Kante. `unten` nur bei `fenster`:
   Treffer an der Fensterunterkante (Wand/Tiefe) → Brüstungshöhe. `fensterfront`

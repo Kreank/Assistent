@@ -489,14 +489,41 @@ def umriss_aus_wolke(wand_xy, kameras_xy):
     return poly, {"gemessen": gemessen, "flaeche_maske": float(innen.sum() * ZELLE * ZELLE)}
 
 
-def umriss_aus_umfahren(punkte_plan, wand_xy=None, fang=0.15, winkel_fang=10.0):
+def _wand_hinter(wand_xy, a, b, aussen, hinein=0.15, hinaus=0.8):
+    """Wandlage zur Kante a-b: aeusserste deutliche Spitze der Wandpunkte im
+    Band [-hinein, +hinaus] (Meter, nach aussen positiv). Moebel vor der Wand
+    (Schrank in der Ecke) liefern weiter innen eine Spitze -- die aeusserste
+    gewinnt. Rueckgabe: Versatz nach aussen oder None."""
+    if wand_xy is None or len(wand_xy) < 200:
+        return None
+    d = b - a
+    lang = float(np.linalg.norm(d))
+    if lang < 0.3:
+        return None
+    u = d / lang
+    rel = wand_xy - a
+    entlang = rel @ u
+    quer = rel @ aussen
+    rand = min(0.25, lang * 0.2)        # Ecken selbst auslassen (Nachbarwand)
+    sel = (entlang > rand) & (entlang < lang - rand) & (quer > -hinein) & (quer < hinaus)
+    werte = quer[sel]
+    if len(werte) < 60:
+        return None
+    spitzen = _spitzen(werte, None, 0.25)
+    if not spitzen:
+        return None
+    return max(spitzen, key=lambda sp: sp[0])[0]
+
+
+def umriss_aus_umfahren(punkte_plan, wand_xy=None, winkel_fang=20.0):
     """Vom Nutzer der Reihe nach umfahrener Umriss (Bodenpunkte, Reihenfolge gilt).
 
-    Kanten, die bis winkel_fang Grad von 0/90 abweichen, werden achsparallel;
-    deren Lage rastet auf die naechste Wandpunkt-Spitze (bis fang m) ein.
-    Schraege Waende bleiben schraeg. Rueckgabe (Polygon, gemessen-Liste)."""
+    Kanten bis winkel_fang Grad neben 0/90 werden achsparallel (schraege
+    Waende bleiben schraeg). Jede Kante rueckt dann auf die gemessene Wand
+    dahinter (bis 0,8 m nach aussen, 0,15 m nach innen) -- so duerfen Ecken,
+    vor denen ein Schrank oder Tisch steht, ungefaehr VOR dem Moebel getippt
+    werden. Ecken = Schnitt der Nachbarkanten. Rueckgabe (Polygon, gemessen)."""
     p = np.array(punkte_plan, float)
-    # doppelte Nachbarn weg (Doppeltipp)
     keep = [0]
     for i in range(1, len(p)):
         if np.linalg.norm(p[i] - p[keep[-1]]) > 0.1:
@@ -506,36 +533,43 @@ def umriss_aus_umfahren(punkte_plan, wand_xy=None, fang=0.15, winkel_fang=10.0):
         p = p[:-1]
     if len(p) < 3:
         return None, []
+    p = _gegen_uhrzeiger(p)
     n = len(p)
-    xs = [v for v, _ in _linien(wand_xy[:, 0], wand_xy[:, 0].min(), wand_xy[:, 0].max())] \
-        if wand_xy is not None and len(wand_xy) > 500 else []
-    ys = [v for v, _ in _linien(wand_xy[:, 1], wand_xy[:, 1].min(), wand_xy[:, 1].max())] \
-        if wand_xy is not None and len(wand_xy) > 500 else []
-    art = []
+    # Kanten als Linien: (Punkt, Richtung)
+    linien, gemessen = [], []
     for i in range(n):
-        d = p[(i + 1) % n] - p[i]
+        a, b = p[i], p[(i + 1) % n]
+        d = b - a
         w = math.degrees(math.atan2(d[1], d[0])) % 180
         if min(w, 180 - w) <= winkel_fang:
-            art.append("waag")
+            u = np.array([1.0, 0.0]) * (1 if d[0] >= 0 else -1)
         elif abs(w - 90) <= winkel_fang:
-            art.append("senk")
+            u = np.array([0.0, 1.0]) * (1 if d[1] >= 0 else -1)
         else:
-            art.append("schraeg")
-    q = p.copy()
-    gemessen = [True] * n
+            u = d / (np.linalg.norm(d) or 1)
+        mitte = (a + b) / 2
+        aussen = np.array([u[1], -u[0]])          # gegen Uhrzeiger: aussen = rechts
+        # Lage der Kante: Mittel beider Tipps quer zur Richtung
+        q = ((a - mitte) @ aussen + (b - mitte) @ aussen) / 2
+        mitte = mitte + aussen * q
+        s0 = mitte - u * 10
+        versatz = _wand_hinter(wand_xy, mitte - u * (np.linalg.norm(d) / 2),
+                               mitte + u * (np.linalg.norm(d) / 2), aussen)
+        if versatz is not None:
+            mitte = mitte + aussen * versatz
+        gemessen.append(versatz is not None)
+        linien.append((mitte, u))
+    # Ecken = Schnitt benachbarter Linien
+    ecken = []
     for i in range(n):
-        j = (i + 1) % n
-        if art[i] == "waag":
-            y = (p[i, 1] + p[j, 1]) / 2
-            nah = [v for v in ys if abs(v - y) <= fang]
-            y = min(nah, key=lambda v: abs(v - y)) if nah else y
-            q[i, 1] = q[j, 1] = y
-        elif art[i] == "senk":
-            x = (p[i, 0] + p[j, 0]) / 2
-            nah = [v for v in xs if abs(v - x) <= fang]
-            x = min(nah, key=lambda v: abs(v - x)) if nah else x
-            q[i, 0] = q[j, 0] = x
-    return q, gemessen
+        (p1, u1), (p2, u2) = linien[i - 1], linien[i]
+        A = np.array([u1, -u2]).T
+        if abs(np.linalg.det(A)) < 1e-6:          # parallel: Tipp behalten
+            ecken.append(p[i])
+            continue
+        t = np.linalg.solve(A, p2 - p1)
+        ecken.append(p1 + u1 * t[0])
+    return np.array(ecken), gemessen
 
 
 def rechtwinklig(punkte):
@@ -1039,7 +1073,7 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
     if umfahren.get("geschlossen") and len(umfahren.get("punkte") or []) >= 3:
         h_all = plan.hoehe(wolke) if len(wolke) else np.zeros(0)
         wand_xy = plan.nach_plan(wolke[(h_all > 0.3) & (h_all < 2.1)]) if len(wolke) else None
-        umfahren_poly, _ = umriss_aus_umfahren(
+        umfahren_poly, umfahren_gem = umriss_aus_umfahren(
             plan.nach_plan(np.array(umfahren["punkte"], float)), wand_xy)
     if umfahren_poly is not None:
         umriss = umfahren_poly
