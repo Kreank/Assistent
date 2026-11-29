@@ -76,7 +76,12 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
   "punkte": [
     {"art": "ecke|tuer|fenster|sonstig", "position": [x, y, z], "zeit_ns": …}
   ],
-  "verlauf": [{"zeit_ns": …, "pose": {"t": […], "q": […]}, "tracking": "…"}]
+  "verlauf": [{"zeit_ns": …, "pose": {"t": […], "q": […]}, "tracking": "…"}],
+  "umriss": {"geschlossen": true, "punkte": [[x, y, z], …]},
+  "oeffnungen": [
+    {"art": "tuer|fenster|fensterfront|durchgang",
+     "links": [x, y, z], "rechts": [x, y, z], "unten": [x, y, z]}
+  ]
 }
 ```
 
@@ -101,6 +106,17 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
   `VERTICAL` → `wand`. Stand **am Ende** der Aufnahme.
 - **`punkte`**: Antippen → `frame.hitTest()` → erster Treffer auf Ebene oder
   Tiefe → `hitPose.translation`.
+- **`umriss`** (seit 29.11.2026, optional): Ecken am **Boden**, in der Reihenfolge,
+  in der Sascha den Raum umfährt. Treffer NUR auf der Bodenebene (Strahl aus der
+  Bildmitte mit der Bodenebene schneiden, nicht `hitTest` auf Wände/Tiefe).
+  `geschlossen: true`, sobald er wieder am ersten Punkt ist; nur dann nutzt der
+  Server den Umriss (rastet ihn auf die gemessenen Wände ein), sonst rechnet er
+  ihn aus der Punktwolke. Den Schlusspunkt nicht doppelt schicken (schadet aber nicht).
+- **`oeffnungen`** (seit 29.11.2026, optional): je Öffnung die linke und rechte
+  Kante, ebenfalls am **Boden** unter der Kante. `unten` nur bei `fenster`:
+  Treffer an der Fensterunterkante (Wand/Tiefe) → Brüstungshöhe. `fensterfront`
+  = bodentiefe Verglasung, `durchgang` = Öffnung ohne Tür. Die alten
+  `punkte` mit `tuer`/`fenster` gehen weiter, sind aber unzuverlässig.
 - **`verlauf`**: alle Posen mit ~10 Hz, auch zwischen Schlüsselbildern (klein,
   hilft beim Erkennen von Sprüngen).
 

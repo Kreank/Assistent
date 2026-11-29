@@ -51,6 +51,8 @@ def main():
     a.add_argument("--ohne-tiefe", action="store_true")
     a.add_argument("--ecken", action="store_true", help="vier Ecken + Tuer antippen")
     a.add_argument("--rauschen", type=float, default=0.01, help="Tiefenrauschen (m)")
+    a.add_argument("--umfahren", action="store_true",
+                   help="Raum umfahren (Bodenpunkte, +-8 cm daneben) + Oeffnungen als Paare")
     arg = a.parse_args()
     rng = np.random.default_rng(1)
 
@@ -140,6 +142,19 @@ def main():
         # Tuer in der Wand z=0 zwischen x=0.9 und x=1.79 (zwei Tipps)
         for x in (0.9, 1.79):
             m["punkte"].append({"art": "tuer", "position": welt([x, 1.0, 0]).tolist()})
+    if arg.umfahren:
+        r = np.random.default_rng(7)
+        ecken = [(0, 0), (RAUM[0], 0), (RAUM[0], RAUM[1]), (0, RAUM[1])]
+        pkt = [welt([x + r.normal(0, 0.05), 0, zz + r.normal(0, 0.05)]).tolist() for x, zz in ecken]
+        pkt.append(welt([0.04, 0, 0.03]).tolist())     # zurueck am Start
+        m["umriss"] = {"geschlossen": True, "punkte": pkt}
+        m["oeffnungen"] = [
+            {"art": "tuer", "links": welt([0.9, 0, 0]).tolist(), "rechts": welt([1.79, 0, 0]).tolist()},
+            {"art": "fensterfront", "links": welt([RAUM[0], 0, 0.5]).tolist(),
+             "rechts": welt([RAUM[0], 0, 2.5]).tolist()},
+            {"art": "fenster", "links": welt([1.5, 0.9, RAUM[1]]).tolist(),
+             "rechts": welt([2.7, 0.9, RAUM[1]]).tolist(), "unten": welt([2.0, 0.85, RAUM[1]]).tolist()},
+            {"art": "durchgang", "links": welt([0, 0, 2.2]).tolist(), "rechts": welt([0, 0, 3.2]).tolist()}]
     z.writestr("manifest.json", json.dumps(m))
     z.close()
     open(arg.ziel, "wb").write(buf.getvalue())

@@ -98,7 +98,10 @@ def svg(raum: dict, breite_px: int = 480) -> str:
         p0, p1 = P(ax + ux * s0, ay + uy * s0), P(ax + ux * s1, ay + uy * s1)
         teile.append(f'<line x1="{p0[0]:.1f}" y1="{p0[1]:.1f}" x2="{p1[0]:.1f}" y2="{p1[1]:.1f}" '
                      f'stroke="#ffffff" stroke-width="7"/>')
-        if o["art"] == "fenster":
+        if o["art"] == "durchgang":
+            for q in (p0, p1):     # nur die Laibungen
+                teile.append(f'<circle cx="{q[0]:.1f}" cy="{q[1]:.1f}" r="3" fill="#1d2731"/>')
+        elif o["art"] in ("fenster", "fensterfront"):
             teile.append(f'<line x1="{p0[0]:.1f}" y1="{p0[1]:.1f}" x2="{p1[0]:.1f}" y2="{p1[1]:.1f}" '
                          f'stroke="#3a8fd6" stroke-width="4"/>')
         else:
@@ -114,7 +117,8 @@ def svg(raum: dict, breite_px: int = 480) -> str:
         mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
         nx, ny = -uy, ux
         lx, ly = P(ax + ux * (s0 + s1) / 2 + nx * 0.22, ay + uy * (s0 + s1) / 2 + ny * 0.22)
-        etikett = ("Tür " if o["art"] == "tuer" else "Fenster ") + \
+        etikett = {"tuer": "Tür ", "fenster": "Fenster ", "fensterfront": "Fensterfront ",
+                   "durchgang": "Durchgang "}.get(o["art"], "Öffnung ") + \
                   ("" if o.get("gemessen") else "ca. ") + _cm(o["breite"])
         teile.append(f'<text x="{lx:.1f}" y="{ly + 4:.1f}" text-anchor="middle" font-size="12" '
                      f'fill="#3a4a5a">{html.escape(etikett)}</text>')

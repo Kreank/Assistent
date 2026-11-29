@@ -489,6 +489,55 @@ def umriss_aus_wolke(wand_xy, kameras_xy):
     return poly, {"gemessen": gemessen, "flaeche_maske": float(innen.sum() * ZELLE * ZELLE)}
 
 
+def umriss_aus_umfahren(punkte_plan, wand_xy=None, fang=0.15, winkel_fang=10.0):
+    """Vom Nutzer der Reihe nach umfahrener Umriss (Bodenpunkte, Reihenfolge gilt).
+
+    Kanten, die bis winkel_fang Grad von 0/90 abweichen, werden achsparallel;
+    deren Lage rastet auf die naechste Wandpunkt-Spitze (bis fang m) ein.
+    Schraege Waende bleiben schraeg. Rueckgabe (Polygon, gemessen-Liste)."""
+    p = np.array(punkte_plan, float)
+    # doppelte Nachbarn weg (Doppeltipp)
+    keep = [0]
+    for i in range(1, len(p)):
+        if np.linalg.norm(p[i] - p[keep[-1]]) > 0.1:
+            keep.append(i)
+    p = p[keep]
+    if len(p) > 3 and np.linalg.norm(p[-1] - p[0]) < 0.1:
+        p = p[:-1]
+    if len(p) < 3:
+        return None, []
+    n = len(p)
+    xs = [v for v, _ in _linien(wand_xy[:, 0], wand_xy[:, 0].min(), wand_xy[:, 0].max())] \
+        if wand_xy is not None and len(wand_xy) > 500 else []
+    ys = [v for v, _ in _linien(wand_xy[:, 1], wand_xy[:, 1].min(), wand_xy[:, 1].max())] \
+        if wand_xy is not None and len(wand_xy) > 500 else []
+    art = []
+    for i in range(n):
+        d = p[(i + 1) % n] - p[i]
+        w = math.degrees(math.atan2(d[1], d[0])) % 180
+        if min(w, 180 - w) <= winkel_fang:
+            art.append("waag")
+        elif abs(w - 90) <= winkel_fang:
+            art.append("senk")
+        else:
+            art.append("schraeg")
+    q = p.copy()
+    gemessen = [True] * n
+    for i in range(n):
+        j = (i + 1) % n
+        if art[i] == "waag":
+            y = (p[i, 1] + p[j, 1]) / 2
+            nah = [v for v in ys if abs(v - y) <= fang]
+            y = min(nah, key=lambda v: abs(v - y)) if nah else y
+            q[i, 1] = q[j, 1] = y
+        elif art[i] == "senk":
+            x = (p[i, 0] + p[j, 0]) / 2
+            nah = [v for v in xs if abs(v - x) <= fang]
+            x = min(nah, key=lambda v: abs(v - x)) if nah else x
+            q[i, 0] = q[j, 0] = x
+    return q, gemessen
+
+
 def rechtwinklig(punkte):
     """Polygon aus angetippten Ecken: Kanten auf 0/90 Grad einrasten."""
     p = np.array(punkte, float)
@@ -854,10 +903,65 @@ def moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe: Path):
 
 # --- Schritt 6: Oeffnungen ----------------------------------------------------
 
-def oeffnungen_bauen(paket, plan, waende):
+OEFFNUNG_VORGABE = {   # art -> (hoehe, bruestung)
+    "tuer": (TUER_HOEHE, 0.0),
+    "fenster": (FENSTER_HOEHE, FENSTER_BRUESTUNG),
+    "fensterfront": (2.20, 0.0),
+    "durchgang": (TUER_HOEHE, 0.0),
+}
+
+
+def _auf_wand(plan, waende, pos):
+    xy = plan.nach_plan(np.array(pos, float))
+    beste = None
+    for w in waende:
+        a, b = np.array(w["von"]), np.array(w["bis"])
+        d = b - a
+        s = float(np.clip((xy - a) @ d / (d @ d), 0, 1))
+        abst = float(np.linalg.norm(a + s * d - xy))
+        if beste is None or abst < beste[0]:
+            beste = (abst, w, s * w["laenge"])
+    return beste
+
+
+def oeffnungen_paare(paket, plan, waende, raumhoehe):
+    """manifest.oeffnungen: je Oeffnung linke + rechte Kante (+ optional unten)."""
+    aus = []
+    for o in paket.m.get("oeffnungen") or []:
+        art = o.get("art")
+        if art not in OEFFNUNG_VORGABE or not o.get("links") or not o.get("rechts"):
+            continue
+        l, r = _auf_wand(plan, waende, o["links"]), _auf_wand(plan, waende, o["rechts"])
+        if not l or not r or max(l[0], r[0]) > 0.6:
+            continue
+        if l[1]["id"] != r[1]["id"]:
+            # Kanten auf verschiedenen Waenden (Ecke): die naehere Wand gewinnt
+            w = l[1] if l[0] <= r[0] else r[1]
+            l, r = _auf_wand(plan, [w], o["links"]), _auf_wand(plan, [w], o["rechts"])
+        p1, p2 = sorted((l[2], r[2]))
+        if p2 - p1 < 0.3:
+            continue
+        hoehe, brust = OEFFNUNG_VORGABE[art]
+        if art == "fensterfront":
+            hoehe = min(hoehe, raumhoehe - 0.05)
+        gemessen_bru = False
+        if o.get("unten") and art in ("fenster",):
+            b = float(plan.hoehe(np.array(o["unten"], float)))
+            if 0.0 <= b < raumhoehe - 0.4:
+                brust, gemessen_bru = round(b, 2), True
+                hoehe = min(hoehe, raumhoehe - b - 0.2)
+        aus.append({"art": art, "wand": l[1]["id"], "abstand": round(p1, 2),
+                    "breite": round(p2 - p1, 2), "hoehe": round(hoehe, 2),
+                    "bruestung": round(brust, 2), "gemessen": True,
+                    "bruestung_gemessen": gemessen_bru})
+    return aus
+
+
+def oeffnungen_bauen(paket, plan, waende, raumhoehe=RAUMHOEHE_VORGABE):
+    paare = oeffnungen_paare(paket, plan, waende, raumhoehe)
     tipps = [p for p in paket.m.get("punkte") or [] if p.get("art") in ("tuer", "fenster")]
     if not tipps:
-        return []
+        return paare
     zu_wand = []
     for p in tipps:
         xy = plan.nach_plan(np.array(p["position"], float))
@@ -901,7 +1005,7 @@ def oeffnungen_bauen(paket, plan, waende):
                         "gemessen": False})
     # Ueberlappende Oeffnungen (ungenaue Tipps): Tuer vor Fenster, die erste gewinnt
     behalten = []
-    for o in sorted(aus, key=lambda o: o["art"] != "tuer"):
+    for o in paare + sorted(aus, key=lambda o: o["art"] != "tuer"):
         if all(o["wand"] != k["wand"] or o["abstand"] >= k["abstand"] + k["breite"]
                or k["abstand"] >= o["abstand"] + o["breite"] for k in behalten):
             behalten.append(o)
@@ -923,14 +1027,25 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
 
     ecken = [p for p in paket.m.get("punkte") or [] if p.get("art") == "ecke"]
     wolken_umriss, info = None, None
-    if len(wolke):
+    if len(wolke) and not (paket.m.get("umriss") or {}).get("geschlossen"):
         h = plan.hoehe(wolke)
         try:
             wolken_umriss, info = umriss_aus_wolke(plan.nach_plan(wolke[(h > 0.3) & (h < 2.1)]), kameras)
         except Exception:
             log.exception("Umriss aus der Wolke")
             wolken_umriss = None
-    if wolken_umriss is not None:
+    umfahren = paket.m.get("umriss") or {}
+    umfahren_poly = None
+    if umfahren.get("geschlossen") and len(umfahren.get("punkte") or []) >= 3:
+        h_all = plan.hoehe(wolke) if len(wolke) else np.zeros(0)
+        wand_xy = plan.nach_plan(wolke[(h_all > 0.3) & (h_all < 2.1)]) if len(wolke) else None
+        umfahren_poly, _ = umriss_aus_umfahren(
+            plan.nach_plan(np.array(umfahren["punkte"], float)), wand_xy)
+    if umfahren_poly is not None:
+        umriss = umfahren_poly
+        alle_gemessen = True
+        quelle = "umfahren"
+    elif wolken_umriss is not None:
         umriss = wolken_umriss
         alle_gemessen = all(info["gemessen"])
         quelle = "wolke"
@@ -985,7 +1100,7 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
 
     funde = erkennungen(paket, plan)
     moebel = moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe)
-    oeffnungen = oeffnungen_bauen(paket, plan, waende)
+    oeffnungen = oeffnungen_bauen(paket, plan, waende, hoehe)
 
     if not len(wolke):
         hinweise.append("Ohne Tiefenbilder: Möbel sind nur grob eingezeichnet.")
