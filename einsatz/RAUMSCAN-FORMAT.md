@@ -120,6 +120,12 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
 - **`verlauf`**: alle Posen mit ~10 Hz, auch zwischen Schlüsselbildern (klein,
   hilft beim Erkennen von Sprüngen).
 
+### Bildgröße
+
+Fotos dürfen (und sollen) verkleinert werden, empfohlen 1280 px lange Seite,
+JPEG 80. Dann `breite`/`hoehe` und `intrinsik` im selben Verhältnis
+mitskalieren. Die Tiefe bleibt, wie sie ist.
+
 ### Schlüsselbilder
 
 Neues Bild, wenn `tracking == TRACKING` **und** seit dem letzten Bild
