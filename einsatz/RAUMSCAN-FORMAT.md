@@ -1,4 +1,4 @@
-# Raumscan-Paket `raumscan/1` (29.11.2026)
+# Raumscan-Paket `raumscan/1` (29.11.2026, Modus grundriss 30.11.)
 
 **Einzige Quelle für das Format.** Gegenseite im Server: `sarvis/netz/raumscan.py`
 (prüft jedes Paket beim Eingang; von Hand: `python -m sarvis.netz.raumscan paket.zip`).
@@ -159,6 +159,22 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
   ARCore-Deckenebenen zählt sonst nur die größte (kleine = Lampe/Regalboden).
 - **`verlauf`**: alle Posen mit ~10 Hz, auch zwischen Schlüsselbildern (klein,
   hilft beim Erkennen von Sprüngen).
+
+### Modus `grundriss` (seit 30.11.2026, empfohlen)
+
+`"modus": "grundriss"` = keine Fotos, keine Tiefe, keine Ebenen. Die App schneidet
+jeden Tipp rechnerisch mit dem aufgelegten Boden bzw. der Wandebene aus dem Umriss,
+es gibt **keinen** hitTest. Pflicht: `boden` `{"y": Zahl, "quelle": "aufgelegt"}`
+(Kamera-y, während das Handy flach auf dem Boden lag) und ein geschlossener
+`umriss` (≥ 3 Ecken, y = boden.y ± 5 cm). Optional: `decke.punkte` (ein Punkt
+reicht), `oeffnungen[].oben` (Oberkante/Sturz → gemessene Höhe), `referenz`
+`{"kante": i, "laenge_m": x}` (in der App schon eingerechnet → keine Rückfrage),
+`vorgaben`, `einbauten`. `bilder` darf leer sein. Ampel: grün oder rot, nichts
+dazwischen. Ablauf und Gründe: `AENDERUNG-RAUMSCAN-GRUNDRISS-2026-11-30.md`.
+
+**3D nur auf Wunsch:** `POST /raumscan/<kennung>/3d` (Geräteschlüssel) →
+`{"gut": bool, "text": "…"}`. Gilt für beide Modi; die Raumplan-Seite hat den
+gleichen Knopf (`POST /raumplan/<kennung>/3d?s=`).
 
 ### Bildgröße
 

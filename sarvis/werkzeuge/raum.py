@@ -1,7 +1,7 @@
 """Raumscan-Werkzeuge fuer Sarvis (seit 29.11.2026).
 
 Der Ablauf selbst laeuft ohne Sarvis' Zutun (sarvis/raum/ablauf.py): Paket
-kommt an -> Grundriss -> Blatt + Frage nach dem Referenzmass -> 3D-Auftrag.
+kommt an -> Grundriss -> Blatt + Frage nach dem Referenzmass; 3D nur auf Wunsch (raum_3d).
 Sarvis braucht nur zwei Handgriffe:
 
   raum_referenzmass  Sascha nennt das echte Mass ("die Wand ist 4,15")
@@ -88,4 +88,17 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
         ablauf.starten(kennung)
         return _ok("Läuft. Die neue Zeichnung kommt in wenigen Sekunden von selbst.")
 
-    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen]
+    @tool(
+        "raum_3d",
+        "Lässt den zuletzt aufgenommenen Raum in 3D bauen (Werkmeister, dauert einige "
+        "Minuten). 3D entsteht NICHT von selbst, nur wenn Sascha es will: 'mach den "
+        "Raum in 3D', '3D generieren'.",
+        {"type": "object", "properties": {}},
+    )
+    async def raum_3d(args):
+        gut, text = await ablauf.dreid_starten()
+        if protokoll is not None and gut:
+            protokoll.merken("raum_3d")
+        return _ok(text) if gut else _fehler(text)
+
+    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen, raum_3d]

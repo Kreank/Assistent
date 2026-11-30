@@ -216,6 +216,10 @@ def pruefen(paket: Path) -> dict:
             if a in _ARTEN_PUNKT:
                 zahlen["punkte"][a] = zahlen["punkte"].get(a, 0) + 1
 
+    # --- Modus "grundriss" (seit 30.11.2026): nur getippter Umriss, keine Fotos ---
+    if m.get("modus") == "grundriss":
+        return _grundriss_pruefen(m, fehler, zahlen)
+
     # --- Ampel + Klartext ---
     ampel = "gruen"
     if fehler or len(bilder) < BILDER_MIN or zahlen["tracking_anteil"] < TRACKING_MIN or grob:
@@ -241,6 +245,52 @@ def pruefen(paket: Path) -> dict:
             hinweise.append("Kein Boden erkannt. Am Anfang kurz auf den Boden halten.")
     if ampel == "gruen":
         hinweise.append("Aufnahme sieht gut aus.")
+    return _bericht(ampel, fehler, hinweise, zahlen)
+
+
+def _punkt_ok(p) -> bool:
+    return (isinstance(p, (list, tuple)) and len(p) == 3
+            and all(isinstance(v, (int, float)) and math.isfinite(v) for v in p))
+
+
+def _grundriss_pruefen(m: dict, fehler: list, zahlen: dict) -> dict:
+    """Grundriss-Paket: Boden aufgelegt, Umriss getippt, Oeffnungen. Fotos und
+    Tiefe sind hier nicht noetig -- deshalb gelten die Bild-Schwellen nicht."""
+    hinweise: list[str] = []
+    zahlen["modus"] = "grundriss"
+    boden = m.get("boden") or {}
+    if not isinstance(boden.get("y"), (int, float)):
+        fehler.append("boden.y fehlt (Handy auf den Boden legen).")
+    umriss = m.get("umriss") or {}
+    pk = umriss.get("punkte") or []
+    if not umriss.get("geschlossen") or len(pk) < 3:
+        fehler.append("Der Umriss ist nicht geschlossen (mindestens 3 Ecken).")
+    elif not all(_punkt_ok(p) for p in pk):
+        fehler.append("Eine Umriss-Ecke hat keine gültigen Koordinaten.")
+    else:
+        xs = [p[0] for p in pk]
+        zs = [p[2] for p in pk]
+        zahlen["ecken"] = len(pk)
+        zahlen["ausdehnung_m"] = [round(max(xs) - min(xs), 2), round(max(zs) - min(zs), 2)]
+        if isinstance(boden.get("y"), (int, float)):
+            ab = max(abs(p[1] - boden["y"]) for p in pk)
+            if ab > 0.05:
+                fehler.append(f"Umriss-Ecken liegen bis {ab:.2f} m neben der Bodenhöhe.")
+        if max(zahlen["ausdehnung_m"]) > 30 or min(zahlen["ausdehnung_m"]) < 0.5:
+            fehler.append("Der Umriss ist unplausibel groß oder klein.")
+    oe = m.get("oeffnungen") or []
+    zahlen["oeffnungen"] = len(oe)
+    for o in oe:
+        if not (_punkt_ok(o.get("links")) and _punkt_ok(o.get("rechts"))):
+            fehler.append("Eine Öffnung hat keine gültige linke/rechte Kante.")
+            break
+    ref = m.get("referenz")
+    if ref is not None and not (isinstance(ref.get("kante"), int)
+                                and isinstance(ref.get("laenge_m"), (int, float))):
+        fehler.append("referenz braucht kante (Zahl) und laenge_m.")
+    ampel = "rot" if fehler else "gruen"
+    if not fehler:
+        hinweise.append("Grundriss angekommen.")
     return _bericht(ampel, fehler, hinweise, zahlen)
 
 

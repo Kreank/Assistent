@@ -6,7 +6,7 @@ Seit 29.11.2026. Plan: /srv/storage/projects/werkraum/docs/RAUMSCAN-PLAN.md
   2. starten() rechnet im Hintergrund den Grundriss (grundriss.py, ~10 s),
      legt die Zeichnung als Blatt hin und Sarvis sagt Bescheid -- mit EINER
      Kontrollfrage: die laengste gemessene Wand ("4,20 m -- stimmt das?").
-  3. Gleichzeitig bekommt der Werkmeister den 3D-Auftrag: raum.json plus
+  3. NUR AUF WUNSCH (seit 30.11.2026, dreid_starten) bekommt der Werkmeister den 3D-Auftrag: raum.json plus
      die Moebel-AUSSCHNITTE. Ganze Raumbilder verlassen den Server nicht
      (Saschas Entscheidung: Claude sieht nur Daten und Moebelausschnitte).
   4. Antwortet Sascha mit einem anderen Mass, rechnet referenzmass()
@@ -231,12 +231,15 @@ async def _ablauf(kennung: str) -> None:
                      "Magst du den Raum noch einmal aufnehmen, langsamer und einmal ganz rundherum?",
                      "Raumscan: kein Grundriss")
         return
-    f = kalibrierfaktor(kennung)
+    # Maß aus der Vorschau der App (Grundriss-Modus): schon eingerechnet ->
+    # keine Vorkorrektur, keine Rueckfrage
+    app_ref = (raum.get("_herkunft") or {}).get("referenz")
+    f = None if app_ref else kalibrierfaktor(kennung)
     if f:
         raum = grundriss.skalieren(raum, f)
         raum.setdefault("_herkunft", {})["vorkorrektur"] = round(f, 5)
         (aus / "raum.json").write_text(json.dumps(raum, ensure_ascii=False, indent=2))
-    ref = referenz_waehlen(raum)
+    ref = None if app_ref else referenz_waehlen(raum)
     frage = _frage(ref) if ref else ""
     _zustand_schreiben(kennung, referenz=ref, frage=frage, sekunden_2d=round(time.monotonic() - beginn, 1))
     try:
@@ -252,11 +255,39 @@ async def _ablauf(kennung: str) -> None:
         satz = (f"Ich habe deine {n} eingezeichneten "
                 f"{'Möbelstück' if n == 1 else 'Möbelstücke'} übernommen. ")
         frage = ""
+    if n == 0 and not hand:
+        satz = "Die Zeichnung von deinem Raum ist fertig. "
     if not offen:
         satz += "Sag einfach „zeig mir den Grundriss“, dann lege ich sie dir hin. "
-    satz += frage + " Den 3D-Raum baut der Werkmeister jetzt nebenher."
-    await _sagen(satz, "Grundriss fertig")
-    await dreid_beauftragen(kennung, raum)
+    # 3D nur auf Wunsch (Sascha 30.11.): Knopf „3D generieren“ oder Zuruf.
+    # Wurde 3D fuer diesen Raum schon gewuenscht (z. B. Moebel nachgetragen), zieht es nach.
+    if _zustand_lesen(kennung).get("dreid_gewuenscht"):
+        satz += frage + " Den 3D-Raum baut der Werkmeister jetzt nebenher."
+        await _sagen(satz, "Grundriss fertig")
+        await dreid_beauftragen(kennung, raum)
+    else:
+        satz += frage
+        await _sagen(satz.strip(), "Grundriss fertig")
+
+
+async def dreid_starten(kennung: str = "") -> tuple[bool, str]:
+    """Knopf „3D generieren“ (App/Raumplan-Seite) oder Zuruf an Sarvis."""
+    kennung = kennung or zuletzt()
+    if not kennung or not ordner(kennung).is_dir():
+        return False, "Diesen Raum gibt es nicht."
+    lauf = _laeufe.get(kennung)
+    z = _zustand_lesen(kennung)
+    _zustand_schreiben(kennung, dreid_gewuenscht=True)
+    if lauf and not lauf.done():
+        return True, "Die Zeichnung wird gerade gerechnet, der 3D-Raum folgt direkt danach."
+    if z.get("werkstueck"):
+        return True, "Der 3D-Raum ist schon beauftragt."
+    try:
+        raum = json.loads((ordner(kennung) / "raum" / "raum.json").read_text())
+    except (OSError, ValueError):
+        return False, "Zu diesem Raum gibt es noch keine Zeichnung."
+    asyncio.get_running_loop().create_task(dreid_beauftragen(kennung, raum))
+    return True, "Der Werkmeister baut den Raum jetzt in 3D. Ich sage Bescheid, wenn er fertig ist."
 
 
 # --- 3D im Werkraum -------------------------------------------------------------

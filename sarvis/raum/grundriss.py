@@ -210,6 +210,10 @@ def punktwolke(paket: Paket, schritt: int = 2, hoechstens: int = 120):
 # --- Schritt 1: Boden --------------------------------------------------------
 
 def boden_finden(paket: Paket, wolke):
+    # Grundriss-Modus (30.11.): Handy lag auf dem Boden -- das ist exakt
+    b = paket.m.get("boden") or {}
+    if isinstance(b.get("y"), (int, float)):
+        return float(b["y"]), "aufgelegt"
     ebenen = [e for e in paket.m.get("ebenen") or [] if e.get("art") == "boden"]
     if ebenen:
         groesste = max(ebenen, key=lambda e: float(e.get("flaeche_m2") or 0))
@@ -1501,10 +1505,16 @@ def oeffnungen_paare(paket, plan, waende, raumhoehe):
             if 0.0 <= b < raumhoehe - 0.4:
                 brust, gemessen_bru = round(b, 2), True
                 hoehe = min(hoehe, raumhoehe - b - 0.2)
+        hoehe_gem = False
+        if o.get("oben"):
+            # Grundriss-Modus: Oberkante (Sturz) angepeilt
+            h_o = float(plan.hoehe(np.array(o["oben"], float)))
+            if brust + 0.3 < h_o <= raumhoehe + 0.02:
+                hoehe, hoehe_gem = round(min(h_o, raumhoehe) - brust, 2), True
         eintrag = {"art": art, "wand": l[1]["id"], "abstand": round(p1, 2),
                    "breite": round(p2 - p1, 2), "hoehe": round(hoehe, 2),
                    "bruestung": round(brust, 2), "gemessen": True,
-                   "bruestung_gemessen": gemessen_bru}
+                   "bruestung_gemessen": gemessen_bru, "hoehe_gemessen": hoehe_gem}
         if o.get("_laibung"):
             eintrag["laibung"] = o["_laibung"]
         aus.append(eintrag)
@@ -1759,15 +1769,19 @@ def _getippte_hoehe(paket):
     if not boden:
         return None
     by = float(np.median(boden))
+    if isinstance((paket.m.get("boden") or {}).get("y"), (int, float)):
+        by = float(paket.m["boden"]["y"])
     decke = paket.m.get("decke") or {}
     hoehen = [p[1] - by for p in decke.get("punkte") or []]
-    if len(hoehen) < 3:
+    # Grundriss-Modus: ein angepeilter Deckenpunkt reicht (Strahl auf die bekannte Wand)
+    mindest = 1 if paket.m.get("modus") == "grundriss" else 3
+    if len(hoehen) < mindest:
         # je Wand die hoechste Ecke; Stuerze/Laibungen sind niedriger -> oberes Feld
         oben = [max(p[1] for p in w["punkte"]) - by for w in paket.m.get("waende") or []
                 if w.get("punkte")]
         oben = [h for h in oben if h > 1.9]
         hoehen = [h for h in oben if h >= max(oben) - 0.3] if oben else []
-    if len(hoehen) < 3:
+    if len(hoehen) < mindest:
         return None
     h = float(np.median(hoehen))
     return h if 1.9 < h < 4.5 else None
@@ -2310,7 +2324,7 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
     # flache Kleinteile ohne Erkennung (Schuhe, Taschen, Matten) sind keine Moebel
     moebel = [m for m in moebel if not (m.get("art") == "sonstig" and (m.get("hoehe") or 1) < 0.15)]
 
-    if not len(wolke):
+    if not len(wolke) and paket.bilder:
         hinweise.append("Ohne Tiefenbilder: Möbel sind nur grob eingezeichnet.")
     if not sicher:
         hinweise.append("Die Ausrichtung der Wände war unsicher.")
@@ -2325,7 +2339,9 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
             "_herkunft": {"umriss": quelle, "boden": boden_quelle,
                           "winkel_grad": round(math.degrees(winkel), 1),
                           "punkte": int(len(wolke)), "funde": len(funde), "moebel": "hand" if hand is not None else "erkannt",
-                          "hinweise": hinweise}}
+                          "hinweise": hinweise,
+                          "modus": paket.m.get("modus") or "voll",
+                          "referenz": paket.m.get("referenz")}}
     if abhaengung:
         raum["abhaengung"] = abhaengung
     (ausgabe / "raum.json").write_text(json.dumps(raum, ensure_ascii=False, indent=2))

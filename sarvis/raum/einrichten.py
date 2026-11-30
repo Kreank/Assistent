@@ -14,7 +14,8 @@ nur das Handy aus der Antwort auf POST /raumscan kennt (Link ?s=...).
 
   GET  /raumplan/<kennung>?s=          die Seite
   GET  /raumplan/<kennung>/daten?s=    {"fertig": bool, "raum": {...}}
-  POST /raumplan/<kennung>/moebel?s=   {"moebel": [...]} -> neu rechnen + 3D
+  POST /raumplan/<kennung>/moebel?s=   {"moebel": [...]} -> neu rechnen
+  POST /raumplan/<kennung>/3d?s=       3D nur auf Wunsch (seit 30.11.2026)
 """
 from __future__ import annotations
 
@@ -142,6 +143,16 @@ async def speichern(anfrage):
     return web.json_response({"gut": True, "anzahl": len(liste)})
 
 
+async def dreid(anfrage):
+    """Knopf „3D generieren“ auf dieser Seite (seit 30.11.2026)."""
+    from aiohttp import web
+    k = anfrage.match_info["kennung"]
+    if not _darf(k, anfrage.query.get("s", "")):
+        return web.json_response({"fehler": "kein Zugang"}, status=404)
+    gut, text = await ablauf.dreid_starten(k)
+    return web.json_response({"gut": gut, "text": text})
+
+
 SEITE = r"""<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -170,7 +181,7 @@ button.weg{color:#b3261e;border-color:#e8b4b0}
 #fertig{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;background:var(--bg);font-size:17px}
 </style></head><body>
 <div id="warte">Die Zeichnung wird gerechnet …</div>
-<div id="fertig"><div><div style="font-size:40px">✓</div><p><b>Übernommen.</b><br>Die Zeichnung wird neu erstellt, der 3D-Raum entsteht danach von selbst.</p><p class="hilfe">Du kannst diese Seite schließen.</p></div></div>
+<div id="fertig"><div><div style="font-size:40px">✓</div><p><b>Übernommen.</b><br>Die Zeichnung wird neu erstellt.</p><p id="fertig3d" class="hilfe"></p><button class="haupt" id="dreid" style="max-width:320px">3D generieren</button><p class="hilfe">Du kannst diese Seite schließen.</p></div></div>
 <header><h1>Möbel einzeichnen</h1>
 <p class="hilfe">Gestrichelt = Vorschlag aus den Fotos. Verschieben mit dem Finger, an der Wand rastet es ein. Fehlt etwas: unten antippen.</p></header>
 <div id="plan"></div>
@@ -185,7 +196,7 @@ button.weg{color:#b3261e;border-color:#e8b4b0}
     <span class="wert">Tiefe</span><button data-mass="tiefe" data-d="-0.05">−</button><span class="wert" id="wt"></span><button data-mass="tiefe" data-d="0.05">+</button>
   </div>
   <div class="zeile" id="palette"></div>
-  <button class="haupt" id="speichern">Fertig – so in 3D bauen</button>
+  <button class="haupt" id="speichern">Fertig – übernehmen</button>
 </div>
 <script>
 "use strict";
@@ -382,6 +393,15 @@ document.getElementById("speichern").onclick = async () => {
     // In der App-WebView: Bescheid geben, damit sie den Schritt schliessen kann
     try { if (window.SarvisApp && window.SarvisApp.fertig) window.SarvisApp.fertig(); } catch (e) {}
   } catch (e) { b.disabled = false; b.textContent = "Nochmal versuchen – Fertig"; }
+};
+document.getElementById("dreid").onclick = async () => {
+  const b = document.getElementById("dreid"); b.disabled = true; b.textContent = "Wird beauftragt …";
+  try {
+    const r = await fetch(BASIS + "/3d?s=" + encodeURIComponent(S), {method: "POST"});
+    const d = await r.json();
+    document.getElementById("fertig3d").textContent = d.text || "";
+    b.style.display = d.gut ? "none" : ""; b.disabled = false; b.textContent = "3D generieren";
+  } catch (e) { b.disabled = false; b.textContent = "Nochmal versuchen – 3D generieren"; }
 };
 laden();
 </script></body></html>
