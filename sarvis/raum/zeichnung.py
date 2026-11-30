@@ -131,7 +131,7 @@ def svg(raum: dict, breite_px: int = 480) -> str:
         fx, fy = P(cx + (t / 2) * math.sin(w), cy - (t / 2) * math.cos(w))
         teile.append(f'<circle cx="{fx:.1f}" cy="{fy:.1f}" r="2.5" fill="#5b6b7d"/>')
         mx, my = P(cx, cy)
-        name = NAMEN.get(m["art"], "Möbel")
+        name = (m.get("name") or NAMEN.get(m["art"], "Möbel"))
         mass = f'{"" if m.get("gemessen") else "ca. "}{_cm(b)}×{_cm(t)}'
         gross = max(11, min(14, int(min(b, t) * f / 3)))
         teile.append(f'<text x="{mx:.1f}" y="{my - 2:.1f}" text-anchor="middle" '
@@ -229,7 +229,7 @@ def blatt(raum: dict, frage: str = "", druck: bool = False) -> str:
                "abstellraum": "Abstellraum"}.get(vg.get("raumart"))
     zeilen = []
     for m in raum["moebel"]:
-        zeilen.append(f'<tr><td>{html.escape(NAMEN.get(m["art"], "Möbel"))}</td>'
+        zeilen.append(f'<tr><td>{html.escape((m.get("name") or NAMEN.get(m["art"], "Möbel")))}</td>'
                       f'<td>{"" if m.get("gemessen") else "ca. "}{_cm(m["breite"])} × {_cm(m["tiefe"])} × {_cm(m["hoehe"])} cm</td></tr>')
     for b in raum.get("bauteile") or []:
         name = html.escape(BAUTEIL_NAMEN.get(b["art"], "Bauteil"))

@@ -2118,6 +2118,7 @@ def moebel_von_hand(paket_pfad) -> list | None:
         e = {"id": f"m{i}", "art": m["art"], "mitte": m["mitte"], "breite": m["breite"],
              "tiefe": m["tiefe"], "hoehe": m["hoehe"], "drehung": m.get("drehung", 0),
              "gemessen": True, "von_hand": True,
+             **{k: m[k] for k in ("typ", "name") if m.get(k)},
              "farbe": "#f2f2f0" if m["art"] in ("wc", "waschbecken", "dusche", "badewanne") else "#8a8f96"}
         if m.get("ausschnitt") and (Path(paket_pfad).parent / "raum" / m["ausschnitt"]).is_file():
             e["ausschnitt"] = m["ausschnitt"]
@@ -2318,7 +2319,10 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
         funde = erkennungen(paket, plan)
         moebel = moebel_bauen(plan, wolke, umriss, paket, funde, ausgabe, bauteile, hoehe,
                               schwenk, vg["raumart"])
-        moebel = einbauten_bauen(paket, plan, umriss, moebel, boden_y)
+        # Grundriss-Modus: Moebel kommen nur ueber die Einzeichnen-Seite (30.11.:
+        # die App schickte eine ungewollte "Dusche" als Einbau mit)
+        if paket.m.get("modus") != "grundriss":
+            moebel = einbauten_bauen(paket, plan, umriss, moebel, boden_y)
         dusche_in_nische(moebel, bauteile, waende, vg["raumart"])
         entzerren(moebel, umriss, schwenk)
     # flache Kleinteile ohne Erkennung (Schuhe, Taschen, Matten) sind keine Moebel

@@ -27,14 +27,80 @@ from pathlib import Path
 
 from . import ablauf
 
-ARTEN = {
-    "wc": "WC", "waschbecken": "Waschbecken", "dusche": "Dusche", "badewanne": "Badewanne",
-    "waschmaschine": "Waschmaschine", "heizkoerper": "Heizkörper", "schrank": "Schrank",
-    "regal": "Regal", "kommode": "Kommode", "bett": "Bett", "sofa": "Sofa", "sessel": "Sessel",
-    "tisch": "Tisch", "schreibtisch": "Schreibtisch", "stuhl": "Stuhl", "tv": "Fernseher",
-    "kuehlschrank": "Kühlschrank", "herd": "Herd", "spuele": "Spüle", "pflanze": "Pflanze",
-    "sonstig": "Sonstiges",
+# Moebelkatalog der Einzeichnen-Seite (30.11.2026 ausgebaut, Sascha: "zu wenig,
+# nicht sortiert"). typ -> (Name, Gruppe, Bausatz-Art im Werkraum, Breite, Tiefe, Hoehe).
+# Die Bausatz-Art muss es in werkraum/raumscan/blender/bausaetze.py geben, sonst
+# baut der Werkraum einen Platzhalter.
+GRUPPEN = ["Sitzen & Liegen", "Tische", "Stauraum", "Küche", "Bad", "Technik & Sonstiges"]
+KATALOG = {
+    "bett": ("Doppelbett", "Sitzen & Liegen", "bett", 1.6, 2.05, 0.5),
+    "einzelbett": ("Einzelbett", "Sitzen & Liegen", "bett", 0.9, 2.0, 0.5),
+    "kinderbett": ("Kinderbett", "Sitzen & Liegen", "bett", 0.7, 1.4, 0.8),
+    "hochbett": ("Hochbett", "Sitzen & Liegen", "bett", 0.95, 2.05, 1.6),
+    "sofa": ("Sofa", "Sitzen & Liegen", "sofa", 2.0, 0.9, 0.85),
+    "ecksofa": ("Ecksofa", "Sitzen & Liegen", "sofa", 2.6, 1.7, 0.85),
+    "schlafsofa": ("Schlafsofa", "Sitzen & Liegen", "sofa", 1.9, 0.95, 0.85),
+    "sessel": ("Sessel", "Sitzen & Liegen", "sessel", 0.85, 0.85, 0.9),
+    "hocker": ("Hocker", "Sitzen & Liegen", "sonstig", 0.4, 0.4, 0.45),
+    "stuhl": ("Stuhl", "Sitzen & Liegen", "stuhl", 0.45, 0.5, 0.9),
+    "buerostuhl": ("Bürostuhl", "Sitzen & Liegen", "stuhl", 0.6, 0.6, 1.1),
+    "barhocker": ("Barhocker", "Sitzen & Liegen", "stuhl", 0.4, 0.4, 0.8),
+    "tisch": ("Esstisch", "Tische", "tisch", 1.4, 0.85, 0.75),
+    "couchtisch": ("Couchtisch", "Tische", "tisch", 1.1, 0.6, 0.45),
+    "beistelltisch": ("Beistelltisch", "Tische", "tisch", 0.5, 0.5, 0.55),
+    "nachttisch": ("Nachttisch", "Tische", "kommode", 0.45, 0.4, 0.55),
+    "schreibtisch": ("Schreibtisch", "Tische", "schreibtisch", 1.4, 0.7, 0.75),
+    "konsolentisch": ("Konsolentisch", "Tische", "tisch", 1.0, 0.35, 0.8),
+    "schminktisch": ("Schminktisch", "Tische", "schreibtisch", 1.0, 0.45, 0.75),
+    "kleiderschrank": ("Kleiderschrank", "Stauraum", "schrank", 2.0, 0.6, 2.2),
+    "schrank": ("Schrank", "Stauraum", "schrank", 1.0, 0.6, 2.0),
+    "kommode": ("Kommode", "Stauraum", "kommode", 1.0, 0.45, 0.85),
+    "sideboard": ("Sideboard", "Stauraum", "kommode", 1.8, 0.45, 0.75),
+    "tv_board": ("TV-Board", "Stauraum", "kommode", 1.6, 0.4, 0.5),
+    "schuhschrank": ("Schuhschrank", "Stauraum", "kommode", 0.8, 0.3, 1.0),
+    "garderobe": ("Garderobe", "Stauraum", "schrank", 1.0, 0.35, 1.9),
+    "regal": ("Regal", "Stauraum", "regal", 0.8, 0.35, 1.8),
+    "buecherregal": ("Bücherregal", "Stauraum", "regal", 0.8, 0.3, 2.0),
+    "vitrine": ("Vitrine", "Stauraum", "schrank", 0.8, 0.4, 1.9),
+    "truhe": ("Truhe", "Stauraum", "kommode", 0.9, 0.45, 0.5),
+    "wickelkommode": ("Wickelkommode", "Stauraum", "kommode", 0.9, 0.75, 0.95),
+    "kuehlschrank": ("Kühlschrank", "Küche", "kuehlschrank", 0.6, 0.65, 1.8),
+    "gefrierschrank": ("Gefrierschrank", "Küche", "kuehlschrank", 0.6, 0.65, 0.85),
+    "herd": ("Herd", "Küche", "herd", 0.6, 0.6, 0.9),
+    "spuele": ("Spüle", "Küche", "spuele", 0.8, 0.6, 0.9),
+    "geschirrspueler": ("Geschirrspüler", "Küche", "kommode", 0.6, 0.6, 0.85),
+    "unterschrank": ("Küchen-Unterschrank", "Küche", "kommode", 0.6, 0.6, 0.9),
+    "kuechenzeile": ("Küchenzeile", "Küche", "kommode", 2.4, 0.6, 0.9),
+    "kuecheninsel": ("Kücheninsel", "Küche", "kommode", 1.2, 0.9, 0.9),
+    "wc": ("WC", "Bad", "wc", 0.38, 0.6, 0.4),
+    "waschbecken": ("Waschbecken", "Bad", "waschbecken", 0.6, 0.45, 0.85),
+    "waschtisch": ("Waschtisch mit Unterschrank", "Bad", "waschbecken", 0.8, 0.5, 0.85),
+    "dusche": ("Dusche", "Bad", "dusche", 0.9, 0.9, 2.0),
+    "badewanne": ("Badewanne", "Bad", "badewanne", 1.7, 0.75, 0.6),
+    "waschmaschine": ("Waschmaschine", "Bad", "sonstig", 0.6, 0.6, 0.85),
+    "trockner": ("Trockner", "Bad", "sonstig", 0.6, 0.6, 0.85),
+    "badschrank": ("Hochschrank Bad", "Bad", "schrank", 0.4, 0.35, 1.8),
+    "heizkoerper": ("Heizkörper", "Technik & Sonstiges", "heizkoerper", 0.8, 0.1, 0.6),
+    "handtuchheizkoerper": ("Handtuchheizkörper", "Bad", "heizkoerper", 0.5, 0.1, 1.2),
+    "tv": ("Fernseher", "Technik & Sonstiges", "tv", 1.2, 0.08, 0.7),
+    "pflanze": ("Pflanze", "Technik & Sonstiges", "pflanze", 0.45, 0.45, 1.0),
+    "stehlampe": ("Stehlampe", "Technik & Sonstiges", "sonstig", 0.35, 0.35, 1.7),
+    "klavier": ("Klavier", "Technik & Sonstiges", "sonstig", 1.5, 0.6, 1.2),
+    "kaminofen": ("Kaminofen", "Technik & Sonstiges", "sonstig", 0.6, 0.5, 1.1),
+    "sonstig": ("Sonstiges", "Technik & Sonstiges", "sonstig", 0.6, 0.6, 0.85),
 }
+# Was zur Raumart passt, steht oben
+PASSEND = {
+    "bad": ["wc", "waschtisch", "waschbecken", "dusche", "badewanne", "waschmaschine", "handtuchheizkoerper", "badschrank"],
+    "kueche": ["kuechenzeile", "kuehlschrank", "herd", "spuele", "geschirrspueler", "tisch", "stuhl", "kuecheninsel"],
+    "wohnen": ["sofa", "ecksofa", "sessel", "couchtisch", "tv_board", "tv", "regal", "sideboard", "pflanze"],
+    "schlafen": ["bett", "kleiderschrank", "nachttisch", "kommode", "schminktisch", "sessel"],
+    "kinder": ["einzelbett", "kinderbett", "hochbett", "kleiderschrank", "schreibtisch", "regal", "wickelkommode"],
+    "buero": ["schreibtisch", "buerostuhl", "regal", "buecherregal", "schrank", "sideboard"],
+    "flur": ["garderobe", "schuhschrank", "kommode", "konsolentisch", "regal", "heizkoerper"],
+    "abstellraum": ["regal", "schrank", "waschmaschine", "trockner"],
+}
+ARTEN = {k: v[0] for k, v in KATALOG.items()}
 MOEBEL_MAX = 60
 _KENNUNG = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
 
@@ -79,10 +145,12 @@ def bereinigen(liste) -> list[dict]:
     for m in (liste or [])[:MOEBEL_MAX]:
         if not isinstance(m, dict):
             continue
-        art = m.get("art") if m.get("art") in ARTEN else "sonstig"
+        typ = m.get("typ") or m.get("art")
+        typ = typ if typ in KATALOG else "sonstig"
+        name, _, art = KATALOG[typ][:3]
         mitte = m.get("mitte") if isinstance(m.get("mitte"), list) and len(m["mitte"]) == 2 else [0, 0]
         dreh = int(round(_zahl(m.get("drehung"), 0, 359, 0) / 90.0)) * 90 % 360
-        e = {"art": art,
+        e = {"art": art, "typ": typ, "name": name,
              "mitte": [round(_zahl(mitte[0], -5, 50, 0), 3), round(_zahl(mitte[1], -5, 50, 0), 3)],
              "breite": round(_zahl(m.get("breite"), 0.05, 6, 0.6), 2),
              "tiefe": round(_zahl(m.get("tiefe"), 0.03, 6, 0.6), 2),
@@ -123,6 +191,8 @@ async def daten(anfrage):
     raum = json.loads(datei.read_text())
     felder = ("umriss", "waende", "oeffnungen", "bauteile", "moebel", "raumhoehe", "vorgaben")
     return web.json_response({"fertig": True, "arten": ARTEN,
+                              "katalog": {k: [v[0], v[1], v[3], v[4], v[5]] for k, v in KATALOG.items()},
+                              "gruppen": GRUPPEN, "passend": PASSEND,
                               "raum": {f: raum.get(f) for f in felder}},
                              headers={"Cache-Control": "no-store"})
 
@@ -178,13 +248,22 @@ button.weg{color:#b3261e;border-color:#e8b4b0}
 #auswahl .name{font-weight:600;align-self:center;padding:0 4px}
 .wert{align-self:center;color:var(--leise);font-size:13px;padding:0 2px;white-space:nowrap;min-width:44px;text-align:center}
 #warte{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;background:var(--bg);font-size:16px}
+#katalog{position:fixed;inset:0;display:none;flex-direction:column;background:var(--bg);z-index:5}
+.kkopf{display:flex;gap:8px;padding:10px 12px;background:var(--karte);border-bottom:1px solid #e3e0da}
+#suche{flex:1;font:inherit;font-size:16px;padding:9px 12px;border:1px solid #d6d2ca;border-radius:10px;min-width:0}
+#kliste{flex:1;overflow-y:auto;padding:4px 12px calc(16px + env(safe-area-inset-bottom))}
+.kgruppe{font-weight:600;font-size:13px;color:var(--leise);text-transform:uppercase;letter-spacing:.04em;margin:14px 2px 6px}
+.kraster{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.kkarte{border-radius:10px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal;padding:10px 12px}
+.kkarte small{color:var(--leise);font-size:12px}
 #fertig{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;background:var(--bg);font-size:17px}
 </style></head><body>
 <div id="warte">Die Zeichnung wird gerechnet …</div>
 <div id="fertig"><div><div style="font-size:40px">✓</div><p><b>Übernommen.</b><br>Die Zeichnung wird neu erstellt.</p><p id="fertig3d" class="hilfe"></p><button class="haupt" id="dreid" style="max-width:320px">3D generieren</button><p class="hilfe">Du kannst diese Seite schließen.</p></div></div>
 <header><h1>Möbel einzeichnen</h1>
-<p class="hilfe">Gestrichelt = Vorschlag aus den Fotos. Verschieben mit dem Finger, an der Wand rastet es ein. Fehlt etwas: unten antippen.</p></header>
+<p class="hilfe">Gestrichelt = Vorschlag aus den Fotos. Verschieben mit dem Finger, an der Wand rastet es ein. Fehlt etwas: unten „+ Möbel hinzufügen“.</p></header>
 <div id="plan"></div>
+<div id="katalog"><div class="kkopf"><input id="suche" type="search" placeholder="Möbel suchen …" autocomplete="off"><button id="kzu">Schließen</button></div><div id="kliste"></div></div>
 <div class="leiste">
   <div class="zeile" id="auswahl">
     <span class="name" id="selname"></span>
@@ -202,18 +281,7 @@ button.weg{color:#b3261e;border-color:#e8b4b0}
 "use strict";
 const S = new URLSearchParams(location.search).get("s") || "";
 const BASIS = location.pathname.replace(/\/$/, "");
-const MASSE = {wc:[.38,.6,.4],waschbecken:[.6,.45,.85],dusche:[.9,.9,2],badewanne:[1.7,.75,.6],waschmaschine:[.6,.6,.85],
- heizkoerper:[.8,.1,.6],schrank:[1,.6,2],regal:[.8,.35,1.8],kommode:[1,.45,.85],bett:[1.6,2.05,.5],sofa:[2,.9,.85],sessel:[.85,.85,.9],
- tisch:[1.4,.85,.75],schreibtisch:[1.4,.7,.75],stuhl:[.45,.5,.9],tv:[1.2,.08,.7],kuehlschrank:[.6,.65,1.8],herd:[.6,.6,.9],
- spuele:[.8,.6,.9],pflanze:[.45,.45,1],sonstig:[.6,.6,.85]};
-const REIHE = {bad:["wc","waschbecken","dusche","badewanne","waschmaschine","heizkoerper","schrank","regal"],
- kueche:["kuehlschrank","herd","spuele","schrank","tisch","stuhl","waschmaschine","regal"],
- wohnen:["sofa","sessel","tisch","tv","schrank","regal","kommode","pflanze"],
- schlafen:["bett","schrank","kommode","regal","schreibtisch","stuhl"],
- kinder:["bett","schrank","schreibtisch","stuhl","regal","kommode"],
- buero:["schreibtisch","stuhl","regal","schrank","kommode","sofa"],
- flur:["schrank","kommode","regal","heizkoerper"]};
-let raum, arten, moebel = [], sel = null, svg, welt, H = 0, W = 0, PAD = 0.35, quer = false;
+let raum, arten, katalog = {}, gruppen = [], passend = {}, moebel = [], sel = null, svg, welt, H = 0, W = 0, PAD = 0.35, quer = false;
 
 function el(n, a, kinder) { const e = document.createElementNS("http://www.w3.org/2000/svg", n);
   for (const k in a || {}) e.setAttribute(k, a[k]); (kinder || []).forEach(c => e.appendChild(c)); return e; }
@@ -224,12 +292,12 @@ async function laden() {
   for (;;) {
     const r = await fetch(BASIS + "/daten?s=" + encodeURIComponent(S), {cache: "no-store"});
     const d = await r.json();
-    if (d.fertig) { raum = d.raum; arten = d.arten; break; }
+    if (d.fertig) { raum = d.raum; arten = d.arten; katalog = d.katalog || {}; gruppen = d.gruppen || []; passend = d.passend || {}; break; }
     document.getElementById("warte").textContent = d.fehler ? "Aus der Aufnahme ließ sich kein Grundriss rechnen." : "Die Zeichnung wird gerechnet …";
     await new Promise(z => setTimeout(z, 2000));
   }
   document.getElementById("warte").style.display = "none";
-  moebel = (raum.moebel || []).map(m => ({art: m.art, mitte: [...m.mitte], breite: m.breite, tiefe: m.tiefe,
+  moebel = (raum.moebel || []).map(m => ({art: (m.typ && katalog[m.typ]) ? m.typ : m.art, mitte: [...m.mitte], breite: m.breite, tiefe: m.tiefe,
     hoehe: m.hoehe, drehung: ((Math.round((m.drehung || 0) / 90) * 90) % 360 + 360) % 360,
     vorschlag: !m.gemessen && !m.von_hand, ausschnitt: m.ausschnitt}));
   const xs = raum.umriss.map(p => p[0]), ys = raum.umriss.map(p => p[1]);
@@ -238,15 +306,46 @@ async function laden() {
 }
 
 function palette() {
+  // Leiste: ein Knopf öffnet den Katalog (sortiert, mit Suche)
   const z = document.getElementById("palette"); z.innerHTML = "";
-  const vorne = REIHE[(raum.vorgaben || {}).raumart] || [];
-  const alle = [...vorne, ...Object.keys(arten).filter(a => !vorne.includes(a))];
-  for (const a of alle) { const b = document.createElement("button"); b.textContent = "+ " + arten[a];
-    b.onclick = () => hinzu(a); z.appendChild(b); }
+  const b = document.createElement("button"); b.textContent = "+ Möbel hinzufügen"; b.style.flex = "1";
+  b.onclick = katalogAuf; z.appendChild(b);
+}
+
+function katalogAuf() {
+  const k = document.getElementById("katalog"); k.style.display = "flex";
+  const such = document.getElementById("suche"); such.value = ""; liste(""); such.oninput = () => liste(such.value);
+}
+function katalogZu() { document.getElementById("katalog").style.display = "none"; }
+
+function liste(q) {
+  const box = document.getElementById("kliste"); box.innerHTML = "";
+  q = q.trim().toLowerCase();
+  const nach = (a, b) => katalog[a][0].localeCompare(katalog[b][0], "de");
+  const treffer = t => !q || katalog[t][0].toLowerCase().includes(q) || t.includes(q);
+  const abschnitte = [];
+  const vorne = (passend[(raum.vorgaben || {}).raumart] || []).filter(t => katalog[t]);
+  if (vorne.length && !q) abschnitte.push(["Passt zum Raum", vorne]);
+  for (const g of gruppen) abschnitte.push([g, Object.keys(katalog).filter(t => katalog[t][1] === g && t !== "sonstig").sort(nach)]);
+  abschnitte.push(["", ["sonstig"]]);
+  let n = 0;
+  for (const [titel, typen] of abschnitte) {
+    const da = typen.filter(treffer); if (!da.length) continue;
+    if (titel) { const h = document.createElement("div"); h.className = "kgruppe"; h.textContent = titel; box.appendChild(h); }
+    const raster = document.createElement("div"); raster.className = "kraster";
+    for (const t of da) { const [name, , b, tf] = katalog[t]; n++;
+      const k = document.createElement("button"); k.className = "kkarte";
+      k.innerHTML = `<b></b><small>${Math.round(b * 100)} × ${Math.round(tf * 100)} cm</small>`;
+      k.querySelector("b").textContent = name;
+      k.onclick = () => { katalogZu(); hinzu(t); }; raster.appendChild(k); }
+    box.appendChild(raster);
+  }
+  if (!n) { const l = document.createElement("p"); l.className = "hilfe"; l.textContent = "Nichts gefunden – nimm „Sonstiges“ und stell die Maße ein."; box.appendChild(l); }
 }
 
 function hinzu(art) {
-  const [b, t, h] = MASSE[art] || MASSE.sonstig;
+  const e = katalog[art] || katalog.sonstig || ["", "", .6, .6, .85];
+  const [b, t, h] = [e[2], e[3], e[4]];
   const c = schwerpunkt();
   const m = {art, mitte: [c[0], c[1]], breite: b, tiefe: t, hoehe: h, drehung: 0, vorschlag: false};
   einrasten(m); moebel.push(m); sel = m; zeichnen();
@@ -387,7 +486,7 @@ document.getElementById("speichern").onclick = async () => {
   const b = document.getElementById("speichern"); b.disabled = true; b.textContent = "Wird übernommen …";
   try {
     const r = await fetch(BASIS + "/moebel?s=" + encodeURIComponent(S), {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({moebel: moebel.map(m => ({art: m.art, mitte: m.mitte, breite: m.breite, tiefe: m.tiefe, hoehe: m.hoehe, drehung: m.drehung, ausschnitt: m.ausschnitt}))})});
+      body: JSON.stringify({moebel: moebel.map(m => ({art: m.art, typ: m.art, mitte: m.mitte, breite: m.breite, tiefe: m.tiefe, hoehe: m.hoehe, drehung: m.drehung, ausschnitt: m.ausschnitt}))})});
     if (!r.ok) throw new Error(r.status);
     document.getElementById("fertig").style.display = "flex";
     // In der App-WebView: Bescheid geben, damit sie den Schritt schliessen kann
@@ -403,6 +502,7 @@ document.getElementById("dreid").onclick = async () => {
     b.style.display = d.gut ? "none" : ""; b.disabled = false; b.textContent = "3D generieren";
   } catch (e) { b.disabled = false; b.textContent = "Nochmal versuchen – 3D generieren"; }
 };
+document.getElementById("kzu").onclick = katalogZu;
 laden();
 </script></body></html>
 """
