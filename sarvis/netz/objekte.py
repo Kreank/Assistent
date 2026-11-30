@@ -97,17 +97,23 @@ async def melden(anfrage: web.Request) -> web.Response:
         d = await anfrage.json()
     except Exception:
         return web.json_response({"fehler": "kein JSON"}, status=400)
+    if not isinstance(d, dict) or not isinstance(d.get("blaetter") or [], list):
+        return web.json_response({"fehler": "Form stimmt nicht"}, status=400)
     from .. import anzeige as anzeige_modul
     from . import begleiter, blaetter
     from pathlib import Path
 
     kennungen = []
     gezeigt = []
-    for b in d.get("blaetter") or []:
-        pfad = Path(str(b.get("pfad") or ""))
+    for b in [x for x in d.get("blaetter") or [] if isinstance(x, dict)]:
         typ = b.get("typ") if b.get("typ") in ("html", "pdf") else None
-        # nur Dateien aus dem Datenordner des Dienstes
-        if not typ or not str(pfad).startswith("/srv/data/objekte/") or not pfad.is_file():
+        try:
+            # aufgeloest (.. und Symlinks), nur Dateien aus dem Datenordner des Dienstes
+            pfad = Path(str(b.get("pfad") or "")).resolve()
+            drin = pfad.is_relative_to(Path("/srv/data/objekte").resolve())
+        except (OSError, ValueError):
+            drin = False
+        if not typ or not drin or not pfad.is_file():
             kennungen.append("")
             continue
         titel, datei = str(b.get("titel") or ""), str(b.get("datei") or "")
@@ -135,7 +141,7 @@ async def melden(anfrage: web.Request) -> web.Response:
             else:
                 sicht.blatt(k, sorte="datei", titel=titel, adresse=blaetter.adresse(k),
                             datei=datei, bytes_=pfad.stat().st_size, extra=extra or None)
-        w = d.get("werkstueck") or {}
+        w = d.get("werkstueck") if isinstance(d.get("werkstueck"), dict) else {}
         if w.get("sid"):
             try:
                 from ..werkzeuge import werkraum
