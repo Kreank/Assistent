@@ -49,7 +49,9 @@ async def durchreichen(anfrage: web.Request, wer: str | None = None) -> web.Stre
     kopf["X-Objekte-Schluessel"] = _schluessel()
     kopf["X-Objekte-Basis"] = f"https://{anfrage.host}" if anfrage.host else ""
     if wer:
-        kopf["X-Objekte-Wer"] = wer
+        # Geraetenamen koennen Umlaute haben -- Kopfzeilen vertragen nur ASCII
+        from urllib.parse import quote
+        kopf["X-Objekte-Wer"] = quote(wer)
     ziel = DIENST + anfrage.path_qs
     try:
         async with ClientSession(timeout=ClientTimeout(total=900)) as s:

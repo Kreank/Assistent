@@ -169,13 +169,22 @@ es gibt **keinen** hitTest. Pflicht: `boden` `{"y": Zahl, "quelle": "gestellt|er
 minus Linsenabstand, von der App gerechnet) und ein geschlossener
 `umriss` (≥ 3 Ecken, y = boden.y ± 5 cm). Optional: `decke.punkte` (ein Punkt
 reicht), `oeffnungen[].oben` (Oberkante/Sturz → gemessene Höhe), `referenz`
-`{"kante": i, "laenge_m": x}` (in der App schon eingerechnet → keine Rückfrage),
+`{"kante": i, "laenge_m": x}` (in der App schon eingerechnet → keine Rückfrage, und die Punkte gelten exakt: der Server dreht/verschiebt nur noch, zieht nichts gerade),
 `vorgaben`, `einbauten`. `bilder` darf leer sein. Ampel: grün oder rot, nichts
 dazwischen. Ablauf und Gründe: `AENDERUNG-RAUMSCAN-GRUNDRISS-2026-11-30.md`.
 
 **3D nur auf Wunsch:** `POST /raumscan/<kennung>/3d` (Geräteschlüssel) →
 `{"gut": bool, "text": "…"}`. Gilt für beide Modi; die Raumplan-Seite hat den
 gleichen Knopf (`POST /raumplan/<kennung>/3d?s=`).
+
+### Schritt A: Objekte (seit 30.11.2026)
+
+Optional je Aufnahme: `objekt` `{"id", "geschoss", "wohnung"?}` (Kennungen aus
+`GET /objekte`), `vorgaben.raumname`, und je Öffnung `id` (UUID der App),
+`fuehrt_zu` (`{"raum", "oeffnung"?}` oder `{"aussen": true}`) und `dicke_punkt`
+(Bodenpunkt an der anderen Kante der Laibung → Wanddicke). Der Server setzt daraus
+den Geschossplan zusammen (Gegenprobe über zweite Türen, Überlappung). Ablauf,
+Schnittstelle `/objekte` und Gründe: `AENDERUNG-OBJEKTE-HAUS-2026-11-30.md`.
 
 ### Bildgröße
 

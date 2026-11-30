@@ -102,4 +102,44 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
             protokoll.merken("raum_3d")
         return _ok(d.get("text", "")) if d.get("gut") else _fehler(d.get("text") or "Ging nicht.")
 
-    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen, raum_3d]
+    @tool(
+        "objekt_plan",
+        "Zeigt den zusammengesetzten Plan eines Hauses/einer Wohnung (Geschossplan aus "
+        "mehreren aufgenommenen Räumen, mit Wanddicken, Raumliste, Flächen und Hinweisen, "
+        "wo Räume nicht zusammenpassen). Für 'zeig mir das Erdgeschoss', 'wie groß ist die "
+        "Wohnung', 'welche Häuser habe ich aufgenommen'. Ohne Angaben: das zuletzt "
+        "bearbeitete Objekt, das Geschoss mit den meisten Räumen.",
+        {"type": "object", "properties": {
+            "objekt": {"type": "string", "description": "Name oder Teil des Namens; leer = zuletzt."},
+            "geschoss": {"type": "string", "description": "z. B. 'Erdgeschoss', 'Keller', 'OG'; leer = meiste Räume."},
+        }},
+    )
+    async def objekt_plan(args):
+        try:
+            liste = (await objekte.rufen("GET", "/objekte")).get("objekte") or []
+        except Exception as e:
+            return _fehler(f"Die Raumaufnahme ist gerade nicht erreichbar ({type(e).__name__}).")
+        if not liste:
+            return _fehler("Es ist noch kein Haus und keine Wohnung angelegt.")
+        such = str(args.get("objekt") or "").lower().strip()
+        treffer = [o for o in liste if such and such in o["name"].lower()] or liste[-1:]
+        o = treffer[0]
+        gid = ""
+        gs = str(args.get("geschoss") or "").lower().strip()
+        if gs:
+            for g in o["geschosse"]:
+                if gs in g["name"].lower() or gs.replace("og", "obergeschoss") in g["name"].lower():
+                    gid = g["id"]
+                    break
+        try:
+            d = await objekte.rufen("POST", f"/objekte/{o['id']}/plan", {"geschoss": gid}, zeit=180)
+        except Exception as e:
+            return _fehler(f"Plan ging nicht ({type(e).__name__}).")
+        if not d.get("gut"):
+            return _fehler(d.get("text") or "Plan ging nicht.")
+        kurz = {"objekt": o["name"], "art": o.get("art_name"), "geschoss": d["geschoss"],
+                "raeume": d["raeume"], "flaeche_m2": d["flaeche_m2"], "probleme": d["probleme"],
+                "alle_objekte": [x["name"] for x in liste]}
+        return _ok("Der Plan liegt vor Sascha (Blatt + PDF). " + json.dumps(kurz, ensure_ascii=False))
+
+    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen, raum_3d, objekt_plan]
