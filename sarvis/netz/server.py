@@ -53,7 +53,7 @@ from aiohttp import WSMsgType, web
 
 from .. import config, gespraeche
 from ..werkzeuge import eingang
-from . import blaetter, geraete, raumscan
+from . import blaetter, geraete
 from .fernsicht import Fernsicht
 from .traeger import NetzTraeger, Oberflaeche, als_text
 
@@ -224,24 +224,20 @@ class Endpunkt:
                                   "bytes": len(roh)})
 
     async def _raumscan(self, anfrage: web.Request) -> web.Response:
-        """Raumaufnahme aus der App (seit 29.11.2026), siehe netz/raumscan.py.
+        """Raumaufnahme aus der App -> Dienst "objekte" (seit 30.11.2026 eigenstaendig).
 
-        Eigener Eingang statt /datei: Das Paket ist Rohmaterial fuer den
-        Werkraum und gehoert nicht in Sarvis' Gespraech.
+        Hier nur die Tuer: Geraeteschluessel pruefen und durchreichen.
         """
-        return await raumscan.annehmen(anfrage, self._wer,
-                                       config.DATEN / "raumscan")
-
-    async def _raumscan_3d(self, anfrage: web.Request) -> web.Response:
-        """Knopf „3D generieren“ in der App (seit 30.11.2026): 3D nur auf Wunsch."""
-        if await self._wer(anfrage) is None:
+        name = await self._wer(anfrage)
+        if name is None:
             return web.json_response({"fehler": "kein Zugang"}, status=401)
-        kennung = anfrage.match_info["kennung"]
-        if not re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{6}", kennung):
-            return web.json_response({"fehler": "unbekannt"}, status=404)
-        from ..raum import ablauf
-        gut, text = await ablauf.dreid_starten(kennung)
-        return web.json_response({"gut": gut, "text": text}, status=200 if gut else 404)
+        from . import objekte
+        return await objekte.durchreichen(anfrage, name)
+
+    async def _raumplan(self, anfrage: web.Request) -> web.Response:
+        """Einzeichnen-Seite: eigener Link-Schluessel, den prueft der Dienst."""
+        from . import objekte
+        return await objekte.durchreichen(anfrage)
 
     async def _dateien(self, anfrage: web.Request) -> web.Response:
         """Was es fuer die App zum Herunterladen gibt -- und was sie schickte.
@@ -898,13 +894,15 @@ class Endpunkt:
         app.router.add_get("/leben", self._leben)
         app.router.add_post("/datei", self._datei)
         app.router.add_post("/raumscan", self._raumscan)
-        app.router.add_post("/raumscan/{kennung}/3d", self._raumscan_3d)
-        # Schritt 5: Moebel im fertigen Grundriss einzeichnen (Zugang per Schluessel im Link)
-        from ..raum import einrichten
-        app.router.add_get("/raumplan/{kennung}", einrichten.seite)
-        app.router.add_get("/raumplan/{kennung}/daten", einrichten.daten)
-        app.router.add_post("/raumplan/{kennung}/moebel", einrichten.speichern)
-        app.router.add_post("/raumplan/{kennung}/3d", einrichten.dreid)
+        app.router.add_post("/raumscan/{kennung}/3d", self._raumscan)
+        # Einzeichnen-Seite des Dienstes "objekte" (Zugang per Schluessel im Link)
+        app.router.add_get("/raumplan/{kennung}", self._raumplan)
+        app.router.add_get("/raumplan/{kennung}/daten", self._raumplan)
+        app.router.add_post("/raumplan/{kennung}/moebel", self._raumplan)
+        app.router.add_post("/raumplan/{kennung}/3d", self._raumplan)
+        # Rueckkanal des Dienstes (nur 127.0.0.1 + Schluessel)
+        from . import objekte as objekte_bruecke
+        app.router.add_post("/intern/objekte/melden", objekte_bruecke.melden)
         app.router.add_get("/dateien", self._dateien)
         app.router.add_get("/faeden", self._faeden)
         app.router.add_get("/verlauf", self._verlauf)
@@ -976,6 +974,4 @@ async def starten(endpunkt: Endpunkt, traeger: NetzTraeger,
     seite = web.TCPSite(runner, "127.0.0.1", hafen)
     await seite.start()
     log.info("Endpunkt hört auf 127.0.0.1:%d", hafen)
-    from ..raum import ablauf as raum_ablauf
-    raum_ablauf.nachholen()
     return runner

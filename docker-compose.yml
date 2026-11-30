@@ -144,6 +144,11 @@ services:
       # os.replace aus, ein Datei-Bind saehe ewig den ersten Stand.
       - /srv/data/waechter:/srv/data/waechter:ro
 
+      # Der Dienst "objekte" (Raumaufnahme, seit 30.11.2026 eigenstaendig) --
+      # nur lesend: Sarvis legt dessen Zeichnungen und PDFs als Blaetter hin
+      # (netz/objekte.py), gerechnet und geschrieben wird dort.
+      - /srv/data/objekte:/srv/data/objekte:ro
+
       # Die Anmeldung der Claude-Code-CLI. Kommt von aussen (einmalig
       # `docker compose run --rm sarvis claude` und dann anmelden) und
       # muss einen Neubau ueberleben.

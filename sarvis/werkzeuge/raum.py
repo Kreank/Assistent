@@ -1,18 +1,19 @@
 """Raumscan-Werkzeuge fuer Sarvis (seit 29.11.2026).
 
-Der Ablauf selbst laeuft ohne Sarvis' Zutun (sarvis/raum/ablauf.py): Paket
-kommt an -> Grundriss -> Blatt + Frage nach dem Referenzmass; 3D nur auf Wunsch (raum_3d).
-Sarvis braucht nur zwei Handgriffe:
+Seit 30.11.2026 rechnet der eigene Dienst "objekte" (/srv/storage/projects/objekte,
+127.0.0.1:9800). Sarvis ist nur noch Stimme und Bildschirm: diese Werkzeuge
+rufen den Dienst, der Dienst meldet sich ueber netz/objekte.py zurueck.
 
   raum_referenzmass  Sascha nennt das echte Mass ("die Wand ist 4,15")
-                     oder bestaetigt es ("stimmt")
   raum_zeigen        die letzte Zeichnung wieder hinlegen
+  raum_neu_rechnen   noch einmal rechnen
+  raum_3d            3D nur auf Wunsch
 """
 import json
 
 from claude_agent_sdk import tool
 
-from ..raum import ablauf
+from ..netz import objekte
 
 
 def _ok(text: str) -> dict:
@@ -23,8 +24,15 @@ def _fehler(text: str) -> dict:
     return {"content": [{"type": "text", "text": text}], "is_error": True}
 
 
+async def _aktion(aktion: str, daten: dict | None = None) -> dict:
+    try:
+        return await objekte.rufen("POST", f"/api/raum/{aktion}", daten or {}, zeit=120)
+    except Exception as e:
+        return {"gut": False, "text": f"Die Raumaufnahme ist gerade nicht erreichbar ({type(e).__name__})."}
+
+
 def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
-    ablauf.einrichten(sagen=sagen, melden=melden)
+    objekte.einrichten(sagen=sagen, melden=melden)
 
     @tool(
         "raum_referenzmass",
@@ -44,7 +52,7 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
             mass = float(args.get("mass_m"))
         except (TypeError, ValueError):
             return _fehler("Ich brauche das Maß als Zahl in Metern.")
-        text = await ablauf.referenzmass(mass, str(args.get("wand") or ""))
+        text = (await _aktion("referenzmass", {"mass_m": mass, "wand": str(args.get("wand") or "")})).get("text", "")
         if protokoll is not None:
             protokoll.merken(f"raum_referenzmass: {mass} m")
         return _ok(text)
@@ -57,20 +65,16 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
         {"type": "object", "properties": {}},
     )
     async def raum_zeigen(args):
-        kennung = ablauf.zuletzt()
-        if not kennung:
-            return _fehler("Es gibt noch keinen aufgenommenen Raum.")
-        try:
-            raum = json.loads((ablauf.ordner(kennung) / "raum" / "raum.json").read_text())
-        except (OSError, ValueError):
-            return _fehler("Zu diesem Raum gibt es noch keine Zeichnung.")
-        offen = await ablauf._blatt_zeigen(kennung, raum, "")
+        d = await _aktion("zeigen")
+        if not d.get("gut"):
+            return _fehler(d.get("text") or "Es gibt noch keinen aufgenommenen Raum.")
+        raum = d["raum"]
         kurz = {k: raum[k] for k in ("raumhoehe", "waende", "oeffnungen")}
-        kurz["moebel"] = [{k: m[k] for k in ("art", "breite", "tiefe", "hoehe", "gemessen")}
+        kurz["moebel"] = [{k: m.get(k) for k in ("art", "name", "breite", "tiefe", "hoehe", "gemessen")}
                           for m in raum["moebel"]]
         kurz["bauteile"] = [{k: b.get(k) for k in ("art", "breite", "tiefe", "hoehe")}
                             for b in raum.get("bauteile") or []]
-        return _ok(("Die Zeichnung liegt vor Sascha. " if offen else "Gerade sieht niemand zu. ")
+        return _ok(("Die Zeichnung liegt vor Sascha. " if d.get("offen") else "Gerade sieht niemand zu. ")
                    + "Maße (Meter, gemessen=false heißt geschätzt): "
                    + json.dumps(kurz, ensure_ascii=False))
 
@@ -82,11 +86,8 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
         {"type": "object", "properties": {}},
     )
     async def raum_neu_rechnen(args):
-        kennung = ablauf.zuletzt()
-        if not kennung:
-            return _fehler("Es gibt noch keinen aufgenommenen Raum.")
-        ablauf.starten(kennung)
-        return _ok("Läuft. Die neue Zeichnung kommt in wenigen Sekunden von selbst.")
+        d = await _aktion("neu")
+        return _ok(d["text"]) if d.get("gut") else _fehler(d.get("text") or "Ging nicht.")
 
     @tool(
         "raum_3d",
@@ -96,9 +97,9 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
         {"type": "object", "properties": {}},
     )
     async def raum_3d(args):
-        gut, text = await ablauf.dreid_starten()
-        if protokoll is not None and gut:
+        d = await _aktion("3d")
+        if protokoll is not None and d.get("gut"):
             protokoll.merken("raum_3d")
-        return _ok(text) if gut else _fehler(text)
+        return _ok(d.get("text", "")) if d.get("gut") else _fehler(d.get("text") or "Ging nicht.")
 
     return [raum_referenzmass, raum_zeigen, raum_neu_rechnen, raum_3d]
