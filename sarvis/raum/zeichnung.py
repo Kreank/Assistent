@@ -199,7 +199,8 @@ def svg(raum: dict, breite_px: int = 480) -> str:
         lx, ly = P(ax + ux * (s0 + s1) / 2 + nx * 0.22, ay + uy * (s0 + s1) / 2 + ny * 0.22)
         etikett = {"tuer": "Tür ", "fenster": "Fenster ", "fensterfront": "Fensterfront ",
                    "durchgang": "Durchgang ", "durchreiche": "Durchreiche "}.get(o["art"], "Öffnung ") + \
-                  ("" if o.get("gemessen") else "ca. ") + _cm(o["breite"]) + \
+                  (o["norm"] if o.get("art") == "tuer" and o.get("norm") else
+                   ("" if o.get("gemessen") else "ca. ") + _cm(o["breite"])) + \
                   (f' · Laibung {_cm(o["laibung"])}' if o.get("laibung") else "")
         teile.append(f'<text x="{lx:.1f}" y="{ly + 4:.1f}" text-anchor="middle" font-size="12" '
                      f'fill="#3a4a5a">{html.escape(etikett)}</text>')

@@ -188,7 +188,7 @@ def main():
         pkt.append(welt([0.04, 0, 0.03]).tolist())     # zurueck am Start
         m["umriss"] = {"geschlossen": True, "punkte": pkt}
         m["oeffnungen"] = [
-            {"art": "tuer", "links": welt([0.9, 0, 0]).tolist(), "rechts": welt([1.79, 0, 0]).tolist()},
+            {"art": "tuer", "links": welt([0.9, 0, 0]).tolist(), "rechts": welt([1.71, 0, 0]).tolist()},  # lichte 81 = 86er
             {"art": "fensterfront", "links": welt([RAUM[0], 0, 0.5]).tolist(),
              "rechts": welt([RAUM[0], 0, 2.5]).tolist()},
             {"art": "fenster", "links": welt([1.5, 0.9, RAUM[1]]).tolist(),

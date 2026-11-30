@@ -1497,6 +1497,26 @@ def _auf_wand(plan, waende, pos):
     return beste
 
 
+# Normmasse (30.11.2026, Sascha: "Tueren haben ein festes Mass"). Gemessen wird
+# die lichte Breite im Rahmen. DIN 18101: Tuerblatt -> lichtes Zargendurchgangsmass.
+TUER_NORM = [("61er", 0.559), ("73er", 0.684), ("86er", 0.809), ("98er", 0.934), ("111er", 1.059)]
+TUER_NORM_HOEHE = [1.972, 2.097]          # lichte Hoehe fuer Tuerblatt 1985 / 2110
+NORM_TOLERANZ = 0.06
+FENSTER_RASTER = 0.125                     # oktametrisch (DIN 4172), Rohbau-Fenstermasse
+FENSTER_TOLERANZ = 0.03
+
+
+def tuer_norm(breite):
+    """(name, lichte Breite) der naechsten Normtuer, wenn sie nah genug liegt."""
+    name, b = min(TUER_NORM, key=lambda t: abs(t[1] - breite))
+    return (name, b) if abs(b - breite) <= NORM_TOLERANZ else (None, None)
+
+
+def _raster(wert, raster=FENSTER_RASTER, toleranz=FENSTER_TOLERANZ):
+    r = round(wert / raster) * raster
+    return (r, True) if abs(r - wert) <= toleranz else (wert, False)
+
+
 def oeffnungen_paare(paket, plan, waende, raumhoehe):
     """manifest.oeffnungen: je Oeffnung linke + rechte Kante (+ optional unten)."""
     aus = []
@@ -1529,10 +1549,30 @@ def oeffnungen_paare(paket, plan, waende, raumhoehe):
             h_o = float(plan.hoehe(np.array(o["oben"], float)))
             if brust + 0.3 < h_o <= raumhoehe + 0.02:
                 hoehe, hoehe_gem = round(min(h_o, raumhoehe) - brust, 2), True
-        eintrag = {"art": art, "wand": l[1]["id"], "abstand": round(p1, 2),
+        norm = None
+        if art == "tuer":
+            # auf die naechste Normtuer einrasten, Mitte bleibt
+            norm, nb = tuer_norm(p2 - p1)
+            if norm:
+                mitte = min(max((p1 + p2) / 2, nb / 2), max(l[1]["laenge"] - nb / 2, nb / 2))
+                p1, p2 = mitte - nb / 2, mitte + nb / 2
+                ziel = min(TUER_NORM_HOEHE, key=lambda h: abs(h - hoehe))
+                if not hoehe_gem or abs(ziel - hoehe) <= NORM_TOLERANZ:
+                    hoehe = ziel
+        elif art in ("fenster", "fensterfront", "durchreiche"):
+            nb, ok = _raster(p2 - p1)
+            if ok:
+                mitte = (p1 + p2) / 2
+                p1, p2 = mitte - nb / 2, mitte + nb / 2
+                norm = "raster"
+            if hoehe_gem and art != "fensterfront":
+                hoehe = _raster(hoehe)[0]
+        eintrag = {"art": art, "wand": l[1]["id"], "abstand": round(max(p1, 0.0), 2),
                    "breite": round(p2 - p1, 2), "hoehe": round(hoehe, 2),
                    "bruestung": round(brust, 2), "gemessen": True,
                    "bruestung_gemessen": gemessen_bru, "hoehe_gemessen": hoehe_gem}
+        if norm:
+            eintrag["norm"] = norm
         if o.get("_laibung"):
             eintrag["laibung"] = o["_laibung"]
         aus.append(eintrag)
@@ -2383,7 +2423,7 @@ def skalieren(raum: dict, faktor: float) -> dict:
         w["laenge"] = round(w["laenge"] * faktor, 2)
     for o in r["oeffnungen"]:
         o["abstand"] = round(o["abstand"] * faktor, 2)
-        if o.get("gemessen"):
+        if o.get("gemessen") and not o.get("norm"):
             o["breite"] = round(o["breite"] * faktor, 2)
     for m in r["moebel"]:
         m["mitte"] = [round(v * faktor, 2) for v in m["mitte"]]
