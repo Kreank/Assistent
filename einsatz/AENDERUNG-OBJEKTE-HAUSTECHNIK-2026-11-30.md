@@ -56,6 +56,13 @@ Raumplan, Geschossplan und Strangschema von selbst über Sarvis.
 | `GET /objekte` | wie bisher, je Raum zusätzlich `einrichten_url`, `technik_url`, `technik`, je Objekt zusätzlich `straenge` |
 | `POST /objekte/<id>/straenge` | `{"gut", "straenge", "anschluesse", "ohne_strang": [{"raum","geschoss_name"}], "zuordnung": {"H1": {"strang", "durch":[…], "teile":[{"geschoss_name","wohnung","raum","typ","art","name"}], "absperrung":[…]}}}`, dazu das Strangschema als Blatt + PDF über Sarvis |
 
+| `GET /objekte` | zusätzlich `lose_raeume: [{"kennung","name","flaeche_m2","aufgenommen"}]` = aufgenommene Räume ohne Objekt |
+| `POST /objekte/<id>/raum` `{"kennung","geschoss","wohnung"?}` | schon aufgenommenen Raum diesem Objekt/Geschoss zuordnen oder umhängen (falsches Geschoss korrigieren); Raum wird neu gerechnet, Pläne kommen über Sarvis |
+
+**Nachträglich zuordnen:** In der Objektansicht einen Abschnitt „Ohne Objekt“ (aus `lose_raeume`)
+mit „Hier zuordnen → Geschoss wählen“ anbieten, und je Raum im Objekt „Geschoss ändern“. So
+landen auch ältere Aufnahmen (z. B. Saschas Flur vom 30.11.) im Haus, ohne neu aufzunehmen.
+
 Sascha kann auch einfach fragen, etwa „Wer hängt an W2?“ oder „Wer hat kein Wasser,
 wenn ich H1 absperre?“. Sarvis antwortet dann mit dem Werkzeug `objekt_straenge`.
 
