@@ -255,7 +255,11 @@ def blatt(raum: dict, frage: str = "", druck: bool = False) -> str:
         massstab = f'<p class="klein">Nach deinem Referenzmaß nachgerechnet (Faktor {raum["massstab"]:.3f}).</p>'
     frage_html = f'<div class="frage">{html.escape(frage)}</div>' if frage and not druck else ""
     druck_css = ("@page{size:A4;margin:12mm}main{max-width:none;padding:0}"
-                 ".blatt{max-width:none;border:none;padding:0}tr{break-inside:avoid}") if druck else ""
+                 ".blatt{max-width:none;border:none;padding:0;break-inside:avoid}"
+                 # Zeichnung muss unter die Kopfzeile auf Seite 1 passen (Flur 30.11.:
+                 # hoher Raum -> Seite 1 leer, Plan auf Seite 2)
+                 ".blatt svg{display:block;width:auto;max-width:100%;height:auto;max-height:228mm;margin:0 auto}"
+                 "tr{break-inside:avoid}") if druck else ""
     g = raum.get("guete") or {}
     guete_txt = ""
     if g.get("waende_getippt"):

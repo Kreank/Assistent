@@ -283,6 +283,22 @@ def _aufraeumen() -> None:
         pass
 
 
+def _veraltet(eltern: dict, f: dict) -> bool:
+    """Wurde die Datei hinter dem Blatt neu geschrieben (Raumscan rechnet unter
+    derselben Kennung neu), ist das Vorschaubild alt (Flur 30.11.: Karte zeigte
+    noch die Dusche)."""
+    try:
+        quelle = Path(eltern.get("pfad") or "").stat().st_mtime
+    except OSError:
+        return False
+    k = str(f.get("vorschau") or "").rsplit("/", 1)[-1]
+    e = blaetter._laden().get(k) if k else None
+    try:
+        return isinstance(e, dict) and Path(e.get("pfad") or "").stat().st_mtime < quelle
+    except OSError:
+        return True
+
+
 def auffrischen(kennung: str) -> dict:
     """Fuer POST /ablage/oeffnen: Begleitfelder eines wieder geoeffneten
     Dokuments mitverlaengern -- oder neu bauen, wenn ein Unterblatt
@@ -291,7 +307,7 @@ def auffrischen(kennung: str) -> dict:
     eltern = blaetter.nachsehen(kennung)
     if not eltern:
         return {}
-    if not f:
+    if not f or _veraltet(eltern, f):
         return anreichern(kennung)
     for feld in ("pdf", "vorschau"):
         if feld not in f:

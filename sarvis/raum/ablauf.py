@@ -181,15 +181,24 @@ async def _blatt_zeigen(kennung: str, raum: dict, frage: str) -> bool:
                 _zustand_schreiben(kennung, pdf_blatt=pdf_bk)
     except Exception:
         log.exception("Raumscan %s: PDF", kennung)
+    # Vorschaubilder der Karten neu bauen: dieselbe Kennung, neuer Inhalt
+    from ..netz import begleiter
+    extra, extra_pdf = {}, {}
+    try:
+        extra = await asyncio.to_thread(begleiter.anreichern, bk)
+        if pdf_bk:
+            extra_pdf = await asyncio.to_thread(begleiter.anreichern, pdf_bk)
+    except Exception as e:
+        log.warning("Raumscan %s: Vorschaubild: %s", kennung, e)
     sicht = anzeige_modul.aktuelle()
     if not sicht.ueber_netz():
         return False
     sicht.blatt(bk, sorte="html", titel=titel, adresse=blaetter.adresse(bk),
-                bytes_=pfad.stat().st_size)
+                bytes_=pfad.stat().st_size, extra=extra or None)
     if pdf_bk:
         sicht.blatt(pdf_bk, sorte="datei", titel=titel + " (PDF)",
                     adresse=blaetter.adresse(pdf_bk), datei=f"Grundriss {kennung[:13]}.pdf",
-                    bytes_=pdf.stat().st_size)
+                    bytes_=pdf.stat().st_size, extra=extra_pdf or None)
     draht = sicht.draht()
     return bool(draht and draht.wie_viele())
 
