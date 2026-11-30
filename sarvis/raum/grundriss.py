@@ -866,13 +866,28 @@ def _ohne_gerade(poly):
     return np.array(aus)
 
 
-def bauteile_aus_umriss(umriss, min_tiefe=None):
+def _tuer_am_knick(kanten, paare, abstand=0.2) -> bool:
+    """Sitzt eine Oeffnung genau auf einem der Wandstuecke `kanten` (beide
+    Oeffnungskanten an dessen Enden)? Dann ist der Knick ein echter Wandversatz
+    mit Tuer -- eine Tuernische, kein Schacht (Flur 30.11.). Eine Oeffnung nur
+    NEBEN dem Knick (Fensterfront neben Eckschacht) zaehlt nicht."""
+    for p, q in kanten:
+        for l, r in paare:
+            if ((np.linalg.norm(l - p) < abstand and np.linalg.norm(r - q) < abstand) or
+                    (np.linalg.norm(l - q) < abstand and np.linalg.norm(r - p) < abstand)):
+                return True
+    return False
+
+
+def bauteile_aus_umriss(umriss, min_tiefe=None, oeffnungen_xy=()):
     """Kleine rechteckige Knicke im Umriss -> gerade Wand + Bauteil.
 
     Ecke mit einem einspringenden Punkt = Schacht in der Ecke; zwei
     einspringende Punkte hintereinander mitten an einer Wand = Vorsprung.
     Rueckgabe (umriss, [bauteil, ...]) mit Bauteilen als Rechteck
-    (x0, y0, x1, y1, art)."""
+    (x0, y0, x1, y1, art). Knicke mit einer Oeffnungskante an einer ihrer
+    Ecken bleiben, wie getippt (Wandversatz mit Tuer)."""
+    paare = [(np.asarray(l, float), np.asarray(r, float)) for l, r in oeffnungen_xy]
     min_tiefe = BAUTEIL_MIN if min_tiefe is None else min_tiefe
     poly = _gegen_uhrzeiger(np.array(umriss, float))
     teile = []
@@ -888,7 +903,9 @@ def bauteile_aus_umriss(umriss, min_tiefe=None):
             v0, v, v1 = poly[k - 1], poly[k], poly[(k + 1) % n]
             if konvex[k - 1] and konvex[(k + 1) % n]:
                 a, b = np.linalg.norm(v - v0), np.linalg.norm(v1 - v)
-                if min(a, b) <= BAUTEIL_TIEFE_MAX and max(a, b) <= BAUTEIL_BREITE_MAX:
+                if (min(a, b) <= BAUTEIL_TIEFE_MAX and max(a, b) <= BAUTEIL_BREITE_MAX
+                        and not (min(a, b) >= min_tiefe and _tuer_am_knick(
+                            ((poly[k - 2], v0), (v0, v), (v, v1), (v1, poly[(k + 2) % n])), paare))):
                     w = v0 + (v1 - v)
                     ecken = np.array([v0, v, v1, w])
                     poly = np.array([w if j == k else q for j, q in enumerate(poly)])
@@ -901,7 +918,8 @@ def bauteile_aus_umriss(umriss, min_tiefe=None):
                 v2 = poly[(k2 + 1) % n]
                 d1, d2 = np.linalg.norm(v - v0), np.linalg.norm(v2 - v1)
                 breite = np.linalg.norm(v1 - v)
-                if abs(d1 - d2) < 0.12 and d1 <= BAUTEIL_TIEFE_MAX and breite <= BAUTEIL_BREITE_MAX:
+                if (abs(d1 - d2) < 0.12 and d1 <= BAUTEIL_TIEFE_MAX and breite <= BAUTEIL_BREITE_MAX
+                        and not (d1 >= min_tiefe and _tuer_am_knick(((v, v1),), paare))):
                     ecken = np.array([v0, v, v1, v2])
                     # Wand links und rechts vom Vorsprung auf eine Linie bringen
                     # (beide Seiten getrennt gemessen, oft ein paar cm Versatz)
@@ -2231,7 +2249,9 @@ def rechnen(paket_pfad: Path, ausgabe: Path, kennung: str = "") -> dict:
     # Wurden auch die Waende von Hand getippt, hat der Mensch Schacht und
     # Vorsprung im Umriss gezeigt: auch flache (ab 4 cm) sind dann echt
     von_hand = quelle == "umfahren" and any(w.get("punkte") for w in paket.m.get("waende") or [])
-    umriss, bauteil_rechtecke = bauteile_aus_umriss(umriss, 0.04 if von_hand else None)
+    oeff_xy = [tuple(plan.nach_plan(np.array([o["links"], o["rechts"]], float)))
+               for o in paket.m.get("oeffnungen") or [] if o.get("links") and o.get("rechts")]
+    umriss, bauteil_rechtecke = bauteile_aus_umriss(umriss, 0.04 if von_hand else None, oeff_xy)
     # Ursprung links unten
     versatz = umriss.min(0)
     plan.versatz = versatz

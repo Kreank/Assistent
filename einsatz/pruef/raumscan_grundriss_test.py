@@ -43,7 +43,26 @@ def paket(referenz=False) -> bytes:
     return b.getvalue()
 
 
+def versatz() -> bytes:
+    """Flur 30.11.: rechte Wand springt 22 cm hinaus, 83 cm mit Tuer, 22 cm zurueck,
+    noch 58 cm bis zur Ecke. Soll: Umriss wie getippt, KEIN Schacht."""
+    pv = [(0, 0), (1.2, 0), (1.2, 0.58), (1.42, 0.58), (1.42, 1.41), (1.2, 1.41), (1.2, 3.55), (0, 3.55)]
+    m = {"format": "raumscan/1", "modus": "grundriss", "boden": {"y": BY, "quelle": "gestellt"},
+         "umriss": {"geschlossen": True, "punkte": [welt(x, z, rauschen=0.005) for x, z in pv]},
+         "oeffnungen": [{"art": "tuer", "links": welt(1.42, 0.58), "rechts": welt(1.42, 1.41)}],
+         "bilder": []}
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("manifest.json", json.dumps(m))
+    return b.getvalue()
+
+
 if __name__ == "__main__":
+    v = Path("/tmp/pruef/versatz"); v.mkdir(parents=True, exist_ok=True)
+    (v / "paket.zip").write_bytes(versatz())
+    rv = g.rechnen(v / "paket.zip", v / "out", "versatz")
+    print("Versatz:", [w["laenge"] for w in rv["waende"]], "Bauteile:", [b["art"] for b in rv["bauteile"]],
+          "Soll 8 Wände (1,20/0,58/0,22/0,83/0,22/2,14/1,20/3,55), keine Bauteile")
     aus = Path("/tmp/pruef/grundriss"); aus.mkdir(parents=True, exist_ok=True)
     (aus / "paket.zip").write_bytes(paket("--referenz" in sys.argv))
     print("Prüfung:", json.dumps(raumscan.pruefen(aus / "paket.zip"), ensure_ascii=False))
