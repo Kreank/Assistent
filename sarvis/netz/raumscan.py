@@ -260,7 +260,7 @@ def _grundriss_pruefen(m: dict, fehler: list, zahlen: dict) -> dict:
     zahlen["modus"] = "grundriss"
     boden = m.get("boden") or {}
     if not isinstance(boden.get("y"), (int, float)):
-        fehler.append("boden.y fehlt (Handy auf den Boden legen).")
+        fehler.append("boden.y fehlt (Bodenhöhe festlegen).")
     umriss = m.get("umriss") or {}
     pk = umriss.get("punkte") or []
     if not umriss.get("geschlossen") or len(pk) < 3:

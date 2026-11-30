@@ -164,8 +164,9 @@ ZIP darf `STORED` (JPEG komprimiert eh nicht) oder `DEFLATED` sein.
 
 `"modus": "grundriss"` = keine Fotos, keine Tiefe, keine Ebenen. Die App schneidet
 jeden Tipp rechnerisch mit dem aufgelegten Boden bzw. der Wandebene aus dem Umriss,
-es gibt **keinen** hitTest. Pflicht: `boden` `{"y": Zahl, "quelle": "aufgelegt"}`
-(Kamera-y, während das Handy flach auf dem Boden lag) und ein geschlossener
+es gibt **keinen** hitTest. Pflicht: `boden` `{"y": Zahl, "quelle": "gestellt|erkannt"}`
+(Bodenhöhe in Weltkoordinaten; „gestellt“ = Handy hochkant auf dem Boden, Kamera-y
+minus Linsenabstand, von der App gerechnet) und ein geschlossener
 `umriss` (≥ 3 Ecken, y = boden.y ± 5 cm). Optional: `decke.punkte` (ein Punkt
 reicht), `oeffnungen[].oben` (Oberkante/Sturz → gemessene Höhe), `referenz`
 `{"kante": i, "laenge_m": x}` (in der App schon eingerechnet → keine Rückfrage),

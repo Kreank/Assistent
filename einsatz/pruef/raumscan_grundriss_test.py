@@ -27,7 +27,7 @@ def paket(referenz=False) -> bytes:
     m = {"format": "raumscan/1", "modus": "grundriss",
          "geraet": {"modell": "Prüfstand"}, "aufnahme": {"start": "2026-11-30T12:00:00+01:00"},
          "vorgaben": {"raumart": "wohnen", "gebaeude": "neubau", "waende": "gerade", "decke_abgehaengt": False},
-         "boden": {"y": BY, "quelle": "aufgelegt"},
+         "boden": {"y": BY, "quelle": "gestellt"},
          "umriss": {"geschlossen": True, "punkte": [welt(x, z) for x, z in poly]},
          "decke": {"punkte": [welt(0, 0, 2.48)]},
          "oeffnungen": [

@@ -210,10 +210,10 @@ def punktwolke(paket: Paket, schritt: int = 2, hoechstens: int = 120):
 # --- Schritt 1: Boden --------------------------------------------------------
 
 def boden_finden(paket: Paket, wolke):
-    # Grundriss-Modus (30.11.): Handy lag auf dem Boden -- das ist exakt
+    # Grundriss-Modus (30.11.): Bodenhoehe kommt fest aus der App (Handy hochkant gestellt)
     b = paket.m.get("boden") or {}
     if isinstance(b.get("y"), (int, float)):
-        return float(b["y"]), "aufgelegt"
+        return float(b["y"]), str(b.get("quelle") or "app")
     ebenen = [e for e in paket.m.get("ebenen") or [] if e.get("art") == "boden"]
     if ebenen:
         groesste = max(ebenen, key=lambda e: float(e.get("flaeche_m2") or 0))

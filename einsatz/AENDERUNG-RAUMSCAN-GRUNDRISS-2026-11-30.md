@@ -11,6 +11,13 @@ alles selbst, und ein sauberer Grundriss ist das Einzige, was zählt. 3D gibt es
 nur noch auf Knopfdruck.
 
 ## Grundsatz: keinerlei Flächenerkennung, kein hitTest
+(Korrektur nach Rückmeldung des App-Agenten: Die App rechnet die Tipps schon
+heute über den Strahl. „Zu wenig Struktur“ ist ein **Tracking-Verlust** von ARCore,
+also keine Flächenerkennung. Der neue Ablauf hilft trotzdem, weil man kaum noch
+auf weiße Wand und Decke zielt. Hinweis in der App bei Pause: „Ein paar Schritte
+zurück und kurz auf Boden oder Möbel schwenken“. Ecken möglichst aus 2–3 m
+Abstand anpeilen, damit keine Wand das ganze Bild füllt.)
+
 ARCore liefert nur noch die **Kamerapose** (Tracking). Jeder Tipp wird als **Strahl
 aus der Bildmitte** (Fadenkreuz) mit einer **bekannten Ebene** geschnitten:
 
@@ -25,15 +32,19 @@ Boden zielen“ zeigen.
 
 ## Ablauf in der App
 0. **Vorgaben** wie bisher (`vorgaben`).
-1. **Boden festlegen:** „Leg das Handy flach auf den Boden, Display nach oben, dann
-   tippen.“ → `boden.y` = `frame.camera.pose.ty()` in diesem Moment (Tracking muss
-   TRACKING sein). Danach ist der Boden fest und wird nie mehr erkannt.
+1. **Boden festlegen (Vorschlag des App-Agenten, angenommen):** Das Handy hochkant
+   mit der Unterkante auf den Boden stellen, die Kamera schaut in den Raum. Dann
+   ist `boden.y` = Kamera-y minus fester Abstand Linse→Unterkante je Modell, die
+   App rechnet das selbst. `"quelle": "gestellt"`. Zweiter Weg: die bisherige
+   Bodenerkennung, `"quelle": "erkannt"`. Der Server nimmt `boden.y` so, wie es
+   kommt. Danach ist der Boden fest.
 2. **Bodenecken umfahren:** Fadenkreuz auf die Ecke am Boden, tippen. Live-Linie vom
    letzten Punkt zum Fadenkreuz. Schließen durch Tippen nahe am ersten Punkt
    (< 25 cm) oder per Knopf „Raum schließen“. Rückgängig-Knopf. Verdeckte Ecke:
    direkt davor tippen, wie bisher.
 3. **Höhe:** Fadenkreuz auf die Deckenkante über einer Wand, tippen → `decke.punkte`
-   (ein Punkt reicht). Überspringbar, dann gilt Altbau 3,0 / Neubau 2,5.
+   (ein Punkt reicht). Überspringbar, dann gilt Altbau 3,0 / Neubau 2,5. Kein
+   `waende` und kein `decke`-Umriss nötig, das nimmt der Server so an (geprüft).
 4. **Öffnungen:** Art wählen, dann linke Kante am Boden, rechte Kante am Boden,
    Oberkante (Sturz), bei Fenster und Durchreiche zusätzlich die Unterkante
    (Brüstung). Die Wand ist die Umrisskante, die den beiden Bodenpunkten am
@@ -65,7 +76,7 @@ serverseitig gültig, sie muss in der App nicht mehr angeboten werden.
   "aufnahme": {"start": "2026-11-30T15:00:00+01:00", "ende": "…"},
   "vorgaben": {"raumart": "wohnen", "gebaeude": "neubau", "waende": "gerade",
                "decke_abgehaengt": false},
-  "boden":    {"y": -1.372, "quelle": "aufgelegt"},
+  "boden":    {"y": -1.372, "quelle": "gestellt|erkannt"},
   "umriss":   {"geschlossen": true, "punkte": [[x, y, z], …]},
   "decke":    {"punkte": [[x, y, z]]},
   "oeffnungen": [
