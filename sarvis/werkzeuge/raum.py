@@ -168,4 +168,40 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
             protokoll.merken(f"objekt_3d: {o['name']}")
         return _ok(d.get("text", "")) if d.get("gut") else _fehler(d.get("text") or "Ging nicht.")
 
-    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen, raum_3d, objekt_plan, objekt_3d]
+    @tool(
+        "objekt_straenge",
+        "Zeigt das Strangschema eines aufgenommenen Hauses (Seitenansicht aller Heizungs-, "
+        "Trinkwasser-, Abwasser- und Gasstränge über die Geschosse, mit Heizkörpern, "
+        "Entnahmestellen und Absperrungen) und beantwortet Fragen wie 'welche Wohnung hängt "
+        "an Strang W2', 'wer hat kein Wasser, wenn ich H1 absperre', 'wo wird W1 abgesperrt', "
+        "'an welchen Strängen hängt die Wohnung OG links'. Ohne Namen: das zuletzt angelegte Objekt.",
+        {"type": "object", "properties": {
+            "objekt": {"type": "string", "description": "Name oder Teil des Namens; leer = zuletzt."},
+        }},
+    )
+    async def objekt_straenge(args):
+        try:
+            liste = (await objekte.rufen("GET", "/objekte")).get("objekte") or []
+        except Exception as e:
+            return _fehler(f"Die Raumaufnahme ist gerade nicht erreichbar ({type(e).__name__}).")
+        if not liste:
+            return _fehler("Es ist noch kein Haus angelegt.")
+        such = str(args.get("objekt") or "").lower().strip()
+        o = ([x for x in liste if such and such in x["name"].lower()] or liste[-1:])[0]
+        try:
+            d = await objekte.rufen("POST", f"/objekte/{o['id']}/straenge", {}, zeit=200)
+        except Exception as e:
+            return _fehler(f"Ging nicht ({type(e).__name__}).")
+        if not d.get("straenge"):
+            return _ok(f"In {o['name']} sind noch keine Stränge eingezeichnet. Das geht auf der "
+                       "Einzeichnen-Seite eines Raums unter 'Haustechnik'.")
+        kurz = {sid: {"art": v["strang"]["art"],
+                      "wohnungen": sorted({t["wohnung"] or "ganzes Haus" for t in v["teile"]}),
+                      "anschluesse": [f"{t['geschoss_name']}, {t['raum']}: {t['name']}" for t in v["teile"]],
+                      "absperrung": [f"{a['geschoss_name']}, {a['raum']}" for a in v["absperrung"]]}
+                for sid, v in (d.get("zuordnung") or {}).items()}
+        return _ok("Das Strangschema liegt vor Sascha (Blatt + PDF). Zuordnung: "
+                   + json.dumps({"objekt": o["name"], "straenge": kurz, "ohne_strang": d.get("ohne_strang")},
+                                ensure_ascii=False))
+
+    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen, raum_3d, objekt_plan, objekt_3d, objekt_straenge]
