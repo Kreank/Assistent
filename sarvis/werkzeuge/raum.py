@@ -142,4 +142,30 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
                 "alle_objekte": [x["name"] for x in liste]}
         return _ok("Der Plan liegt vor Sascha (Blatt + PDF). " + json.dumps(kurz, ensure_ascii=False))
 
-    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen, raum_3d, objekt_plan]
+    @tool(
+        "objekt_3d",
+        "Lässt ein ganzes aufgenommenes Haus / eine Wohnung in 3D bauen: alle Räume aller "
+        "Geschosse übereinander (Werkmeister, dauert einige Minuten). Nur wenn Sascha es will: "
+        "'bau das Haus in 3D', 'zeig mir die Wohnung in 3D'. Ohne Namen: das zuletzt angelegte Objekt.",
+        {"type": "object", "properties": {
+            "objekt": {"type": "string", "description": "Name oder Teil des Namens; leer = zuletzt."},
+        }},
+    )
+    async def objekt_3d(args):
+        try:
+            liste = (await objekte.rufen("GET", "/objekte")).get("objekte") or []
+        except Exception as e:
+            return _fehler(f"Die Raumaufnahme ist gerade nicht erreichbar ({type(e).__name__}).")
+        if not liste:
+            return _fehler("Es ist noch kein Haus und keine Wohnung angelegt.")
+        such = str(args.get("objekt") or "").lower().strip()
+        o = ([x for x in liste if such and such in x["name"].lower()] or liste[-1:])[0]
+        try:
+            d = await objekte.rufen("POST", f"/objekte/{o['id']}/3d", {}, zeit=200)
+        except Exception as e:
+            return _fehler(f"Ging nicht ({type(e).__name__}).")
+        if protokoll is not None and d.get("gut"):
+            protokoll.merken(f"objekt_3d: {o['name']}")
+        return _ok(d.get("text", "")) if d.get("gut") else _fehler(d.get("text") or "Ging nicht.")
+
+    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen, raum_3d, objekt_plan, objekt_3d]

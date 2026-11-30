@@ -87,6 +87,14 @@ der Geschossplan ab dem zweiten Raum von selbst über Sarvis.
 | `POST /objekte/<id>/verbinden` `{"a":{"raum","oeffnung"},"b":{…},"dicke"?}` | dito (Tür nachträglich verbinden, z. B. aus einer Liste „offene Türen“) |
 | `POST /objekte/<id>/plan` `{"geschoss"?}` | `{"gut", "geschoss", "raeume", "flaeche_m2", "probleme":[Klartext], …}` und der Plan kommt als Blatt + PDF über Sarvis |
 
+| `POST /objekte/<id>/3d` | `{"gut", "text"}` – ganzes Haus in 3D (alle Geschosse übereinander), Fertigmeldung kommt über Sarvis. Knopf „Haus in 3D“ in der Objektansicht. |
+| `POST /objekte/<id>/haus` | Lage jedes Raums im Haus + je Geschoss Höhe, Anker, Deckung (zum Anzeigen/Prüfen) |
+
+**Geschosse übereinander (A2, live):** Der Server richtet jedes Geschoss automatisch am Nachbargeschoss
+aus, über den Außenumriss und, wenn vorhanden, über das **Treppenhaus**. Deshalb bei den Vorgaben
+neue Raumarten anbieten: `treppenhaus` (wichtig, in jedem Geschoss aufnehmen!), `keller`,
+`technik`, `heizung`, `hausanschluss`, `waschkueche`. Höhe der Geschosse = lichte Raumhöhe + 27 cm Decke.
+
 `probleme` am besten in der App anzeigen, z. B. „Gegenprobe: Küche passt über die
 zweite Tür zu Bad nicht (14 cm daneben). Stimmt die Zuordnung …?“ oder „Bad hat
 keine Tür-Verbindung“.
