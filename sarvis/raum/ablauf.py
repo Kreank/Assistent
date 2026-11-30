@@ -165,10 +165,10 @@ async def _blatt_zeigen(kennung: str, raum: dict, frage: str) -> bool:
     pdf_bk, pdf = "", aus / "grundriss.pdf"
     try:
         from ..werkzeuge import dokument
-        druck = aus / "grundriss_druck.html"
-        druck.write_text(zeichnung.blatt(raum, "", druck=True))
+        # dieselbe Seite wie die Zeichnung -- identisch (Sascha 30.11.)
+        (aus / "grundriss_druck.html").unlink(missing_ok=True)
         pdf.unlink(missing_ok=True)
-        fehler = await dokument._drucken(druck, pdf)
+        fehler = await dokument._drucken(pfad, pdf)
         if fehler:
             log.warning("Raumscan %s: PDF: %s", kennung, fehler)
         else:
