@@ -172,13 +172,17 @@ async def _blatt_zeigen(kennung: str, raum: dict, frage: str) -> bool:
         if fehler:
             log.warning("Raumscan %s: PDF: %s", kennung, fehler)
         else:
-            name = f"Grundriss {kennung[:13]}.pdf"
-            if z.get("pdf_blatt"):
-                await asyncio.to_thread(blaetter.erneuern, z["pdf_blatt"], pdf, "pdf", titel, name)
-                pdf_bk = z["pdf_blatt"]
-            else:
-                pdf_bk = await asyncio.to_thread(blaetter.hinlegen, pdf, "pdf", titel, name, 30.0)
-                _zustand_schreiben(kennung, pdf_blatt=pdf_bk)
+            # Jede Fassung eine eigene Kennung + Dateiname mit Uhrzeit: Die App
+            # speichert heruntergeladene PDFs und oeffnete sonst die alte Kopie
+            # (Flur 30.11.: PDF zeigte noch den Schacht). Die Datei selbst wird
+            # kopiert, damit alte Karten ihre Fassung behalten.
+            stand = time.strftime("%H-%M")
+            fassung = aus / f"grundriss-{time.strftime('%Y%m%d-%H%M%S')}.pdf"
+            import shutil
+            shutil.copyfile(pdf, fassung)
+            name = f"Grundriss {kennung[:13]} Stand {stand}.pdf"
+            pdf_bk = await asyncio.to_thread(blaetter.hinlegen, fassung, "pdf", titel, name, 30.0)
+            _zustand_schreiben(kennung, pdf_blatt=pdf_bk)
     except Exception:
         log.exception("Raumscan %s: PDF", kennung)
     # Vorschaubilder der Karten neu bauen: dieselbe Kennung, neuer Inhalt
@@ -197,7 +201,7 @@ async def _blatt_zeigen(kennung: str, raum: dict, frage: str) -> bool:
                 bytes_=pfad.stat().st_size, extra=extra or None)
     if pdf_bk:
         sicht.blatt(pdf_bk, sorte="datei", titel=titel + " (PDF)",
-                    adresse=blaetter.adresse(pdf_bk), datei=f"Grundriss {kennung[:13]}.pdf",
+                    adresse=blaetter.adresse(pdf_bk), datei=f"Grundriss {kennung[:13]} Stand {stand}.pdf",
                     bytes_=pdf.stat().st_size, extra=extra_pdf or None)
     draht = sicht.draht()
     return bool(draht and draht.wie_viele())
