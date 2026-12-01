@@ -8,6 +8,8 @@ rufen den Dienst, der Dienst meldet sich ueber netz/objekte.py zurueck.
   raum_zeigen        die letzte Zeichnung wieder hinlegen
   raum_neu_rechnen   noch einmal rechnen
   raum_3d            3D nur auf Wunsch
+  objekt_loeschen, raum_loeschen, raum_objekt_umbenennen, raum_papierkorb
+                     Verwalten mit Namen, Geloeschtes 30 Tage im Papierkorb (1.12.2026)
 """
 import json
 
@@ -204,4 +206,65 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
                    + json.dumps({"objekt": o["name"], "straenge": kurz, "ohne_strang": d.get("ohne_strang")},
                                 ensure_ascii=False))
 
-    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen, raum_3d, objekt_plan, objekt_3d, objekt_straenge]
+    # --- Verwalten (1.12.2026): loeschen/umbenennen/wiederherstellen mit Namen ---
+    async def _verwalten(daten: dict) -> dict:
+        d = await _aktion("verwalten", daten)
+        return _ok(d.get("text", "")) if d.get("gut") else _fehler(d.get("text") or "Ging nicht.")
+
+    @tool(
+        "objekt_loeschen",
+        "Löscht ein aufgenommenes Haus / eine Wohnung (Objekt). Die Räume darin bleiben erhalten "
+        "und werden lose. Das Objekt liegt danach 30 Tage im Papierkorb und lässt sich "
+        "wiederherstellen. Nur auf ausdrücklichen Wunsch: 'lösch das Objekt Familie Richter'.",
+        {"type": "object", "properties": {
+            "objekt": {"type": "string", "description": "Name des Objekts, wie Sascha ihn sagt."},
+        }, "required": ["objekt"]},
+    )
+    async def objekt_loeschen(args):
+        return await _verwalten({"was": "objekt_loeschen", "name": args.get("objekt")})
+
+    @tool(
+        "raum_loeschen",
+        "Löscht einen aufgenommenen Raum (Zeichnung, Möbel, Haustechnik). Er liegt danach 30 Tage "
+        "im Papierkorb und lässt sich wiederherstellen. Gibt es den Namen mehrmals, nennt das "
+        "Werkzeug die Kandidaten mit Aufnahmezeit -- dann bei Sascha nachfragen, welcher.",
+        {"type": "object", "properties": {
+            "raum": {"type": "string", "description": "Raumname, z. B. 'Flur'. Leer = zuletzt aufgenommen."},
+            "uhrzeit": {"type": "string", "description": "Aufnahmezeit HH:MM, falls mehrdeutig."},
+            "objekt": {"type": "string", "description": "Objektname, falls mehrdeutig."},
+        }},
+    )
+    async def raum_loeschen(args):
+        return await _verwalten({"was": "raum_loeschen", "name": args.get("raum"),
+                                 "uhrzeit": args.get("uhrzeit"), "objekt": args.get("objekt")})
+
+    @tool(
+        "raum_objekt_umbenennen",
+        "Benennt einen Raum oder ein Objekt (Haus/Wohnung) um, oder nimmt einen Raum aus seinem "
+        "Objekt heraus (Raum bleibt erhalten). 'nenn den Flur Diele', 'benenn Familie Richter in "
+        "Musterweg 3 um', 'nimm das Bad aus dem Objekt'.",
+        {"type": "object", "properties": {
+            "was": {"type": "string", "enum": ["raum_umbenennen", "objekt_umbenennen", "raum_loesen"]},
+            "name": {"type": "string", "description": "Jetziger Name."},
+            "neu": {"type": "string", "description": "Neuer Name (nicht bei raum_loesen)."},
+            "uhrzeit": {"type": "string", "description": "Aufnahmezeit HH:MM, falls der Raumname mehrdeutig ist."},
+            "objekt": {"type": "string", "description": "Objektname, falls der Raumname mehrdeutig ist."},
+        }, "required": ["was", "name"]},
+    )
+    async def raum_objekt_umbenennen(args):
+        return await _verwalten({k: args.get(k) for k in ("was", "name", "neu", "uhrzeit", "objekt")})
+
+    @tool(
+        "raum_papierkorb",
+        "Zeigt, was an Räumen und Objekten im Papierkorb liegt, oder holt etwas daraus zurück "
+        "('hol Familie Richter zurück', 'was hab ich gelöscht').",
+        {"type": "object", "properties": {
+            "zurueckholen": {"type": "string", "description": "Name dessen, was zurück soll; leer = nur anzeigen."},
+        }},
+    )
+    async def raum_papierkorb(args):
+        name = str(args.get("zurueckholen") or "").strip()
+        return await _verwalten({"was": "wiederherstellen", "name": name} if name else {"was": "papierkorb"})
+
+    return [raum_referenzmass, raum_zeigen, raum_neu_rechnen, raum_3d, objekt_plan, objekt_3d, objekt_straenge,
+            objekt_loeschen, raum_loeschen, raum_objekt_umbenennen, raum_papierkorb]

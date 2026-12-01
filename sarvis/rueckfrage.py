@@ -366,6 +366,21 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
     if werkzeug == "merken":
         return f"Soll ich mir merken: {_kuerzen(e.get('inhalt'))}?"
 
+    if werkzeug == "objekt_loeschen":
+        name = _kuerzen(e.get("objekt"), 60)
+        was = f"das Objekt „{name}“" if name else "das angelegte Haus bzw. die Wohnung"
+        return (f"Soll ich {was} in den Papierkorb legen? Die Räume darin "
+                "bleiben erhalten, und es lässt sich 30 Tage lang zurückholen.")
+
+    if werkzeug == "raum_loeschen":
+        name = _kuerzen(e.get("raum"), 40)
+        was = f"den Raum „{name}“" if name else "den zuletzt aufgenommenen Raum"
+        if e.get("uhrzeit"):
+            was += f" von {_kuerzen(e.get('uhrzeit'), 8)} Uhr"
+        if e.get("objekt"):
+            was += f" aus „{_kuerzen(e.get('objekt'), 40)}“"
+        return f"Soll ich {was} in den Papierkorb legen? Er lässt sich 30 Tage lang zurückholen."
+
     if werkzeug == "werkstueck_loeschen":
         name = _kuerzen(e.get("werkstueck"), 60)
         was = f"das Werkstück „{name}“" if name else "das zuletzt benutzte Werkstück"

@@ -1202,6 +1202,12 @@ WERKZEUG_STUFEN = {
     "objekt_plan":        "still",
     "objekt_3d":          "still",
     "objekt_straenge":    "still",
+    # Verwalten (1.12.2026): Loeschen fragt (Papierkorb 30 Tage), Umbenennen und
+    # Papierkorb ansehen/zurueckholen laufen still -- beides ist umkehrbar.
+    "objekt_loeschen":    "fragen",
+    "raum_loeschen":      "fragen",
+    "raum_objekt_umbenennen": "still",
+    "raum_papierkorb":    "still",
     # Name -> still (Eingang/Ablage), Pfad -> schutz.versenden_stufe.
     # Siehe hirn._pfadstufe.
     "datei_schicken":     "pfad",
@@ -1548,6 +1554,8 @@ FREIGABE_NIE = {
 # Wie eine laufende Freigabe genannt wird -- vorgelesen und in der
 # Anzeige. "datei lesen" waere richtig, klingt aber nach Fehlermeldung.
 FREIGABE_NAMEN = {
+    "objekt_loeschen": "aufgenommene Häuser und Wohnungen löschen",
+    "raum_loeschen": "aufgenommene Räume löschen",
     "datei_lesen": "Dateien lesen",
     "datei_schicken": "Dateien schicken",
     "datei_schreiben": "Dateien schreiben",
