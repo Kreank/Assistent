@@ -173,6 +173,16 @@ reicht), `oeffnungen[].oben` (Oberkante/Sturz → gemessene Höhe), `referenz`
 `vorgaben`, `einbauten`. `bilder` darf leer sein. Ampel: grün oder rot, nichts
 dazwischen. Ablauf und Gründe: `AENDERUNG-RAUMSCAN-GRUNDRISS-2026-11-30.md`.
 
+**`vorwaende`** (seit 2.12.2026, optional): halbhohe Vorwand/Ablage (Bad) oder
+Küchenzeile vor einer Wand, deren Bodenecke man nicht sieht. Umriss am **Fuß der
+Vorwand** umfahren, dann je Vorwand
+`{"kante": i, "art": "vorwand|kuechenzeile", "oben": [x,y,z]?, "hinten": [x,y,z]?,
+"tiefe_m": Zahl?, "hoehe_m": Zahl?}` (`kante` i = `punkte[i]` → `punkte[i+1]`,
+Tiefe aus `hinten` oder `tiefe_m`, 5–150 cm). Der Server schiebt die Kante um die
+Tiefe auf die Rohwand (Boden reicht bis dahin, Reststufen fallen weg); Vorwand →
+Bauteil `vorsprung`/`vorwand_bad` mit `hoehe`, Küchenzeile → Möbel. Ablauf:
+`AENDERUNG-RAUMSCAN-VORWAND-2026-12-02.md`.
+
 **3D nur auf Wunsch:** `POST /raumscan/<kennung>/3d` (Geräteschlüssel) →
 `{"gut": bool, "text": "…"}`. Gilt für beide Modi; die Raumplan-Seite hat den
 gleichen Knopf (`POST /raumplan/<kennung>/3d?s=`).
