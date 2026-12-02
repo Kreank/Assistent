@@ -25,3 +25,14 @@ Geschossplan.
 
 Per Sprache geht schon alles: „Zeig mir das Bad“ (Sarvis-Werkzeug `raum_zeigen` mit
 Namen, seit 2.12.), „Zeig mir die Wohnung / das Erdgeschoss“ (`objekt_plan`).
+
+## Nachtrag 2.12. abends: „Räume anordnen“ (Server live, App optional)
+Sascha: Räume selbst hinschieben, der Server gleicht an. Neue WebView-Seite wie die
+Einzeichnen-Seite: Raum ziehen, um 90° drehen, beim Loslassen rastet er an der
+nächsten Wand (Abstand = Wanddicke) und an der passenden Tür ein; „Zurück auf Türen“.
+Der Link steht schon jetzt als Knopf „Räume verschieben / anordnen“ oben auf jedem
+Geschossplan-Blatt in Sarvis (nicht im PDF).
+
+**Optional für die App:** `GET /objekte` liefert je Geschoss mit mindestens zwei Räumen
+`geschosse[].anordnen_url`. In der Objektansicht neben „Geschossplan“ einen Knopf
+„Räume anordnen“, der diese URL in der WebView öffnet (wie `einrichten_url`).
