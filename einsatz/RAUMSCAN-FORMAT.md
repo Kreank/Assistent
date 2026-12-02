@@ -195,6 +195,9 @@ Optional je Aufnahme: `objekt` `{"id", "geschoss", "wohnung"?}` (Kennungen aus
 (Bodenpunkt an der anderen Kante der Laibung → Wanddicke). Der Server setzt daraus
 den Geschossplan zusammen (Gegenprobe über zweite Türen, Überlappung). Ablauf,
 Schnittstelle `/objekte` und Gründe: `AENDERUNG-OBJEKTE-HAUS-2026-11-30.md`.
+Seit 2.12.: `fuehrt_zu` darf auch `{"name", "raumart"?}` sein (Raum dahinter noch
+nicht aufgenommen, im Flur benannt) → der Server verbindet selbst. Türnummern,
+Raumbild und `POST /objekte/raeume/tuer_ziel`: `AENDERUNG-OBJEKTE-TUEREN-2026-12-02.md`.
 
 ### Bildgröße
 
