@@ -77,6 +77,29 @@ sie sind.
   kann in die Vorwand gesetzt werden.**
 - Küchenzeile → Möbel „Küchenzeile“ (auf der Einzeichnen-Seite verschiebbar).
 
+## Nachtrag 2.12. mittags: nur ein Abschnitt der Kante (Server live)
+Saschas Küche: Die Zeile geht nicht über die ganze Wand, daneben ist eine Tür in
+**derselben** Wand. Man umfährt an der Zeilenfront quer durch (die Wand ist gerade),
+belegt ist aber nur ein Abschnitt.
+
+**In der App, im Schritt „Vorwand / Ablage“ nach Kante + Tiefe:** Knopf „Geht nicht
+über die ganze Wand“ → zwei Punkte **am Boden** an den Enden der Front tippen
+(Sockel-Ecke links und rechts, Ebene `y = boden.y` wie beim Umfahren) →
+`"start": [x,y,z], "ende": [x,y,z]`. Reihenfolge egal. Alternativ in der Vorschau
+eintippen: `"von_m"`, `"bis_m"` = Abstand in m ab dem Anfang der Kante
+(`punkte[kante]`). In der Vorschau dann nur den Abschnitt als Block zeichnen.
+
+```json
+{"kante": 2, "art": "kuechenzeile", "oben": [...], "hinten": [...],
+ "start": [x,y,z], "ende": [x,y,z]}
+```
+
+**Server:** Die Wand rückt weiter auf ganzer Länge um die Tiefe zurück. Die
+Küchenzeile oder Vorwand belegt nur `start`..`ende`, und die Tür daneben bleibt
+frei in derselben Wand. Liegt ein Ende bis 5 cm an der Ecke, gilt es als Ecke.
+Fehlen beide, gilt wie bisher die ganze Kante. Eine Küchenzeile lässt sich außerdem
+auf der Einzeichnen-Seite in Länge und Lage verändern (sie ist ein Möbel).
+
 ## Abnahme
 Saschas Bad aufnehmen (Vorwand mit Fuge getippt) und, falls zur Hand, eine Küche.
 Ich werte jede Aufnahme selbst aus.
