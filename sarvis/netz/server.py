@@ -904,6 +904,9 @@ class Endpunkt:
         app.router.add_get("/raumplan/{kennung}/daten", self._raumplan)
         app.router.add_post("/raumplan/{kennung}/moebel", self._raumplan)
         app.router.add_post("/raumplan/{kennung}/3d", self._raumplan)
+        # 2.12.: alle weiteren Knoepfe der Raumplan-Seite (z. B. /tuer) -- der Dienst
+        # prueft den Seitenschluessel selbst; fehlte /tuer, hiess es "keine Verbindung"
+        app.router.add_post("/raumplan/{kennung}/{aktion:[a-z_]{1,20}}", self._raumplan)
         # Rueckkanal des Dienstes (nur 127.0.0.1 + Schluessel)
         from . import objekte as objekte_bruecke
         app.router.add_post("/intern/objekte/melden", objekte_bruecke.melden)
