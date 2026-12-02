@@ -61,13 +61,20 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
 
     @tool(
         "raum_zeigen",
-        "Legt die Zeichnung (Grundriss) des zuletzt aufgenommenen Raums wieder hin und "
-        "gibt die Maße als Daten zurück: Wände, Türen, Fenster, Möbel. Für Fragen wie "
-        "'zeig mir nochmal den Grundriss' oder 'wie breit ist das Sofa'.",
-        {"type": "object", "properties": {}},
+        "Legt die Zeichnung (Grundriss) eines aufgenommenen Raums hin (PDF) und gibt die "
+        "Maße als Daten zurück: Wände, Türen, Fenster, Möbel. Ohne Angaben: der zuletzt "
+        "aufgenommene Raum; mit Namen jeder Raum ('zeig mir das Bad der Wohnung Borussiastraße'). "
+        "Gibt es den Namen mehrmals, nennt das Werkzeug die Kandidaten mit Aufnahmezeit -- dann "
+        "nachfragen. Für die ganze Wohnung/das Geschoss: objekt_plan.",
+        {"type": "object", "properties": {
+            "raum": {"type": "string", "description": "Raumname, z. B. 'Bad'. Leer = zuletzt aufgenommen."},
+            "objekt": {"type": "string", "description": "Objektname, falls mehrdeutig."},
+            "uhrzeit": {"type": "string", "description": "Aufnahmezeit HH:MM, falls mehrdeutig."},
+        }},
     )
     async def raum_zeigen(args):
-        d = await _aktion("zeigen")
+        d = await _aktion("zeigen", {"name": args.get("raum") or "", "objekt": args.get("objekt") or "",
+                                     "uhrzeit": args.get("uhrzeit") or ""})
         if not d.get("gut"):
             return _fehler(d.get("text") or "Es gibt noch keinen aufgenommenen Raum.")
         raum = d["raum"]
