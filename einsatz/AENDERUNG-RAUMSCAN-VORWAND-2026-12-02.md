@@ -100,6 +100,34 @@ frei in derselben Wand. Liegt ein Ende bis 5 cm an der Ecke, gilt es als Ecke.
 Fehlen beide, gilt wie bisher die ganze Kante. Eine Küchenzeile lässt sich außerdem
 auf der Einzeichnen-Seite in Länge und Lage verändern (sie ist ein Möbel).
 
+## Nachtrag 2.12. nachmittags: Möbel vor der Wand (Server live)
+Sascha umfährt Räume ohne die Möbel, also an der Möbelfront. Als „Vorwand“ markiert,
+meldete die App bei der Höhe „kein gültiges Ablagemaß“. Auf einen hohen Schrank kann
+man nicht von oben auf die Fuge schauen, deshalb braucht es eine eigene Art:
+
+**Art `moebel` im Schritt „Vorwand / Ablage“** (dritter Knopf „Möbel davor“):
+1. Möbel wählen: Schnellknöpfe Kleiderschrank, Schrank, Regal, Bücherregal, Kommode,
+   Sideboard, Schuhschrank, Garderobe, Vitrine, sonst die Katalogliste
+   (`katalog`-Schlüssel wie auf der Einzeichnen-Seite) → `"typ"`.
+2. Kante antippen (wie gehabt). Optional den Abschnitt `start`/`ende` (Nachtrag
+   mittags), wenn das Möbel nicht über die ganze Wand geht. Das ist fast immer so.
+3. **Tiefe:** Vorschlag aus dem Katalog (z. B. Kleiderschrank 60 cm) vorbelegt und
+   änderbar → `tiefe_m`. Bei niedrigen Möbeln geht auch weiter der Fugen-Tipp
+   (`oben` + `hinten`). Nichts angegeben = Katalogtiefe, der Server meldet „angenommen“.
+4. **Höhe: optional, keine Prüfung als Ablagemaß.** Vorbelegt aus dem Katalog, änderbar →
+   `hoehe_m`, oder `oben` tippen (bis 3,0 m erlaubt).
+   **Die Meldung „kein gültiges Ablagemaß“ darf es für Möbel nicht geben.** Auch bei
+   Vorwand/Küchenzeile soll statt eines Abbruchs „Höhe eintippen“ angeboten werden.
+
+```json
+{"kante": 0, "art": "moebel", "typ": "kleiderschrank",
+ "start": [x,y,z], "ende": [x,y,z], "tiefe_m": 0.60}
+```
+
+**Server:** Die Wand rückt um die Tiefe zurück wie bei Vorwand und Küchenzeile. Das
+Möbel wird als echtes Möbel (Katalogtyp, Name, Maße) eingetragen und lässt sich auf
+der Einzeichnen-Seite verschieben und in cm ändern. Gilt für alle Raumarten.
+
 ## Abnahme
 Saschas Bad aufnehmen (Vorwand mit Fuge getippt) und, falls zur Hand, eine Küche.
 Ich werte jede Aufnahme selbst aus.

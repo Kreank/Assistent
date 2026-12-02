@@ -176,7 +176,7 @@ dazwischen. Ablauf und Gründe: `AENDERUNG-RAUMSCAN-GRUNDRISS-2026-11-30.md`.
 **`vorwaende`** (seit 2.12.2026, optional): halbhohe Vorwand/Ablage (Bad) oder
 Küchenzeile vor einer Wand, deren Bodenecke man nicht sieht. Umriss am **Fuß der
 Vorwand** umfahren, dann je Vorwand
-`{"kante": i, "art": "vorwand|kuechenzeile", "oben": [x,y,z]?, "hinten": [x,y,z]?,
+`{"kante": i, "art": "vorwand|kuechenzeile|moebel", "typ"?: Katalogschlüssel (nur moebel), "oben": [x,y,z]?, "hinten": [x,y,z]?,
 "tiefe_m": Zahl?, "hoehe_m": Zahl?, "start"/"ende": [x,y,z]?, "von_m"/"bis_m": Zahl?}` (Abschnitt, seit 2.12. mittags) (`kante` i = `punkte[i]` → `punkte[i+1]`,
 Tiefe aus `hinten` oder `tiefe_m`, 5–150 cm). Der Server schiebt die Kante um die
 Tiefe auf die Rohwand (Boden reicht bis dahin, Reststufen fallen weg); Vorwand →
