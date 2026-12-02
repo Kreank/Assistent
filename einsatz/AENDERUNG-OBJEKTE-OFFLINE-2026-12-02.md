@@ -28,7 +28,8 @@ dann statt `https://sarvis.tech-artist.de/…` einfach `http://127.0.0.1:<port>/
 
 - **Python 3.10.** Chaquopy bietet `scipy` und `shapely` nur für 3.10 an (geprüft am 2.12.
   auf chaquo.com/pypi-13.1: cp310 arm64_v8a). Der Kern ist unter 3.10 durchgetestet.
-- `pip`: `numpy`, `scipy`, `shapely`, `pillow`. Mehr nicht. aiohttp wird **nicht**
+- `pip`: `numpy`, `scipy`, `shapely`, `pillow`, mit den Chaquopy-Fassungen 1.26.2 / 1.8.1 / 1.8.5 / 11.0.0
+  (der Server prüft den Kern genau damit, siehe ANTWORT-APP-OBJEKTE-OFFLINE-2026-12-02.md). Mehr nicht. aiohttp wird **nicht**
   gebraucht, der Kern bringt einen Ersatz aus der Standardbibliothek mit (`webklein.py`).
 - ABI: `arm64-v8a` (Xiaomi 14) reicht.
 - Den Kern einbinden: Ordner `objekte/` (nur die `*.py`) aus `Kreank/objekte` (`main`) als
@@ -41,12 +42,15 @@ dann statt `https://sarvis.tech-artist.de/…` einfach `http://127.0.0.1:<port>/
 ```kotlin
 val py = Python.getInstance()
 // optional vorher: nachgeladene Fassung vorn in sys.path (siehe Punkt 7)
-val info = py.getModule("objekte.handy").callAttr("starten", File(filesDir, "objekte").path, 0)
+val info = py.getModule("objekte.handy").callAttr("starten", File(filesDir, "objekte").path, gemerkterPort, festerSchluessel)
 val port = info.callAttr("get", "port").toInt()
 val schluessel = info.callAttr("get", "schluessel").toString()
 ```
 
-- `starten(ordner, port)` kehrt sofort zurück, der Kern läuft in eigenen Threads. `0` heißt
+- **Fester Schlüssel und fester Port** (beides in der App dauerhaft ablegen): Erzeugte Blätter enthalten
+  Links mit Port. Ersten freien Port merken, danach immer wieder mitgeben, Rückfall auf `0`, wenn belegt.
+- Danach `GET /handy/stand` → `{stand, python, numpy, scipy, shapely, pillow}`: Kern antwortet, Fassung anzeigen.
+- `starten(ordner, port, schluessel)` kehrt sofort zurück, der Kern läuft in eigenen Threads. `0` heißt
   freier Port. Ein zweiter Aufruf liefert dieselben Werte zurück, er startet nichts doppelt.
 - Datenordner = `filesDir/objekte` (bleibt, nicht Cache).
 - Protokoll des Kerns: `filesDir/objekte/objekte.log`.
@@ -119,7 +123,7 @@ Erst wenn Sascha den drückt, geht etwas raus.
 3. **Ohne Netz:** das ZIP in einen Ausgang legen und per WorkManager senden, sobald Netz da
    ist (Backoff wie beim alten Upload). Pakete erst nach HTTP 200 löschen, **nie nach einer
    Frist**. Die bisherige 7-Tage-Löschung bitte überall entfernen.
-4. Danach zeigt die Objektansicht „Gesendet: <Datum Uhrzeit>“. Ändert man danach etwas,
+4. Beim Senden die `fassung` des Objekts (aus `GET /objekte`) merken. Danach zeigt die Objektansicht „Gesendet: <Datum Uhrzeit>“. Weicht die lokale `fassung` davon ab,
    heißt es „Geändert seit dem Senden“, und der Knopf ist wieder aktiv.
 5. Erneutes Senden ersetzt die Fassung auf dem Server. Die alte geht dort in den Papierkorb
    (30 Tage), es geht also nichts verloren.
@@ -135,10 +139,11 @@ Damit Verbesserungen ohne neue App ankommen:
 - Beim App-Start, wenn online:
   `POST https://sarvis…/objekte/kern/stand` `{}` →
   `{"gut", "stand": "a1b2…", "python": "3.10", "braucht": ["numpy","scipy","shapely","pillow"], "dateien"}`
+- Antwort hat zusätzlich `"mindestens": {"numpy": "1.26", …}`.
 - Ist `stand` neu: `POST …/objekte/kern/paket` `{}` → ZIP mit `objekte/*.py` + `kern.json`.
   Entpacken nach `filesDir/kern/<stand>/`.
 - **Übernehmen nur, wenn** `python == "3.10"` ist und alle Einträge in `braucht` in der App
-  enthalten sind. Sonst die alte Fassung behalten und „App-Update nötig“ melden.
+  enthalten sind und jede mindestens die Fassung aus `mindestens` hat. Sonst die alte Fassung behalten und „App-Update nötig“ melden.
 - Wirksam erst beim **nächsten** Start des Kerns (nie mitten in der Arbeit tauschen): vor
   `getModule("objekte.handy")` den Ordner vorn in `sys.path` setzen
   (`py.getModule("sys")["path"].callAttr("insert", 0, ordner)`).
@@ -150,7 +155,8 @@ Damit Verbesserungen ohne neue App ankommen:
 
 Auf dem Server liegen schon Objekte (z. B. Borussiastr 62a). In der Objektliste, wenn
 online, ein Bereich **„Auf dem Server“**: `GET https://sarvis…/objekte` wie bisher. Je
-Objekt, das es lokal nicht gibt, oder das auf dem Server neuer ist, ein Knopf **„Aufs
+Objekt, das es lokal nicht gibt, oder das auf dem Server neuer ist (Server-`fassung` ≠ lokale und
+Server-`geaendert` > lokales `geaendert`), ein Knopf **„Aufs
 Handy holen“**:
 
 1. `POST https://sarvis…/objekte/<id>/abholen` `{}` → ZIP
@@ -163,6 +169,8 @@ weitermachen will, schickt erst. Wer am Handy weitermachen will, holt erst.
 ## Was offline NICHT geht (so ist es gewollt)
 
 - 3D-Modell (baut der Werkmeister auf dem Server)
+- automatische Möbelerkennung aus den Fotos (Modell bleibt auf dem Server; im Grundriss-Modus
+  zeichnet Sascha Möbel ohnehin von Hand ein, dort hatte sie 0 Funde)
 - Sarvis per Sprache (Server)
 
 ## Prüfen
