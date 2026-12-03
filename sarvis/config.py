@@ -845,6 +845,24 @@ def finanz_schluessel():
     return _env_werte().get(FINANZ_SCHLUESSEL_NAME)
 
 
+# --- Archiv (Paperless-ngx, seit 03.12.2026) -------------------------------
+# Private Ablage fuer Briefe, Rechnungen, Policen, Vertraege. Laeuft als
+# eigener Dienst /srv/storage/projects/archiv auf 127.0.0.1:9660.
+# Sarvis' Nutzer dort darf NUR ansehen und hinzufuegen -- nicht aendern,
+# nicht loeschen. Ein gekaperter Sarvis kann das Archiv also lesen und
+# zumuellen, aber nichts vernichten.
+ARCHIV_BASIS = "http://127.0.0.1:9660"
+ARCHIV_SCHLUESSEL_NAME = "ARCHIV_TOKEN"
+ARCHIV_ZEITGRENZE = 30.0
+# Zwischenablage fuer Originale, die er zum Ansehen herausholt.
+ARCHIV_ABLAGE = ABLAGE / "archiv"
+
+
+def archiv_schluessel():
+    """Das Token fuer das Archiv aus der .env, oder None."""
+    return _env_werte().get(ARCHIV_SCHLUESSEL_NAME)
+
+
 # --- Telegram -------------------------------------------------------------
 # Zugangsdaten stehen in .env, nicht hier. Die Sitzungsdatei ist so viel
 # wert wie das Konto selbst -- beide stehen in der .gitignore.

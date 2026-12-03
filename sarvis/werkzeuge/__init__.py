@@ -110,6 +110,11 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
         # Ohne Schluessel gaebe es acht Werkzeuge, die nur "kein
         # Zugang" sagen koennen -- das verwirrt mehr, als es nuetzt.
         alle += finanzen.werkzeuge(protokoll, leuchten)
+    if config.archiv_schluessel():
+        # Archiv (Paperless) seit 03.12.2026: ablegen, suchen, zeigen,
+        # Fristen. Nur ansehen + hinzufuegen, nichts aendern/loeschen.
+        from . import archiv
+        alle += archiv.werkzeuge(protokoll, leuchten)
     alle += auftrag.werkzeuge(werkstatt, protokoll, leuchten)
     if musik.bereit():
         # Ohne Zugang gar nicht erst bauen -- lieber keine Werkzeuge als
