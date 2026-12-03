@@ -311,7 +311,7 @@ heißt nein.** Eine Sperrliste kann nur verbieten, woran man gedacht hat.
 | Tabellen | `tabelle_lesen`, `tabelle_anhaengen` | `tabelle_schreiben`, `tabelle_anlegen` |
 | Programme | `programm_starten`, `programm_suchen`, `web_zeigen`, `route_zeigen` | `programm_beenden` |
 | Browser | `web_lesen`, `web_elemente`, `web_zoom`, `web_downloads` | `web_klicken`, `web_tippen` — Stufe je Element |
-| Finanzen | … `finanzen_dauerauftraege`, `finanzen_vorschau` | `dauerauftrag_anlegen`, `dauerauftrag_buchen` |
+| Finanzen | … `finanzen_dauerauftraege`, `finanzen_vorschau` | `dauerauftrag_anlegen` (Buchen von Hand seit 03.12.2026 aus: Buchungen kommen per Bankabruf) |
 | Medien | `medien_steuern` | — |
 | Projekte | `projekt_liste` | `projekt_anlegen`, `projekt_oeffnen` |
 | Aufträge | `auftrag_status`, `auftrag_abbrechen` | `auftrag_geben` |

@@ -182,6 +182,41 @@ async def _holen(weg: str, **parameter):
     return daten, ""
 
 
+async def _bankstand(konto_id=None) -> str | None:
+    """Kontostand laut Bank als Satz -- None, wenn der Abruf nicht eingerichtet ist."""
+    daten, fehler = await _holen("/bank/status")
+    if fehler or not isinstance(daten, dict) or not daten.get("eingerichtet"):
+        return None
+    konten = [k for k in daten.get("konten", [])
+              if k.get("konto_id") and k.get("saldo") is not None]
+    if konto_id:
+        konten = [k for k in konten if k.get("konto_id") == konto_id]
+    if not konten:
+        return None
+    summe = sum(Decimal(k["saldo"]) for k in konten)
+    if len(konten) == 1:
+        satz = f"Laut N26 stehen auf dem Konto {konten[0].get('name') or ''} {_betrag(summe)}".replace("  ", " ")
+    else:
+        teile = ", ".join(f"{k.get('name')} {_betrag(k['saldo'])}" for k in konten
+                          if Decimal(k["saldo"]) != 0)
+        satz = f"Laut N26 hast du zusammen {_betrag(summe)} — {teile}"
+    if summe < 0:
+        satz += " im Minus"
+    stand = max((k.get("stand") or "" for k in konten), default="")
+    try:
+        zeit = datetime.fromisoformat(stand).astimezone()
+        satz += f". Stand {zeit:%d.%m.} um {zeit:%H:%M} Uhr."
+    except ValueError:
+        satz += "."
+    if daten.get("letzter_fehler"):
+        satz += " Achtung: Der letzte Bankabruf ist fehlgeschlagen, der Stand ist also nicht ganz frisch."
+    tage = daten.get("freigabe_tage_uebrig")
+    if isinstance(tage, int) and tage <= 14:
+        satz += (f" Übrigens: Die Bankfreigabe läuft in {tage} Tagen ab. "
+                 "Sie muss dann einmal in der N26-App erneuert werden.")
+    return satz
+
+
 # Kontonamen fuer die Rueckfrage. Die Werkzeuge buchen auf eine konto_id;
 # "auf Konto 2" kann niemand bestaetigen (Sascha, 19.11.: "eine interne
 # Modellangabe bringt mir nichts"). Gefuellt bei jedem Abruf von /konten.
@@ -342,6 +377,14 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
     )
     async def finanzen_kontostand(args):
         blinken()
+        # Seit 03.12.2026 holt der Finanz-Dienst Salden und Umsaetze selbst
+        # bei N26. Fuer "wie viel habe ich jetzt" gilt der Stand der Bank;
+        # nur fuer einen Stichtag in der Vergangenheit wird gerechnet.
+        heute = datetime.now().strftime("%Y-%m-%d")
+        if not args.get("von") and (not args.get("bis") or args["bis"] >= heute):
+            satz = await _bankstand(args.get("konto_id"))
+            if satz:
+                return _antwort(satz)
         daten, fehler = await _holen("/auswertungen/kontostand",
                                      **_zeitraum(args))
         if fehler:
@@ -1162,5 +1205,10 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
             finanzen_empfaenger, finanzen_buchungen, finanzen_konten,
             finanzen_kategorien, finanzen_vergleich,
             finanzen_dauerauftraege, finanzen_vorschau,
-            finanzen_buchen, finanzen_umbuchen,
-            dauerauftrag_anlegen, dauerauftrag_buchen]
+            dauerauftrag_anlegen]
+    # Seit 03.12.2026 NICHT mehr angeboten: finanzen_buchen,
+    # finanzen_umbuchen, dauerauftrag_buchen. Die Buchungen kommen jetzt
+    # echt von der Bank (Finanz-Dienst, app/bank/); was Sarvis von Hand
+    # eintruege, stuende doppelt drin -- und "umbuchen" verschob nur
+    # Zahlen in der Datenbank, nie echtes Geld. Die Funktionen bleiben
+    # im Code, falls ein Konto ohne Bankabruf dazukommt.

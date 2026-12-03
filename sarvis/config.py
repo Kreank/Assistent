@@ -823,7 +823,9 @@ BEGRUESSUNGEN = [
 # Laeuft auf einem eigenen Server; Sarvis spricht dieselbe Schnittstelle
 # wie die Weboberflaeche und darf dort dasselbe. Der Unterschied ist nur
 # der Nachweis: dort ein Sitzungs-Cookie, hier eine Kopfzeile.
-FINANZ_BASIS = "https://finanz.tech-artist.de/api"
+# Seit 03.12.2026 intern: Backend direkt (127.0.0.1:8801), die Oberflaeche
+# und die Caddy-Route finanz.tech-artist.de sind abgeschaltet.
+FINANZ_BASIS = "http://127.0.0.1:8801"
 
 # Der Schluessel steht in .env, NIE im Quelltext -- so verlangt es auch
 # die Referenz des Dashboards. Er laeuft nicht ab, bis er getauscht wird,
