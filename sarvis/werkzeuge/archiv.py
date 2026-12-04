@@ -229,11 +229,14 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
                              "'Finanzamt', 'Vattenfall'."},
                 "art": {"type": "string", "description":
                         "Eine von: Rechnung, Vertrag, Versicherung, "
-                        "Bescheid, Lohnabrechnung, Kontoauszug, Garantie, "
-                        "Brief, Sonstiges."},
+                        "Bescheid, Gerichtsbeschluss, Lohnabrechnung, "
+                        "Kontoauszug, Beleg, Kündigung, Bescheinigung, "
+                        "Vollmacht, Antrag, Garantie, Brief."},
                 "schlagworte": {"type": "array", "items": {"type": "string"},
                                 "description": "Wenige Stichworte, z. B. "
-                                "['Auto'], ['Wohnung'], ['Steuer 2026']."},
+                                "['Auto'], ['Wohnung'], ['Steuer 2026']. Vorhandene "
+                                "Themen-Schlagworte zuerst nutzen: "
+                                "'Privatinsolvenz', 'Arbeit', 'Behörde'."},
                 "datum": {"type": "string", "description":
                           "Datum des Schreibens (TT.MM.JJJJ)."},
                 "laeuft_bis": {"type": "string", "description":
