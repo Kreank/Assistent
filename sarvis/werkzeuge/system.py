@@ -175,7 +175,8 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         "Sicherheits-Dashboard): Gesamtampel, die Lage in Klartext, "
         "Zugriffe und Zugriffsversuche der letzten 24 Stunden, was der "
         "Türsteher (CrowdSec) abgewehrt hat, ob Fremde mehr als die "
-        "Startseite bekommen haben, Sicherungen, Tools mit Auffälligkeiten. "
+        "Startseite bekommen haben, Sicherungen (auch die Kopie außer Haus "
+        "auf dem Dev-PC: 'ist alles gesichert?'), Tools mit Auffälligkeiten. "
         "Nur lesend. Benutze das für 'war was auffällig / hat jemand "
         "versucht einzubrechen / wie steht der Server' und für den "
         "Abschnitt Zugriffsversuche im morgendlichen Sicherheitsbericht "
@@ -266,6 +267,17 @@ def waechter_text() -> str:
         for x in auff:
             befunde = "; ".join(x.get("befunde") or []) or "siehe Wächter"
             z.append(f"- {x.get('name')} ({_AMPEL.get(x.get('ampel'))}): {befunde}")
+    # Sicherung ausser Haus (seit 04.12.2026): verschluesselte Kopie auf
+    # Saschas Dev-PC, taeglich sobald er an ist. Immer nennen, auch wenn gruen
+    # -- "ist alles gesichert?" ist eine eigene Frage.
+    aussen = [s_ for s_ in d.get("sicherungen") or [] if s_.get("ausser_haus")]
+    if aussen:
+        z.append("\nSicherung außer Haus (verschlüsselt, Dev-PC; der Server "
+                 "kann sie nicht löschen): " + "; ".join(
+            f"{s_.get('name', '').replace('außer Haus: ', '')}: vor {s_.get('alter_stunden')} Std." if s_.get("alter_stunden") is not None
+            else f"{s_.get('name')}: noch nie" for s_ in aussen))
+    elif "ausser_haus" in d:
+        z.append("\nSicherung außer Haus: keine — alles liegt nur auf dem Server.")
     alt = [s_ for s_ in d.get("sicherungen") or [] if s_.get("ampel") != "gruen"]
     if alt:
         z.append("\nSicherungen zu alt: " + "; ".join(

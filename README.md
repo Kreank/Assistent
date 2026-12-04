@@ -312,6 +312,8 @@ heißt nein.** Eine Sperrliste kann nur verbieten, woran man gedacht hat.
 | Programme | `programm_starten`, `programm_suchen`, `web_zeigen`, `route_zeigen` | `programm_beenden` |
 | Browser | `web_lesen`, `web_elemente`, `web_zoom`, `web_downloads` | `web_klicken`, `web_tippen` — Stufe je Element |
 | Finanzen | … `finanzen_dauerauftraege`, `finanzen_vorschau` | `dauerauftrag_anlegen` (Buchen von Hand seit 03.12.2026 aus: Buchungen kommen per Bankabruf) |
+| Archiv (Paperless, seit 03.12.2026) | `archiv_ablegen`, `archiv_suchen`, `archiv_zeigen`, `archiv_fristen` — ablegen fügt nur hinzu; ändern/löschen verweigert Paperless selbst (Nutzer `sarvis`) | — |
+| Sicherheit | `system_pruefen`, `waechter_lage` (inkl. Sicherung außer Haus auf dem Dev-PC) | — |
 | Medien | `medien_steuern` | — |
 | Projekte | `projekt_liste` | `projekt_anlegen`, `projekt_oeffnen` |
 | Aufträge | `auftrag_status`, `auftrag_abbrechen` | `auftrag_geben` |
@@ -1056,6 +1058,23 @@ Abstellen ließe sich das nur durch Veröffentlichen der App. Das scheitert
 aber nicht an Gmail, sondern an zwei Pflichtangaben: **URL der Startseite
 und der Datenschutzerklärung.** Für eine reine Desktop-Anwendung gibt es
 beides nicht — man müsste zwei Seiten irgendwo hinstellen.
+
+## Geräte (Schlüssel je Gerät)
+
+Neues Gerät anlegen — **im eigenen Terminal**, der Schlüssel erscheint genau einmal:
+
+    einsatz/geraet_anlegen.sh "S26 Ultra"
+
+Zurücknehmen: `geraete.widerrufen("Name")` (siehe `einsatz/DRAHT.md`). Stand 04.12.2026: Sascha will
+nach dem Umstieg aufs S26 **alle** Schlüssel löschen und je Gerät neu anlegen.
+
+## Telefon (im Aufbau, 04.12.2026)
+
+Sarvis wird Saschas Anrufbeantworter: altes Xiaomi 14 mit o2-MultiCard (Saschas Nummer, klingelt
+parallel) liegt am Server; der Server ist per Bluetooth-Freisprechprofil (HFP, PipeWire-Telephony-
+D-Bus `org.pipewire.Telephony`) gekoppelt und nimmt nach 20 s ab. Erster Probeanruf am 04.12.:
+Abnehmen, Ansage, Aufnahme funktionieren. Plan + harte Regeln (nichts zusagen, nichts herausgeben,
+Telefon-Modus ohne Werkzeuge/Gedächtnis): `/srv/storage/projects/sarvis-telefon/PLAN.md`.
 
 ## Was noch nicht drin ist
 
