@@ -283,7 +283,7 @@ etwas gefragt wird.
 
 ## Werkzeuge
 
-**74 eigene Werkzeuge**, dazu `WebSearch` von Claude Code. Alle laufen
+**143 eigene Werkzeuge** (Stand 04.12.2026), dazu `WebSearch` von Claude Code. Alle laufen
 **im selben Prozess** — kein Unterprozess, keine Startzeit. Die 2,4
 Sekunden, die externe MCP-Server gekostet haben, entstehen hier nicht.
 
