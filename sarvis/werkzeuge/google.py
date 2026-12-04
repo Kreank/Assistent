@@ -1728,7 +1728,10 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         "Hängt ein Label an Mails oder nimmt es wieder ab — so sortiert "
         "Gmail. Für 'sortier die Werbung weg', 'pack das zu den "
         "Rechnungen'. Ein Label ändert nichts am Inhalt und ist jederzeit "
-        "wieder abnehmbar.",
+        "wieder abnehmbar. Das Label 'Archiv' ist besonders: Was dort "
+        "landet (Rechnungen, Verträge, Versicherung, Behördenpost), holt "
+        "das Paperless-Archiv binnen 10 Minuten von selbst ab und schiebt "
+        "die Mail danach nach 'Archiv/abgelegt'. Mehr ist dafür nicht nötig.",
         {
             "type": "object",
             "properties": {

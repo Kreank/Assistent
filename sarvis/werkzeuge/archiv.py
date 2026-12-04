@@ -212,7 +212,10 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         "Schreibens, Vertragsende/Kündigungsfrist und Betrag, wenn "
         "drinstehen. Mehrere Fotos eines Briefs einzeln ablegen ist ok. "
         "Ändern oder löschen kannst du im Archiv nichts — prüfe die "
-        "Angaben also vorher.",
+        "Angaben also vorher. MAILS gehören NICHT hierher: Eine Gmail-Mail "
+        "mit dem Label 'Archiv' (mail_einsortieren) holt das Archiv binnen "
+        "10 Minuten von selbst — Anhänge einzeln, Mails ohne Anhang als PDF. "
+        "Bau dafür also kein PDF nach, das wäre doppelt.",
         {
             "type": "object",
             "properties": {

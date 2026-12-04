@@ -1201,6 +1201,13 @@ WERKZEUG_STUFEN = {
     "fragen_stellen":     "still",
     "blatt_lesen":        "still",
     "dokument_erstellen": "still",
+    # Archiv (Paperless, 04.12.2026): lesen ist harmlos, ablegen fuegt nur
+    # hinzu. Aendern und Loeschen verweigert Paperless selbst -- der Nutzer
+    # "sarvis" hat dort nur ansehen + hinzufuegen.
+    "archiv_ablegen":     "still",
+    "archiv_suchen":      "still",
+    "archiv_zeigen":      "still",
+    "archiv_fristen":     "still",
     # Werkraum (25.11.2026): Sarvis gibt nur Auftraege und Text hinein und
     # bekommt Daten zurueck; gebaut wird in einer abgesperrten Box ohne
     # Zugang zu Server, Mails und Schluesseln. Dateien gehen nur, wenn sie
