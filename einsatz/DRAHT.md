@@ -1012,7 +1012,7 @@ nur in der Wechselsekunde vor).
 | `du` | `text` | was gesagt oder getippt wurde (Whisper-Ergebnis) | `{}` |
 | `du` | `datei` | Dateiname im Eingang | `datei`, `bytes` |
 | `sarvis` | `text` | die ganze Antwort, wie gesprochen | `{}`, oder `unterbrochen: true`, wenn reingeredet wurde (dann nur der Teil bis dahin) |
-| `sarvis` | `meldung` | von selbst gesagt: Timer, fertiger Auftrag; Leitstand-Ampel auf Rot (seit 05.12.2026) | `{}`; beim Leitstand `{"art": "leitstand", "titel": "Server: Achtung"}` → Antippen öffnet den Leitstand |
+| `sarvis` | `meldung` | von selbst gesagt: Timer, fertiger Auftrag; Leitstand-Ampel auf Rot (seit 05.12.2026) | `{}`; beim Leitstand `{"art": "leitstand", "titel": "Server: Achtung"}` → Antippen öffnet den Leitstand; beim Anrufbeantworter (seit 05.12.2026) `{"art": "anruf", "titel": "Anruf: Mama (0170 1234567)", "nummer": "+491701234567" oder "" bei unterdrückt, "dringend": bool}` → Rückruf über `tel:` anbieten |
 | `sarvis` | `frage` | die Rückfrage vor einer Handlung | `offen`, `werkzeug`; geschlossen zusätzlich `entscheidung` (`ja`·`nein`·`anders`·`abgebrochen`) und `antwort` (Wortlaut) |
 | `sarvis` | `blatt` | Titel | alle Felder des `blatt` (`kennung`, `sorte`, `titel`, `adresse`, `inhalt`, `datei`, `bytes`, dazu die Begleitfelder `mime`, `seiten`, `pdf`, `vorschau`, soweit vorhanden) |
 | `sarvis` | `auftrag` | Statuskarte eines Hintergrundauftrags, mehrzeilig (Laufzeit, Aufgabe, zuletzt erledigt, als Nächstes) — **dieselbe `id` wird laufend ersetzt** | `nummer`, `zustand` (`läuft`, `fertig`, `gestoppt`, `abgebrochen`), `projekt`; seit 13.11.2026 zusätzlich `seit` (Start, Unix-Sekunden), `schritte` (Modellzüge bisher), `pensum` (Höchstzahl, derzeit 250) — **können fehlen**, dann unbestimmter Balken |

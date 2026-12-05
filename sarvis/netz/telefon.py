@@ -255,11 +255,32 @@ async def anruf(anfrage: web.Request) -> web.Response:
             text += " (Rückruf erbeten)"
     try:
         from . import push
-        push.benachrichtigen(titel, text, "meldung")
+        push.benachrichtigen(titel, text, "meldung")   # Web-App (Service Worker)
     except Exception as e:
         log.warning("Push Anruf: %s", e)
+    # Die Handy-App empfaengt KEIN Web Push, nur Meldungen am Draht
+    # (geraet/Meldungen.kt, Rueckmeldung 05.12.) -- also zusaetzlich ein
+    # Verlaufseintrag sarvis/meldung, wie beim Leitstand (netz/leitstand.py).
+    try:
+        _draht_melden(titel, text, eintrag)
+    except Exception as e:
+        log.warning("Draht-Meldung Anruf: %s", e)
     log.info("Anruf notiert (%s, %s s)", eintrag["art"], eintrag["dauer_s"])
     return web.json_response({"ok": True})
+
+
+def _draht_melden(titel: str, text: str, eintrag: dict) -> None:
+    """daten.art = "anruf"; nummer als E.164 fuer einen Rueckruf-Knopf."""
+    from .. import anzeige as anzeige_modul
+    from .. import gespraeche
+    nummer = nummer_normal(eintrag.get("nummer") or "")
+    e = gespraeche.eintragen(gespraeche.aktiv(), "sarvis", "meldung",
+                             f"{titel}: {text}",
+                             {"art": "anruf", "titel": titel,
+                              "nummer": f"+{nummer}" if nummer else "",
+                              "dringend": eintrag["dringend"]}, "")
+    e.pop("erster_zuruf", None)
+    anzeige_modul.aktuelle().eintrag(e)
 
 
 # --- Fuer das Werkzeug ---------------------------------------------------------
