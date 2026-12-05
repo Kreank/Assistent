@@ -1,0 +1,653 @@
+"""Leitstand: der Server auf einen Blick, fuer die App (seit 05.12.2026).
+
+Vertrag: einsatz/AENDERUNG-LEITSTAND-2026-12-05.md
+
+    GET /leitstand          -> Ampel, Satz, Lage, Kacheln
+    GET /leitstand/<id>     -> Detailansicht aus Abschnitten (text, werte,
+                               liste, verlauf)
+
+Saschas Wunsch: ein Ort zum Nachsehen, NICHT zum Schalten. Hier gibt es
+deshalb nur GET -- nichts in diesem Modul loest am Server etwas aus.
+
+Woher die Werte kommen (alles lesend):
+- /srv/data/waechter/zustand.json -- der Waechter-Sammler laeuft auf dem
+  Host (Cron, alle 2 Min.) und kennt System, Tools, Sicherungen, Tuersteher.
+  Der Container hat keinen Docker-Socket und soll keinen bekommen.
+- Ollama /api/ps (Host-Netz, 127.0.0.1:11434) -- welche Modelle auf der GPU.
+- Vaykor /gesund (127.0.0.1:9700) -- Spieler online.
+
+Den 24-h-Verlauf von Arbeitsspeicher, CPU-Last und GPU hat der Waechter
+nicht; den schreibt die Hintergrundschleife hier selbst mit, je neuem
+Waechter-Stand ein Punkt (/srv/data/sarvis/leitstand/verlauf.json). Dieselbe
+Schleife schickt den Push, wenn die Gesamtampel auf Rot springt -- einmal je
+Vorfall, nicht bei jedem Abfragen.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import time
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+from aiohttp import web
+
+log = logging.getLogger("sarvis.leitstand")
+
+WAECHTER = Path("/srv/data/waechter/zustand.json")
+ABLAGE = Path("/srv/data/sarvis/leitstand")
+VERLAUF = ABLAGE / "verlauf.json"
+OLLAMA = "http://127.0.0.1:11434/api/ps"
+VAYKOR = "http://127.0.0.1:9700/gesund"
+
+ALT_S = 600            # aelter -> Ampel grau (Vertrag)
+TAKT_S = 60            # so oft schaut die Schleife nach neuem Waechter-Stand
+FENSTER_S = 24 * 3600  # Verlauf: letzte 24 h
+RANG = {"grau": 0, "gruen": 1, "gelb": 2, "rot": 3}
+
+# Tools, die eine eigene Kachel haben (und deshalb nicht noch einmal
+# unter "Dienste" zaehlen). Vaykor heisst intern tiefraum -- nach aussen
+# nur "Vaykor".
+EIGENE = {"sarvis": "Sarvis", "werkraum": "Werkraum", "tiefraum": "Vaykor"}
+NAMEN = {"tiefraum": "Vaykor", "erde": "Orbitum", "bitwarden": "Vaultwarden",
+         "lfs-ablage": "LFS-Ablage", "finanzdashboard": "Finanz-Dienst",
+         "sarvis-quest": "Sarvis auf der Quest", "shk-controlling": "SHK-Controlling",
+         "erpnext": "ERPNext", "n8n": "n8n", "mitra": "Terminbuchung",
+         "tiefraum-git-vor-lfs": "Vaykor (alte Git-Sicherung)",
+         "sarvis-telefon": "Sarvis am Telefon"}
+
+_START = time.time()   # Sarvis' eigene Laufzeit (dieser Prozess ist Sarvis)
+
+
+# --- kleine Helfer --------------------------------------------------------
+
+def _zahl(x, stellen: int = 0) -> str:
+    """Deutsch formatiert: 1.234,5"""
+    try:
+        s = f"{float(x):,.{stellen}f}"
+    except (TypeError, ValueError):
+        return "?"
+    return s.replace(",", "§").replace(".", ",").replace("§", ".")
+
+
+def _dauer(sek) -> str:
+    try:
+        s = float(sek)
+    except (TypeError, ValueError):
+        return "?"
+    if s < 90:
+        return "gerade eben"
+    if s < 3600:
+        return f"{round(s / 60)} min"
+    if s < 2 * 86400:
+        return f"{round(s / 3600)} h"
+    return f"{round(s / 86400)} Tagen"
+
+
+def _schlimmste(ampeln) -> str:
+    a = [x for x in ampeln if x in RANG]
+    return max(a, key=RANG.get) if a else "grau"
+
+
+def _stufe(wert, gelb, rot) -> str:
+    try:
+        w = float(wert)
+    except (TypeError, ValueError):
+        return "grau"
+    return "rot" if w >= rot else "gelb" if w >= gelb else "gruen"
+
+
+def _name(tool: str) -> str:
+    if tool in NAMEN:
+        return NAMEN[tool]
+    return tool[:1].upper() + tool[1:]
+
+
+def _kurz(text: str, n: int = 80) -> str:
+    text = " ".join((text or "").split())
+    if len(text) <= n:
+        return text
+    return text[:n].rsplit(" ", 1)[0].rstrip(",;:–-") + " …"
+
+
+def _holen(url: str, warte: float = 2.0):
+    try:
+        with urllib.request.urlopen(url, timeout=warte) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _waechter() -> tuple[dict, float]:
+    """Zustand und Alter in Sekunden; ({}, inf) wenn nicht lesbar."""
+    try:
+        d = json.loads(WAECHTER.read_text())
+        stand = datetime.fromisoformat(d["erzeugt"])
+        return d, (datetime.now(stand.tzinfo) - stand).total_seconds()
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}, float("inf")
+
+
+def _laeuft(t: dict) -> bool:
+    """online=None heisst: der Waechter kann nicht per Web pruefen (kein
+    Webauftritt, z. B. Quest-App oder Cron-Dienst). Dann zaehlt seine Ampel."""
+    if t.get("online") is None:
+        return t.get("status") != "ruht" and t.get("ampel") in ("gruen", "gelb")
+    return bool(t.get("online"))
+
+
+def _zustand(t: dict) -> str:
+    if t.get("status") == "ruht":
+        return "ruht"
+    if t.get("online") is None:
+        return "in Ordnung" if _laeuft(t) else "unklar"
+    return "läuft" if t.get("online") else "steht"
+
+
+def _sicherungen(d: dict) -> tuple[list, list]:
+    """(zaehlen, alt): Sicherungen ruhender Tools und einmalige Altstaende
+    (laenger als 14 Tage nicht mehr gelaufen) faerben die Ampel nicht."""
+    ruht = {t.get("name") for t in d.get("tools") or [] if t.get("status") == "ruht"}
+    zaehlen, alt = [], []
+    for x in d.get("sicherungen") or []:
+        if not x.get("ausser_haus") and (x.get("name") in ruht
+                                         or (x.get("alter_stunden") or 0) > 14 * 24):
+            alt.append(x)
+        else:
+            zaehlen.append(x)
+    return zaehlen, alt
+
+
+def _tool(d: dict, name: str) -> dict:
+    for t in d.get("tools") or []:
+        if t.get("name") == name:
+            return t
+    return {}
+
+
+def _ollama() -> list[dict]:
+    p = _holen(OLLAMA) or {}
+    return p.get("models") or []
+
+
+def _vaykor():
+    return _holen(VAYKOR)
+
+
+# --- Verlauf (eigene Aufzeichnung) ----------------------------------------
+
+def _verlauf_laden() -> dict:
+    try:
+        return json.loads(VERLAUF.read_text())
+    except (OSError, ValueError):
+        return {"punkte": [], "letzter_stand": None, "ampel_gemeldet": None}
+
+
+def _verlauf_speichern(v: dict) -> None:
+    ABLAGE.mkdir(parents=True, exist_ok=True)
+    neu = VERLAUF.with_suffix(".neu")
+    neu.write_text(json.dumps(v, ensure_ascii=False))
+    os.replace(neu, VERLAUF)
+
+
+def _punkt(d: dict) -> dict | None:
+    s = d.get("system") or {}
+    try:
+        t = int(datetime.fromisoformat(d["erzeugt"]).timestamp())
+    except (KeyError, ValueError, TypeError):
+        return None
+    ram = (s.get("ram") or {}).get("prozent")
+    last = (s.get("last") or {}).get("5")
+    kerne = s.get("cpu_kerne") or 0
+    g = s.get("gpu") or {}
+    gpu_mem = None
+    if g.get("speicher_gesamt_mb"):
+        gpu_mem = round(100 * g.get("speicher_belegt_mb", 0) / g["speicher_gesamt_mb"])
+    return {"t": t, "ram": ram,
+            "cpu": round(100 * last / kerne) if last is not None and kerne else None,
+            "gpu_mem": gpu_mem, "gpu_last": g.get("auslastung_prozent"),
+            "gpu_temp": g.get("temperatur_c")}
+
+
+def _reihe(schluessel: str) -> list:
+    v = _verlauf_laden()
+    grenze = time.time() - FENSTER_S
+    return [[p["t"], p.get(schluessel)] for p in v.get("punkte", []) if p["t"] >= grenze]
+
+
+def schritt(senden=None) -> None:
+    """Ein Durchgang der Hintergrundschleife (auch einzeln pruefbar)."""
+    d, alter = _waechter()
+    if not d:
+        return
+    v = _verlauf_laden()
+    if d.get("erzeugt") != v.get("letzter_stand"):
+        p = _punkt(d)
+        if p:
+            grenze = time.time() - FENSTER_S
+            v["punkte"] = [x for x in v.get("punkte", []) if x["t"] >= grenze] + [p]
+        v["letzter_stand"] = d.get("erzeugt")
+    # Push nur beim Wechsel AUF rot; zurueck auf gruen/gelb setzt den Merker.
+    ue = uebersicht(d, alter)
+    ampel = ue["ampel"]
+    if ampel == "rot" and v.get("ampel_gemeldet") != "rot":
+        text = (ue["lage"][0] if ue["lage"] else ue["satz"])
+        if senden:
+            senden("Server: Achtung", text, "leitstand")
+        v["ampel_gemeldet"] = "rot"
+    elif ampel in ("gruen", "gelb"):
+        v["ampel_gemeldet"] = ampel
+    _verlauf_speichern(v)
+
+
+async def _schleife(app: web.Application) -> None:
+    from . import push
+    while True:
+        try:
+            await asyncio.to_thread(schritt, push.benachrichtigen)
+        except Exception as e:  # die Schleife darf nie sterben
+            log.warning("Leitstand-Schritt ging nicht: %s", e)
+        await asyncio.sleep(TAKT_S)
+
+
+# --- Kacheln --------------------------------------------------------------
+
+def _k_server(d):
+    s = d.get("system") or {}
+    ram = s.get("ram") or {}
+    platten = s.get("platten") or []
+    voll = max((p.get("prozent") or 0 for p in platten), default=0)
+    ampel = _schlimmste([_stufe(ram.get("prozent"), 85, 95), _stufe(voll, 85, 95),
+                         "gelb" if s.get("neustart_noetig") else "gruen"])
+    last = (s.get("last") or {}).get("5")
+    return {"id": "server", "titel": "Server", "symbol": "server", "ampel": ampel,
+            "wert": f"{ram.get('prozent', '?')} %",
+            "unter": f"Arbeitsspeicher · CPU-Last {_zahl(last, 1)} · Platte {voll} %"}
+
+
+def _k_gpu(d):
+    g = (d.get("system") or {}).get("gpu") or {}
+    if not g:
+        return {"id": "gpu", "titel": "Grafikkarte", "symbol": "gpu", "ampel": "grau",
+                "wert": "?", "unter": "keine Angabe"}
+    belegt, gesamt = g.get("speicher_belegt_mb") or 0, g.get("speicher_gesamt_mb") or 0
+    ampel = _stufe(g.get("temperatur_c"), 80, 90)
+    return {"id": "gpu", "titel": "Grafikkarte", "symbol": "gpu", "ampel": ampel,
+            "wert": f"{_zahl(belegt / 1024, 1)} GB",
+            "unter": f"von {_zahl(gesamt / 1024)} GB belegt · {g.get('temperatur_c', '?')} °C"}
+
+
+def _k_tool(d, name, symbol, titel):
+    t = _tool(d, name)
+    if not t:
+        return {"id": name if name != "tiefraum" else "vaykor", "titel": titel,
+                "symbol": symbol, "ampel": "grau", "wert": "?", "unter": "keine Angabe"}
+    return {"id": "vaykor" if name == "tiefraum" else name, "titel": titel,
+            "symbol": symbol, "ampel": t.get("ampel") or "grau",
+            "wert": _zustand(t),
+            "unter": f"Verfügbarkeit 24 h: {_zahl(t.get('verfuegbarkeit_24h'), 1)} %"
+            if t.get("verfuegbarkeit_24h") is not None else None}
+
+
+def _k_sarvis(d):
+    k = _k_tool(d, "sarvis", "sarvis", "Sarvis")
+    k["wert"] = "läuft"   # wer hier antwortet, laeuft
+    k["unter"] = f"seit {_dauer(time.time() - _START)}"
+    return k
+
+
+def _k_vaykor(d, v):
+    k = _k_tool(d, "tiefraum", "spiel", "Vaykor")
+    if v and v.get("ok"):
+        n = v.get("online") or 0
+        k["wert"] = f"{n} online"
+        k["unter"] = "Spieler · Spielserver läuft"
+    elif v is not None or k["ampel"] != "grau":
+        k["unter"] = "Spielserver antwortet nicht"
+        k["ampel"] = _schlimmste([k["ampel"], "gelb"])
+    return k
+
+
+def _dienste(d):
+    return [t for t in d.get("tools") or []
+            if t.get("name") not in EIGENE and t.get("status") != "ruht"]
+
+
+def _k_dienste(d):
+    ds = _dienste(d)
+    laufen = sum(1 for t in ds if _laeuft(t))
+    hinweise = sum(1 for t in ds if t.get("ampel") in ("gelb", "rot"))
+    return {"id": "dienste", "titel": "Dienste", "symbol": "dienste",
+            "ampel": _schlimmste([t.get("ampel") for t in ds]),
+            "wert": f"{laufen} / {len(ds)}",
+            "unter": "laufen" + (f" · {hinweise} Hinweis{'e' if hinweise > 1 else ''}"
+                                 if hinweise else "")}
+
+
+def _k_sicherung(d):
+    si, _ = _sicherungen(d)
+    aussen = next((x for x in si if x.get("ausser_haus")), None)
+    if aussen and aussen.get("letzte"):
+        wert, unter = f"vor {_dauer((aussen.get('alter_stunden') or 0) * 3600)}", "außer Haus auf dem PC"
+    else:
+        wert, unter = "?", "außer Haus: keine Angabe"
+    return {"id": "sicherung", "titel": "Sicherung", "symbol": "sicherung",
+            "ampel": _schlimmste([x.get("ampel") for x in si]), "wert": wert, "unter": unter}
+
+
+def _k_sicherheit(d):
+    t = d.get("tuersteher") or {}
+    if not t:
+        ampel = "grau"
+    elif not t.get("aktiv"):
+        ampel = "rot"
+    else:
+        ampel = "gelb" if t.get("probebetrieb") else "gruen"
+    return {"id": "sicherheit", "titel": "Sicherheit", "symbol": "sicherheit",
+            "ampel": ampel, "wert": _zahl(t.get("erkennungen_24h") or 0),
+            "unter": "Angriffe abgewehrt (24 h)"}
+
+
+def _kacheln(d):
+    v = _vaykor()
+    return [_k_server(d), _k_gpu(d), _k_sarvis(d),
+            _k_tool(d, "werkraum", "werkraum", "Werkraum"),
+            _k_dienste(d), _k_sicherung(d), _k_sicherheit(d), _k_vaykor(d, v)]
+
+
+def uebersicht(d: dict | None = None, alter: float | None = None) -> dict:
+    if d is None:
+        d, alter = _waechter()
+    if not d:
+        return {"version": 1, "stand": None, "alter_s": None, "ampel": "grau",
+                "satz": "Keine Daten vom Wächter – der Sammler läuft offenbar nicht.",
+                "lage": [], "kacheln": []}
+    kacheln = [{k: v for k, v in x.items() if v is not None} for x in _kacheln(d)]
+    lage = list(d.get("lage") or [])[:5]
+    if alter > ALT_S:
+        ampel = "grau"
+        satz = f"Keine frischen Daten seit {_dauer(alter)} – der Sammler hängt."
+    else:
+        ampel = _schlimmste([d.get("ampel")] + [k["ampel"] for k in kacheln])
+        hinweise = len(lage)
+        satz = {"gruen": "Alles läuft.",
+                "gelb": "Läuft – " + ("eine Sache braucht Aufmerksamkeit."
+                                      if hinweise <= 1 else f"{hinweise} Hinweise."),
+                "rot": "Achtung – etwas braucht dich.",
+                }.get(ampel, "Keine Angabe.")
+    return {"version": 1, "stand": d.get("erzeugt"), "alter_s": round(alter),
+            "ampel": ampel, "satz": satz, "lage": lage, "kacheln": kacheln}
+
+
+# --- Detailansichten ------------------------------------------------------
+
+def _werte(titel, zeilen):
+    return {"sorte": "werte", "titel": titel,
+            "zeilen": [{k: v for k, v in z.items() if v is not None} for z in zeilen]}
+
+
+def _liste(titel, zeilen):
+    return {"sorte": "liste", "titel": titel,
+            "zeilen": [{k: v for k, v in z.items() if v is not None} for z in zeilen]}
+
+
+def _verlauf(titel, einheit, punkte, mn=None, mx=None):
+    a = {"sorte": "verlauf", "titel": titel, "einheit": einheit, "punkte": punkte}
+    if mn is not None:
+        a["min"] = mn
+    if mx is not None:
+        a["max"] = mx
+    return a
+
+
+def _tool_verlauf(t):
+    """Waechter: 48 Halbstunden-Werte (True/False/None) -> Verlauf 0/100."""
+    v = t.get("verlauf_24h") or []
+    if not v:
+        return None
+    ende = int(time.time() // 1800 * 1800)
+    start = ende - (len(v) - 1) * 1800
+    return _verlauf("Erreichbar, letzte 24 h", "%",
+                    [[start + i * 1800, (100 if x else 0) if x is not None else None]
+                     for i, x in enumerate(v)], 0, 100)
+
+
+def _d_tool_abschnitte(t):
+    a = []
+    if t.get("zweck"):
+        a.append({"sorte": "text", "text": t["zweck"]})
+    a.append(_werte("Zustand", [
+        {"name": "Status", "wert": _zustand(t), "ampel": t.get("ampel")},
+        {"name": "Antwortzeit", "wert": f"{t['antwort_ms']} ms" if t.get("antwort_ms") is not None else None},
+        {"name": "Verfügbarkeit 24 h", "wert": f"{_zahl(t.get('verfuegbarkeit_24h'), 1)} %"
+         if t.get("verfuegbarkeit_24h") is not None else None},
+        {"name": "Verfügbarkeit 7 Tage", "wert": f"{_zahl(t.get('verfuegbarkeit_7d'), 1)} %"
+         if t.get("verfuegbarkeit_7d") is not None else None},
+        {"name": "Zertifikat gültig", "wert": f"{t['zertifikat_tage']} Tage"
+         if t.get("zertifikat_tage") is not None else None},
+    ]))
+    a[-1]["zeilen"] = [z for z in a[-1]["zeilen"] if "wert" in z]
+    vl = _tool_verlauf(t)
+    if vl:
+        a.append(vl)
+    if t.get("container"):
+        a.append(_liste("Bausteine", [
+            {"name": c.get("name"),
+             "text": "läuft" if c.get("laeuft") else "steht",
+             "ampel": ("gruen" if c.get("gesund") is not False else "gelb")
+             if c.get("laeuft") else "rot"} for c in t["container"]]))
+    if t.get("befunde"):
+        a.append(_liste("Hinweise", [{"name": b} for b in t["befunde"]]))
+    return a
+
+
+def _detail_server(d):
+    s = d.get("system") or {}
+    ram = s.get("ram") or {}
+    last = s.get("last") or {}
+    text = f"Läuft seit {_dauer(s.get('uptime_s'))}."
+    if s.get("updates_offen"):
+        text += f" {s['updates_offen']} Updates offen"
+        text += ", Neustart nötig." if s.get("neustart_noetig") else ", kein Neustart nötig."
+    zeilen = [
+        {"name": "Arbeitsspeicher",
+         "wert": f"{_zahl((ram.get('belegt_mb') or 0) / 1024, 1)} von {_zahl((ram.get('gesamt_mb') or 0) / 1024)} GB",
+         "ampel": _stufe(ram.get("prozent"), 85, 95)},
+        {"name": "CPU-Last (5 min)", "wert": f"{_zahl(last.get('5'), 2)} ({s.get('cpu_kerne', '?')} Kerne)",
+         "ampel": _stufe((last.get("5") or 0) / max(s.get("cpu_kerne") or 1, 1) * 100, 80, 100)},
+    ]
+    for p in s.get("platten") or []:
+        zeilen.append({"name": f"Platte {p.get('ort')}",
+                       "wert": f"{_zahl(p.get('belegt_gb'))} von {_zahl(p.get('groesse_gb'))} GB",
+                       "ampel": _stufe(p.get("prozent"), 85, 95)})
+    a = [{"sorte": "text", "text": text}, _werte("Jetzt", zeilen),
+         _verlauf("Arbeitsspeicher, letzte 24 h", "%", _reihe("ram"), 0, 100),
+         _verlauf("CPU-Last, letzte 24 h", "%", _reihe("cpu"), 0, 100)]
+    if s.get("dienste"):
+        a.append(_liste("Dienste auf dem Server", [
+            {"name": x.get("klartext") or x.get("name"), "text": x.get("name"),
+             "ampel": "gruen" if x.get("aktiv") else "rot"} for x in s["dienste"]]))
+    return a
+
+
+def _detail_gpu(d):
+    g = (d.get("system") or {}).get("gpu") or {}
+    modelle = _ollama()
+    belegt = g.get("speicher_belegt_mb") or 0
+    ollama_mb = sum((m.get("size_vram") or 0) for m in modelle) / 1024 / 1024
+    a = [_werte("Jetzt", [
+        {"name": "Karte", "wert": g.get("name", "?")},
+        {"name": "Speicher", "wert": f"{_zahl(belegt / 1024, 1)} von {_zahl((g.get('speicher_gesamt_mb') or 0) / 1024)} GB"},
+        {"name": "Auslastung", "wert": f"{g.get('auslastung_prozent', '?')} %"},
+        {"name": "Temperatur", "wert": f"{g.get('temperatur_c', '?')} °C",
+         "ampel": _stufe(g.get("temperatur_c"), 80, 90)},
+    ])]
+    zeilen = [{"name": m.get("name"),
+               "text": f"{_zahl((m.get('size_vram') or 0) / 1024 ** 3, 1)} GB auf der Grafikkarte",
+               "ampel": "gruen"} for m in modelle]
+    rest = belegt - ollama_mb
+    if rest > 200:
+        zeilen.append({"name": "Weitere Programme (u. a. Sarvis' Ohren)",
+                       "text": f"{_zahl(rest / 1024, 1)} GB"})
+    a.append(_liste("Was gerade auf der Grafikkarte liegt", zeilen) if zeilen else
+             {"sorte": "text", "text": "Gerade ist kein KI-Modell geladen."})
+    a.append(_verlauf("Speicher belegt, letzte 24 h", "%", _reihe("gpu_mem"), 0, 100))
+    a.append(_verlauf("Temperatur, letzte 24 h", "°C", _reihe("gpu_temp"), 20, 100))
+    return a
+
+
+def _detail_dienste(d):
+    ds = sorted(_dienste(d), key=lambda t: (-RANG.get(t.get("ampel"), 0), _name(t["name"])))
+    ruhend = [t for t in d.get("tools") or [] if t.get("status") == "ruht"]
+    a = [_liste("Laufende Dienste", [
+        {"name": _name(t["name"]), "text": (t.get("befunde") or [None])[0]
+         if t.get("ampel") in ("gelb", "rot") else _kurz(t.get("zweck")),
+         "ampel": t.get("ampel"), "kachel": f"dienst-{t['name']}"} for t in ds])]
+    if ruhend:
+        a.append(_liste("Ruhen (absichtlich angehalten)", [
+            {"name": _name(t["name"]), "ampel": "grau", "kachel": f"dienst-{t['name']}"}
+            for t in ruhend]))
+    if d.get("unbekannte_container"):
+        a.append(_liste("Laufen ohne Steckbrief", [
+            {"name": c.get("name"), "ampel": "gruen" if c.get("laeuft") else "grau"}
+            for c in d["unbekannte_container"]]))
+    return a
+
+
+def _detail_sicherung(d):
+    si, alt = _sicherungen(d)
+    si = sorted(si, key=lambda x: not x.get("ausser_haus"))
+
+    def zeile(x, ampel):
+        return {"name": _name(x.get("name") or "?"),
+                "text": f"vor {_dauer((x.get('alter_stunden') or 0) * 3600)}"
+                if x.get("letzte") else "noch nie", "ampel": ampel}
+    a = [{"sorte": "text", "text": "Außer Haus heißt: verschlüsselt auf deinem PC. "
+          "Sie läuft alle 30 Minuten, sobald der PC an ist."},
+         _liste("Sicherungen", [zeile(x, x.get("ampel")) for x in si])]
+    if alt:
+        a.append(_liste("Alt oder stillgelegt (zählt nicht)", [zeile(x, "grau") for x in alt]))
+    return a
+
+
+def _detail_sicherheit(d):
+    t = d.get("tuersteher") or {}
+    z = d.get("zugriffe") or {}
+    a = [_werte("Türsteher", [
+        {"name": "Zustand", "wert": "scharf" if t.get("aktiv") and not t.get("probebetrieb")
+         else ("Probebetrieb" if t.get("aktiv") else "aus"),
+         "ampel": "gruen" if t.get("aktiv") else "rot"},
+        {"name": "Gesperrte Adressen", "wert": _zahl(t.get("gesperrt_aktuell") or 0)},
+        {"name": "Erkannt (24 h)", "wert": _zahl(t.get("erkennungen_24h") or 0)},
+        {"name": "Erkannt (7 Tage)", "wert": _zahl(t.get("erkennungen_7d") or 0)},
+    ])]
+    if t.get("erkennungen_arten"):
+        a.append(_liste("Was versucht wurde (24 h)", [
+            {"name": x.get("klartext") or x.get("szenario"), "text": _zahl(x.get("anzahl"))}
+            for x in t["erkennungen_arten"][:8]]))
+    if z:
+        a.append(_werte("Zugriffe (24 h)", [
+            {"name": "Anfragen", "wert": _zahl(z.get("gesamt_24h"))},
+            {"name": "Echte Besucher", "wert": _zahl(z.get("besucher_24h"))},
+            {"name": "Verdächtig", "wert": _zahl(z.get("verdaechtig_24h"))},
+            {"name": "Abgewiesen", "wert": _zahl(z.get("abgewiesen_24h"))},
+            {"name": "Serverfehler", "wert": _zahl(z.get("fehler_24h")),
+             "ampel": "gruen" if not z.get("fehler_24h") else "gelb"},
+        ]))
+        pkt = []
+        for s in z.get("stunden") or []:
+            try:
+                pkt.append([int(datetime.fromisoformat(s["stunde"]).timestamp()), s.get("verdaechtig")])
+            except (KeyError, ValueError, TypeError):
+                pass
+        if pkt:
+            a.append(_verlauf("Verdächtige Anfragen je Stunde", "", pkt, 0))
+    dns = d.get("dns") or {}
+    if dns:
+        a.append(_werte("Erreichbarkeit", [
+            {"name": "Adresse (DNS)", "wert": dns.get("klartext") or dns.get("status"),
+             "ampel": "gruen" if dns.get("status") == "OK" else "gelb"}]))
+    return a
+
+
+def _detail_sarvis(d):
+    t = _tool(d, "sarvis")
+    a = [{"sorte": "text", "text": f"Sarvis läuft seit {_dauer(time.time() - _START)}."}]
+    return a + (_d_tool_abschnitte(t) if t else [])
+
+
+def _detail_vaykor(d):
+    t = _tool(d, "tiefraum")
+    v = _vaykor()
+    a = []
+    if v and v.get("ok"):
+        a.append(_werte("Spielserver", [
+            {"name": "Spieler online", "wert": str(v.get("online", 0))},
+            {"name": "Schiffe im All", "wert": _zahl(v.get("schiffe_im_all"))},
+            {"name": "Takt", "wert": f"{_zahl(v.get('tick_ms'), 1)} ms",
+             "ampel": _stufe(v.get("tick_ms"), 50, 100)},
+            {"name": "Fassung", "wert": v.get("version")},
+        ]))
+    else:
+        a.append({"sorte": "text", "text": "Der Spielserver antwortet gerade nicht."})
+    if t:
+        t = dict(t, zweck=None)   # interner Name/Zweck bleibt draussen
+        a += _d_tool_abschnitte(t)
+    return a
+
+
+def detail(kennung: str) -> dict | None:
+    d, alter = _waechter()
+    ue = {k["id"]: k for k in uebersicht(d, alter)["kacheln"]} if d else {}
+    if kennung.startswith("dienst-"):
+        t = _tool(d, kennung[7:]) if d else {}
+        if not t:
+            return None
+        return {"id": kennung, "titel": _name(t["name"]), "ampel": t.get("ampel") or "grau",
+                "stand": d.get("erzeugt"), "abschnitte": _d_tool_abschnitte(t)}
+    bauer = {"server": _detail_server, "gpu": _detail_gpu, "sarvis": _detail_sarvis,
+             "werkraum": lambda d: _d_tool_abschnitte(_tool(d, "werkraum")),
+             "dienste": _detail_dienste, "sicherung": _detail_sicherung,
+             "sicherheit": _detail_sicherheit, "vaykor": _detail_vaykor}.get(kennung)
+    if bauer is None or kennung not in ue:
+        return None
+    k = ue[kennung]
+    return {"id": kennung, "titel": k["titel"], "ampel": k["ampel"],
+            "stand": d.get("erzeugt"), "abschnitte": bauer(d)}
+
+
+# --- Anbindung ------------------------------------------------------------
+
+def anmelden(app: web.Application, wer) -> None:
+    def _json(daten, status=200):
+        return web.json_response(daten, status=status, headers={"Cache-Control": "no-store"})
+
+    async def _uebersicht(anfrage):
+        if await wer(anfrage) is None:
+            return _json({"fehler": "kein Zugang"}, 401)
+        return _json(await asyncio.to_thread(uebersicht))
+
+    async def _detail(anfrage):
+        if await wer(anfrage) is None:
+            return _json({"fehler": "kein Zugang"}, 401)
+        kennung = anfrage.match_info["kennung"]
+        d = await asyncio.to_thread(detail, kennung)
+        if d is None:
+            return _json({"fehler": "gibt es nicht"}, 404)
+        return _json(d)
+
+    async def _start(app):
+        app["leitstand_schleife"] = asyncio.create_task(_schleife(app))
+
+    async def _ende(app):
+        aufgabe = app.get("leitstand_schleife")
+        if aufgabe:
+            aufgabe.cancel()
+
+    app.router.add_get("/leitstand", _uebersicht)
+    app.router.add_get(r"/leitstand/{kennung:[a-z0-9-]{1,40}}", _detail)
+    app.on_startup.append(_start)
+    app.on_cleanup.append(_ende)

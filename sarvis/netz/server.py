@@ -943,6 +943,10 @@ class Endpunkt:
         # Kalender und Ordner fuer die Seitenleiste der App (14.11.2026).
         from . import seitenleiste
         seitenleiste.anmelden(app, self._wer)
+        # Leitstand (05.12.2026): Server auf einen Blick, nur lesend.
+        # Vertrag: einsatz/AENDERUNG-LEITSTAND-2026-12-05.md
+        from . import leitstand
+        leitstand.anmelden(app, self._wer)
         # Die Blaetter -- Berichte, PDFs, Word-Dateien. Ebenfalls ohne
         # Geraeteschluessel, und ebenfalls mit Begruendung: Ein <iframe>
         # und ein Download-Knopf schicken keine eigenen Kopfzeilen.
