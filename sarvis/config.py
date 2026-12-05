@@ -1208,6 +1208,7 @@ WERKZEUG_STUFEN = {
     "archiv_suchen":      "still",
     "archiv_zeigen":      "still",
     "archiv_fristen":     "still",
+    "anrufe_zeigen":      "still",
     # Werkraum (25.11.2026): Sarvis gibt nur Auftraege und Text hinein und
     # bekommt Daten zurueck; gebaut wird in einer abgesperrten Box ohne
     # Zugang zu Server, Mails und Schluesseln. Dateien gehen nur, wenn sie

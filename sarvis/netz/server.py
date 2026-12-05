@@ -910,6 +910,9 @@ class Endpunkt:
         # Rueckkanal des Dienstes (nur 127.0.0.1 + Schluessel)
         from . import objekte as objekte_bruecke
         app.router.add_post("/intern/objekte/melden", objekte_bruecke.melden)
+        # Telefon-Dienst (05.12.2026): hoeren/sprechen leihen, Anrufnotiz annehmen
+        from . import telefon as telefon_bruecke
+        telefon_bruecke.anmelden(app)
         app.router.add_get("/dateien", self._dateien)
         app.router.add_get("/faeden", self._faeden)
         app.router.add_get("/verlauf", self._verlauf)

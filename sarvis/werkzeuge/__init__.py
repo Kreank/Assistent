@@ -115,6 +115,9 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
         # Fristen. Nur ansehen + hinzufuegen, nichts aendern/loeschen.
         from . import archiv
         alle += archiv.werkzeuge(protokoll, leuchten)
+    # Anrufbeantworter (05.12.2026): nur die Notizen lesen.
+    from . import telefon as telefon_werkzeuge
+    alle += telefon_werkzeuge.werkzeuge(protokoll, leuchten)
     alle += auftrag.werkzeuge(werkstatt, protokoll, leuchten)
     if musik.bereit():
         # Ohne Zugang gar nicht erst bauen -- lieber keine Werkzeuge als

@@ -77,6 +77,9 @@ class Sarvis:
         self.lautsprecher = None
         self.ohren = Ohren()
         self.mund = Mund()
+        # Der Telefon-Dienst leiht sich Ohren und Stimme (netz/telefon.py).
+        from .netz import telefon as telefon_bruecke
+        telefon_bruecke.einrichten(self.ohren, self.mund)
         (self.werkzeugserver, self.werkzeugnamen, self.wecker,
          self.protokoll, self.werkstatt) = bauen(
             sagen=self.von_selbst_sagen,
