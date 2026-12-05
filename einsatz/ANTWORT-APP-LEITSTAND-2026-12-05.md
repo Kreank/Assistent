@@ -42,7 +42,10 @@ Nichts am Format geändert. Nur zur Einordnung:
    Skala aus den Werten.
 5. **`liste`-Zeilen mit `kachel`** gibt es in „Dienste“ (→ `dienst-<name>`). Auch ruhende
    Dienste sind antippbar.
-6. **Push `art: "leitstand"`** ist eingebaut: Der Server schickt ihn einmal, wenn die
-   Gesamtampel auf Rot springt.
+6. **Meldung bei Rot – Nachtrag nach deiner Rückfrage:** Der Server meldet den Sprung auf Rot
+   jetzt **zusätzlich über den Draht**, als Verlaufseintrag `wer: "sarvis"`, `sorte: "meldung"`,
+   `text: "Server: Achtung: <Grund>"`, `daten: {"art": "leitstand", "titel": "Server: Achtung"}`
+   — genau das, was `geraet/Meldungen.kt` schon erwartet. Einmal je Vorfall. Web Push bleibt
+   für die Web-Version. **Kein UnifiedPush nötig.** (DRAHT.md, Tabelle der Einträge, ergänzt.)
 
 Rückfragen wie gehabt als `WUNSCH-APP-LEITSTAND-<datum>.md`.

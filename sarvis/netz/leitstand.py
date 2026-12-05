@@ -218,11 +218,15 @@ def _reihe(schluessel: str) -> list:
     return [[p["t"], p.get(schluessel)] for p in v.get("punkte", []) if p["t"] >= grenze]
 
 
-def schritt(senden=None) -> None:
-    """Ein Durchgang der Hintergrundschleife (auch einzeln pruefbar)."""
+def schritt(senden=None) -> tuple[str, str] | None:
+    """Ein Durchgang der Hintergrundschleife (auch einzeln pruefbar).
+
+    Gibt (titel, text) zurueck, wenn die Ampel gerade auf Rot gesprungen
+    ist -- dann meldet die Schleife das zusaetzlich ueber den Draht."""
     d, alter = _waechter()
     if not d:
-        return
+        return None
+    rot = None
     v = _verlauf_laden()
     if d.get("erzeugt") != v.get("letzter_stand"):
         p = _punkt(d)
@@ -238,16 +242,35 @@ def schritt(senden=None) -> None:
         if senden:
             senden("Server: Achtung", text, "leitstand")
         v["ampel_gemeldet"] = "rot"
+        rot = ("Server: Achtung", text)
     elif ampel in ("gruen", "gelb"):
         v["ampel_gemeldet"] = ampel
     _verlauf_speichern(v)
+    return rot
+
+
+def _draht_melden(titel: str, text: str) -> None:
+    """Die App empfaengt KEIN Web Push, sondern Meldungen am Draht
+    (Rueckmeldung des App-Agenten 05.12.: geraet/Meldungen.kt). Also
+    zusaetzlich ein Verlaufseintrag sarvis/meldung mit daten.art =
+    "leitstand" -- Antippen oeffnet in der App den Leitstand. Laeuft in der
+    Ereignisschleife, wie main._eintragen."""
+    from .. import anzeige as anzeige_modul
+    from .. import gespraeche
+    e = gespraeche.eintragen(gespraeche.aktiv(), "sarvis", "meldung",
+                             f"{titel}: {text}",
+                             {"art": "leitstand", "titel": titel}, "")
+    e.pop("erster_zuruf", None)
+    anzeige_modul.aktuelle().eintrag(e)
 
 
 async def _schleife(app: web.Application) -> None:
     from . import push
     while True:
         try:
-            await asyncio.to_thread(schritt, push.benachrichtigen)
+            rot = await asyncio.to_thread(schritt, push.benachrichtigen)
+            if rot:
+                _draht_melden(*rot)
         except Exception as e:  # die Schleife darf nie sterben
             log.warning("Leitstand-Schritt ging nicht: %s", e)
         await asyncio.sleep(TAKT_S)
