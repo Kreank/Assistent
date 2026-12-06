@@ -40,8 +40,16 @@ def _traeger():
         return None
 
 
-def geraet_mit(faehigkeit: str):
-    """Die Oberflaeche, die gefragt wuerde -- oder None."""
+def geraet_mit(faehigkeit: str, ausweichen: bool = False):
+    """Die Oberflaeche, die gefragt wuerde -- oder None.
+
+    ausweichen=True (seit 06.12.2026, Handy steuern): Kann das sprechende
+    Geraet es nicht (Weboberflaeche am PC), nimm das erste verbundene, das
+    es kann. Fuer Ort und Kamera bleibt es streng -- dort waere das ein
+    heimlicher Blick durchs Handy in der Tasche. "Taschenlampe an" oder
+    "wo ist mein Handy?" vom PC aus meint dagegen genau das Handy, und die
+    Wirkung ist am Geraet selbst zu sehen und zu hoeren.
+    """
     traeger = _traeger()
     if traeger is None or not getattr(traeger, "oberflaechen", None):
         return None
@@ -56,20 +64,23 @@ def geraet_mit(faehigkeit: str):
     if ziel:
         # Spricht Sascha gerade von einem Geraet, gilt NUR dieses. Fragt er am
         # Rechner nach dem Wetter, geht keine Frage ans Handy in der Tasche.
-        return next((o for o in alle if o.name == ziel), None)
-    # Niemand spricht (Hintergrundtakt der Losgeh-Warnung): das erste Geraet.
+        eigenes = next((o for o in alle if o.name == ziel), None)
+        if eigenes is not None or not ausweichen:
+            return eigenes
+    # Niemand spricht (Hintergrundtakt der Losgeh-Warnung) oder Ausweichen
+    # erlaubt und das sprechende Geraet kann es nicht: das erste Geraet.
     return alle[0]
 
 
 async def fragen(art: str, faehigkeit: str, sekunden: float,
-                 **felder) -> tuple[dict | None, str]:
+                 ausweichen: bool = False, **felder) -> tuple[dict | None, str]:
     """Eine Frage an das passende Geraet. (inhalt, geraetename).
 
     inhalt None heisst: niemand da, der es kann, oder keine Antwort in
     der Zeit. Der Aufrufer unterscheidet das nicht -- fuer Sascha ist es
     derselbe Satz.
     """
-    o = geraet_mit(faehigkeit)
+    o = geraet_mit(faehigkeit, ausweichen)
     if o is None:
         return None, ""
     schleife = asyncio.get_running_loop()

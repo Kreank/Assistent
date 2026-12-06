@@ -532,7 +532,10 @@ def werkzeuge(wecker: Wecker, protokoll=None) -> list:
         "schreiben: Dann führst du ihn zu der Zeit selbst aus. Das ist der "
         "einzige Weg für geplante und wiederkehrende Aufgaben; er läuft "
         "nie ab und übersteht Neustarts. Sascha sieht und verwaltet diese "
-        "Einträge in der App unter 'Geplant'.",
+        "Einträge in der App unter 'Geplant'. Abgrenzung: 'Wecker' und 'weck "
+        "mich um …' stellt das Werkzeug handy als echten Wecker in der Uhr-App "
+        "des Handys; dieses hier nur, wenn kein Handy verbunden ist und Sascha "
+        "dem Ersatz zustimmt, oder wenn er ausdrücklich einen Timer will.",
         {
             "type": "object",
             "properties": {

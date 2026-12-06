@@ -355,6 +355,9 @@ SCHNELLE_WERKZEUGE = {
     "freie_zeit",
     # Eine Zeile auf einen Zettel schreiben, den nur Sascha sieht.
     "merkzettel",
+    # Ein Befehl ans Handy (06.12.2026): die App antwortet in Bruchteilen
+    # einer Sekunde; ein "Moment" vor "Taschenlampe an" waere laecherlich.
+    "handy",
     # Ein Datagramm, das niemand beantwortet.
     "web_zeigen", "web_schliessen", "route_zeigen",
     # Liest nur die eigene Sicherung.
@@ -1236,6 +1239,11 @@ WERKZEUG_STUFEN = {
     "typenschild_blatt":       "still",
     "foto_ablegen":            "fragen",
     "geraete_am_objekt":       "still",
+    # Handy steuern (06.12.2026, Etappe 7): Taschenlampe, Wecker, Nicht
+    # stoeren, Lautstaerke, Helligkeit, Schnellschalter, Klingeln. Wirkt nur am
+    # eigenen Handy, sichtbar/hoerbar und mit einem Handgriff umkehrbar;
+    # nichts geht nach aussen. Befehlsliste fest (enum + kann der App).
+    "handy":                   "still",
     # Werkraum (25.11.2026): Sarvis gibt nur Auftraege und Text hinein und
     # bekommt Daten zurueck; gebaut wird in einer abgesperrten Box ohne
     # Zugang zu Server, Mails und Schluesseln. Dateien gehen nur, wenn sie
