@@ -220,6 +220,112 @@ async def kontakt(anfrage: web.Request) -> web.Response:
     return web.json_response({"name": await name_zu(nummer)})
 
 
+# --- Der Kopf am Telefon: Claude (Sascha, 06.12.2026) --------------------
+# "Denken tust du! Schon immer!" -- kein lokales Modell. Je Anruf ein eigenes,
+# kurzlebiges Gespraech, getrennt von Saschas Faden (PLAN.md "Ein Anruf ist ein
+# zweites Gespraech"):
+# - tools=[]: keine eingebauten Werkzeuge, keine MCP-Server, kein Projekt-
+#   kontext. Er kann buchstaeblich nichts ausser Text liefern.
+# - Den Vorspann schickt der Telefon-Dienst; Saschas Gedaechtnis/Zustand
+#   kommt hier NICHT hinein (harte Regel 1).
+# - Nach dem Anruf wird die Sitzungsdatei geloescht -- die Mitschrift gibt es
+#   nur beim Telefon-Dienst, der sie nach 30 Tagen loescht.
+
+_KOPF_ORDNER = Path("/tmp/telefon-kopf")
+_koepfe: dict[str, dict] = {}
+
+
+async def _kein_werkzeug(name, eingabe, kontext):
+    from claude_agent_sdk import PermissionResultDeny
+    return PermissionResultDeny(message="Am Telefon gibt es keine Werkzeuge.")
+
+
+async def _kopf_oeffnen(kennung: str, vorspann: str) -> dict:
+    from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
+    _KOPF_ORDNER.mkdir(exist_ok=True)
+    klient = ClaudeSDKClient(options=ClaudeAgentOptions(
+        model=config.MODELL, system_prompt=vorspann, tools=[], allowed_tools=[],
+        mcp_servers={}, strict_mcp_config=True, setting_sources=[],
+        permission_mode="default", can_use_tool=_kein_werkzeug,
+        effort="low", cwd=str(_KOPF_ORDNER),
+        env={"ENABLE_TOOL_SEARCH": "false"}))
+    await klient.connect()
+    k = {"klient": klient, "sperre": asyncio.Lock(), "seit": time.time(),
+         "sitzung": ""}
+    _koepfe[kennung] = k
+    return k
+
+
+async def _kopf_schliessen(kennung: str) -> None:
+    k = _koepfe.pop(kennung, None)
+    if not k:
+        return
+    try:
+        await k["klient"].disconnect()
+    except Exception:
+        pass
+    if k["sitzung"]:
+        for f in (Path.home() / ".claude" / "projects").glob(f"*/{k['sitzung']}.jsonl"):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+
+
+async def _aufraeumen_koepfe() -> None:
+    for kennung, k in list(_koepfe.items()):
+        if time.time() - k["seit"] > 600:
+            await _kopf_schliessen(kennung)
+
+
+async def kopf_start(anfrage: web.Request) -> web.Response:
+    if (nein := _intern(anfrage)) is not None:
+        return nein
+    d = await anfrage.json()
+    kennung, vorspann = _kurz(d.get("id"), 40), str(d.get("vorspann") or "")
+    if not kennung or not vorspann:
+        return web.json_response({"fehler": "id/vorspann"}, status=400)
+    await _aufraeumen_koepfe()
+    if kennung not in _koepfe:
+        t = time.monotonic()
+        await _kopf_oeffnen(kennung, vorspann)
+        log.info("Telefon-Kopf bereit (%.1f s)", time.monotonic() - t)
+    return web.json_response({"ok": True})
+
+
+async def kopf_frage(anfrage: web.Request) -> web.Response:
+    """Ein Zug: Text rein, Antworttext raus. Nichts sonst."""
+    from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
+    if (nein := _intern(anfrage)) is not None:
+        return nein
+    d = await anfrage.json()
+    kennung, text = _kurz(d.get("id"), 40), str(d.get("text") or "")[:4000]
+    k = _koepfe.get(kennung)
+    if k is None:
+        if not d.get("vorspann"):
+            return web.json_response({"fehler": "kein Kopf"}, status=404)
+        k = await _kopf_oeffnen(kennung, str(d["vorspann"]))
+    t = time.monotonic()
+    teile: list[str] = []
+    async with k["sperre"]:
+        await k["klient"].query(text)
+        async for n in k["klient"].receive_response():
+            if isinstance(n, AssistantMessage):
+                teile += [b.text for b in n.content if isinstance(b, TextBlock)]
+            elif isinstance(n, ResultMessage):
+                k["sitzung"] = getattr(n, "session_id", "") or k["sitzung"]
+    log.info("Telefon-Kopf antwortet (%.1f s)", time.monotonic() - t)
+    return web.json_response({"text": "".join(teile)})
+
+
+async def kopf_ende(anfrage: web.Request) -> web.Response:
+    if (nein := _intern(anfrage)) is not None:
+        return nein
+    d = await anfrage.json()
+    await _kopf_schliessen(_kurz(d.get("id"), 40))
+    return web.json_response({"ok": True})
+
+
 # --- Terminabgleich (Sascha, 06.12.2026) ---------------------------------
 # Ein Anrufer sagt "wir haben morgen 12 Uhr einen Termin". Der Telefon-Dienst
 # fragt hier NUR: steht zu dieser Zeit etwas im Kalender, ja oder nein? Er
@@ -448,3 +554,6 @@ def anmelden(app: web.Application) -> None:
     app.router.add_post("/intern/telefon/kontakt", kontakt)
     app.router.add_post("/intern/telefon/anruf", anruf)
     app.router.add_post("/intern/telefon/termin", termin)
+    app.router.add_post("/intern/telefon/kopf/start", kopf_start)
+    app.router.add_post("/intern/telefon/kopf/frage", kopf_frage)
+    app.router.add_post("/intern/telefon/kopf/ende", kopf_ende)
