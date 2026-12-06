@@ -100,6 +100,7 @@ class Sarvis:
         # Aenderung der Liste geht an die Oberflaechen (DRAHT.md).
         self.wecker.ausfuehren = self._geplant_faellig
         self.wecker.geaendert = self._geplant_melden
+        telefon_bruecke.wecker_setzen(self.wecker)
         # Freigaben auf Zeit. Bewusst hier und nicht im Hirn: Sie
         # gehoeren zum Gespraech, nicht zum Modell -- ein Neustart hebt
         # jede auf.

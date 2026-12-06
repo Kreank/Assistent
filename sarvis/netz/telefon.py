@@ -58,6 +58,11 @@ def einrichten(ohren, mund) -> None:
     _sinne["mund"] = mund
 
 
+def wecker_setzen(wecker) -> None:
+    """Fuer die Erinnerung an einen Termin, den ein Anrufer genannt hat."""
+    _sinne["wecker"] = wecker
+
+
 def _schluessel() -> str:
     return str(config._env_werte().get("TELEFON_API_KEY") or "")
 
@@ -215,6 +220,118 @@ async def kontakt(anfrage: web.Request) -> web.Response:
     return web.json_response({"name": await name_zu(nummer)})
 
 
+# --- Terminabgleich (Sascha, 06.12.2026) ---------------------------------
+# Ein Anrufer sagt "wir haben morgen 12 Uhr einen Termin". Der Telefon-Dienst
+# fragt hier NUR: steht zu dieser Zeit etwas im Kalender, ja oder nein? Er
+# bekommt keinen Titel, keinen anderen Termin, nichts aus dem Kalender --
+# nur das eine Ja/Nein auf eine Behauptung, die der Anrufer selbst gemacht
+# hat. Verneint wird am Telefon nie ("steht nicht drin" sagt er nicht).
+
+_FUELL = {"termin", "uhr", "morgen", "heute", "bescheid", "sagen", "erinnern",
+          "erinnerung", "wegen", "einen", "einem", "haben", "wir", "der", "die",
+          "das", "und", "bei", "beim", "mit", "fuer", "für", "noch", "sascha"}
+
+
+def _termin_daten(d) -> dict | None:
+    if not isinstance(d, dict):
+        return None
+    datum = _kurz(d.get("datum"), 10)
+    uhrzeit = _kurz(d.get("uhrzeit"), 5)
+    try:
+        tag = datetime.strptime(datum, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+    heute = datetime.now().date()
+    if not (heute <= tag <= heute.replace(year=heute.year + 1)):
+        return None
+    if uhrzeit and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", uhrzeit):
+        uhrzeit = ""
+    return {"datum": tag.isoformat(), "uhrzeit": uhrzeit,
+            "worum": _kurz(d.get("worum"), 120)}
+
+
+async def _steht_im_kalender(t: dict) -> bool:
+    from datetime import timedelta
+    from ..werkzeuge import google
+    dienst = await google._hole("calendar", "v3")
+    if dienst is None:
+        return False
+    tag = datetime.strptime(t["datum"], "%Y-%m-%d").astimezone()
+    von, bis = tag, tag + timedelta(days=1)
+    antwort = await asyncio.to_thread(
+        lambda: dienst.events().list(
+            calendarId="primary", timeMin=von.isoformat(), timeMax=bis.isoformat(),
+            singleEvents=True, orderBy="startTime", maxResults=50).execute())
+    woerter = {w for w in re.findall(r"\w{4,}", t.get("worum", "").lower())} - _FUELL
+    for e in antwort.get("items", []):
+        start = (e.get("start") or {}).get("dateTime")
+        text = " ".join(str(e.get(k) or "") for k in
+                        ("summary", "location", "description")).lower()
+        passt_wort = any(w in text for w in woerter)
+        if t["uhrzeit"]:
+            if not start:
+                continue
+            beginn = datetime.fromisoformat(start.replace("Z", "+00:00")).astimezone()
+            h, m = map(int, t["uhrzeit"].split(":"))
+            soll = beginn.replace(hour=h, minute=m, second=0)
+            if abs((beginn - soll).total_seconds()) <= 20 * 60:
+                return True
+        elif passt_wort:
+            return True
+    return False
+
+
+async def termin(anfrage: web.Request) -> web.Response:
+    if (nein := _intern(anfrage)) is not None:
+        return nein
+    try:
+        t = _termin_daten(await anfrage.json())
+    except Exception:
+        t = None
+    if t is None:
+        return web.json_response({"steht": False})
+    try:
+        steht = await _steht_im_kalender(t)
+    except Exception as e:
+        log.warning("Terminabgleich: %s", e)
+        steht = False
+    return web.json_response({"steht": steht})
+
+
+def _erinnerung_stellen(t: dict, wer: str) -> str:
+    """Sarvis erinnert Sascha am Termintag (2 h vorher, ohne Uhrzeit 8 Uhr)."""
+    from datetime import timedelta
+    wecker = _sinne.get("wecker")
+    if wecker is None:
+        return ""
+    tag = datetime.strptime(t["datum"], "%Y-%m-%d")
+    if t["uhrzeit"]:
+        h, m = map(int, t["uhrzeit"].split(":"))
+        beginn = tag.replace(hour=h, minute=m)
+        wann = (beginn - timedelta(hours=2)).astimezone()
+    else:
+        wann = tag.replace(hour=8).astimezone()
+    jetzt = datetime.now().astimezone()
+    if wann <= jetzt + timedelta(minutes=5):
+        return ""
+    um = f" um {t['uhrzeit']} Uhr" if t["uhrzeit"] else ""
+    was = (f"Termin{um}" + (f": {t['worum']}" if t.get("worum") else "")
+           + f" (angerufen hat {wer})"
+           + ("" if t.get("steht") else ", steht nicht im Kalender"))
+    wecker.stellen_bis(wann, was)
+    return f"{wann:%d.%m. %H:%M}"
+
+
+def _termin_text(t: dict) -> str:
+    tage = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+    tag = datetime.strptime(t["datum"], "%Y-%m-%d")
+    s = f"Termin {tage[tag.weekday()]} {tag:%d.%m.}"
+    if t["uhrzeit"]:
+        s += f" {t['uhrzeit']} Uhr"
+    s += " – steht im Kalender" if t.get("steht") else " – steht NICHT im Kalender"
+    return s
+
+
 def _kurz(x, n: int) -> str:
     return re.sub(r"\s+", " ", str(x or "")).strip()[:n]
 
@@ -241,6 +358,10 @@ async def anruf(anfrage: web.Request) -> web.Response:
         "dringend": bool(d.get("dringend")),
         "dauer_s": int(d.get("dauer_s") or 0),
     }
+    t = _termin_daten(d.get("termin"))
+    if t is not None:
+        t["steht"] = bool((d.get("termin") or {}).get("steht"))
+        eintrag["termin"] = t
     ORDNER.mkdir(parents=True, exist_ok=True)
     with ANRUFE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
@@ -253,6 +374,14 @@ async def anruf(anfrage: web.Request) -> web.Response:
         text = eintrag["worum"] or "Keine Nachricht hinterlassen."
         if eintrag["rueckruf"]:
             text += " (Rückruf erbeten)"
+        if t is not None:
+            text += f" · {_termin_text(t)}"
+            try:
+                wann = _erinnerung_stellen(t, wer)
+                if wann:
+                    text += f" · Erinnerung am {wann}"
+            except Exception as e:
+                log.warning("Erinnerung Anruf: %s", e)
     try:
         from . import push
         push.benachrichtigen(titel, text, "meldung")   # Web-App (Service Worker)
@@ -318,3 +447,4 @@ def anmelden(app: web.Application) -> None:
     app.router.add_post("/intern/telefon/sprechen", sprechen)
     app.router.add_post("/intern/telefon/kontakt", kontakt)
     app.router.add_post("/intern/telefon/anruf", anruf)
+    app.router.add_post("/intern/telefon/termin", termin)
