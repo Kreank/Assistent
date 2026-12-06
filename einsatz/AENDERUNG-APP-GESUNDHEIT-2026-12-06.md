@@ -1,5 +1,7 @@
 # Änderung Server → App: Gesundheit und Schlaf (Health Connect) – 06.12.2026
 
+**Stand: Server LIVE seit 06.12.2026, 20:34.**
+
 **Stand: Server gebaut und getestet (Branch `etappe-gesundheit`), noch NICHT live.** Sobald der
 Server eingespielt ist, kommt hier ein Nachtrag. Bis dahin antwortet der laufende Server auf die
 neuen Wege mit 404 und schickt die neuen Draht-Arten nicht. Fahrplan: Etappe 11 in

@@ -1,5 +1,7 @@
 # Änderung Server → App: Live-Dolmetscher – 06.12.2026
 
+**Stand: Server LIVE seit 06.12.2026, 20:34.**
+
 **Stand: Server gebaut und getestet (Branch `etappe-dolmetscher`), noch NICHT live.** Sobald der
 Server eingespielt ist, kommt hier ein Nachtrag. Fahrplan: Etappe 9 in
 `FAHRPLAN-FUNKTIONEN-2026-12-06.md`. Server-Teil: `sarvis/dolmetscher.py` (Kern),
