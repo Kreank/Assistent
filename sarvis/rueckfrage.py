@@ -381,6 +381,23 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
             was += f" aus „{_kuerzen(e.get('objekt'), 40)}“"
         return f"Soll ich {was} in den Papierkorb legen? Er lässt sich 30 Tage lang zurückholen."
 
+    if werkzeug == "foto_ablegen":
+        if e.get("wohin") == "objekt":
+            from .kamera import letztes_typenschild
+            schild = letztes_typenschild() or {}
+            geraet = _kuerzen(" ".join(x for x in (schild.get("hersteller"),
+                                                  schild.get("typ")) if x), 60)
+            was = f"das Typenschild „{geraet}“" if geraet else "das Typenschild von eben"
+            wo = _kuerzen(e.get("objekt"), 50) or "dem Objekt"
+            raum = f", {_kuerzen(e.get('raum'), 30)}" if e.get("raum") else ""
+            return f"Soll ich {was} mit Foto bei „{wo}“{raum} ablegen?"
+        titel = _kuerzen(e.get("titel"), 60)
+        return (f"Soll ich das Foto von eben als „{titel}“ ins Archiv legen?" if titel
+                else "Soll ich das Foto von eben ins Archiv legen?")
+
+    if werkzeug == "ort_vergessen":
+        return f"Soll ich den Ort „{_kuerzen(e.get('name'), 40)}“ vergessen?"
+
     if werkzeug == "werkstueck_loeschen":
         name = _kuerzen(e.get("werkstueck"), 60)
         was = f"das Werkstück „{name}“" if name else "das zuletzt benutzte Werkstück"

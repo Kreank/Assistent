@@ -1180,6 +1180,11 @@ class Endpunkt:
         # Vertrag: einsatz/AENDERUNG-LEITSTAND-2026-12-05.md
         from . import leitstand
         leitstand.anmelden(app, self._wer)
+        # Standort und Kamera (06.12.2026). Vertrag: einsatz/AENDERUNG-APP-
+        # STANDORT-2026-12-06.md und AENDERUNG-APP-KAMERA-2026-12-06.md
+        from . import kamera as kamera_wege, standort as standort_wege
+        standort_wege.anmelden(app, self._wer)
+        kamera_wege.anmelden(app, self._wer, self)
         # Die Blaetter -- Berichte, PDFs, Word-Dateien. Ebenfalls ohne
         # Geraeteschluessel, und ebenfalls mit Begruendung: Ein <iframe>
         # und ein Download-Knopf schicken keine eigenen Kopfzeilen.
