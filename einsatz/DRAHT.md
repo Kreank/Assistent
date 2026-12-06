@@ -61,6 +61,9 @@ Bisher gibt es eine:
 | `kann_handy` | „Ich führe `handy_befehl` aus" — dazu je Befehl, den die App wirklich kann, ein Eintrag `handy:<befehl>` (z. B. `handy:taschenlampe`, `handy:wecker`); nur gemeldete Befehle werden geschickt (seit 06.12.2026, `AENDERUNG-APP-HANDY-2026-12-06.md`) |
 | `kann_mitteilungen` | „Ich liefere Mitteilungen vom Handy ein" (`AENDERUNG-APP-MITTEILUNGEN-2026-12-06.md`) |
 | `kann_mitteilung_antworten` | „Ich beantworte `mitteilung_antworten` über die Antwortfunktion der Mitteilung" (ebenda) |
+| `kann_anrufen` | „Ich starte Anrufe auf `anruf_starten`" (seit 06.12.2026, `AENDERUNG-APP-KONTAKTE-2026-12-06.md`) |
+| `kann_sms` | „Ich sende SMS auf `sms_senden`" (ebenda) |
+| `kann_kontakte` | „Ich gleiche die Kontakte ab" (ebenda; nur Anzeige, der Server fragt nichts darauf) |
 
 `kann_rechner` meldet **eine Weboberfläche nicht** — ein Browser darf
 keine Programme starten, und das soll so bleiben. Eine native App meldet

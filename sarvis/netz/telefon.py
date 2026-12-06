@@ -138,7 +138,16 @@ async def name_zu(nummer: str) -> str:
             _kontakte["zeit"] = time.time()
         except Exception as e:
             log.warning("Kontakte nicht geladen: %s", e)
-    return _kontakte["nummern"].get(n, "")
+    name = _kontakte["nummern"].get(n, "")
+    if not name:
+        # Seit 06.12.2026 auch die Handy-Kontakte (Etappe 6) -- viele
+        # Nummern stehen nur im Telefonbuch des Handys, nicht bei Google.
+        try:
+            from .. import kontakte
+            name = await asyncio.to_thread(kontakte.name_zu_nummer, nummer)
+        except Exception as e:
+            log.warning("Handy-Kontakte nicht gelesen: %s", e)
+    return name
 
 
 # --- Routen --------------------------------------------------------------------

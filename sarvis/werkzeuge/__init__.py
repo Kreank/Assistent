@@ -133,6 +133,10 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     # Anrufbeantworter (05.12.2026): nur die Notizen lesen.
     from . import telefon as telefon_werkzeuge
     alle += telefon_werkzeuge.werkzeuge(protokoll, leuchten)
+    # Kontakte, Anrufen, SMS, Geburtstage (06.12.2026, Etappe 6). Haengt
+    # beim Import auch den Abschnitt "Geburtstage" in den Ueberblick.
+    from . import kontakte as kontakte_werkzeuge
+    alle += kontakte_werkzeuge.werkzeuge(protokoll, leuchten)
     alle += auftrag.werkzeuge(werkstatt, protokoll, leuchten)
     # Morgen- und Abend-Ueberblick (06.12.2026): sofort und Zeitplan.
     # Den Takt selbst startet main.laufen() (ueberblick.zeitplan).

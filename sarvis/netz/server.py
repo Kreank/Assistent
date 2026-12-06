@@ -1189,6 +1189,10 @@ class Endpunkt:
         # einsatz/AENDERUNG-APP-MITTEILUNGEN-2026-12-06.md
         from . import mitteilungen as mitteilungen_wege
         mitteilungen_wege.anmelden(app, self._wer)
+        # Kontakte (06.12.2026, Etappe 6). Vertrag: einsatz/AENDERUNG-APP-
+        # KONTAKTE-2026-12-06.md
+        from . import kontakte as kontakte_wege
+        kontakte_wege.anmelden(app, self._wer)
         # Die Blaetter -- Berichte, PDFs, Word-Dateien. Ebenfalls ohne
         # Geraeteschluessel, und ebenfalls mit Begruendung: Ein <iframe>
         # und ein Download-Knopf schicken keine eigenen Kopfzeilen.

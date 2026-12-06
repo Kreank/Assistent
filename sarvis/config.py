@@ -345,6 +345,7 @@ SCHNELLE_WERKZEUGE = {
     # Rein im Arbeitsspeicher oder eine kleine Datei.
     "timer_stellen", "timer_liste", "timer_abbrechen",
     "merken", "person_merken", "notiz_schreiben", "vergessen",
+    "spitzname_merken",
     "gedaechtnis_zeigen", "gedaechtnis_nachschlagen",
     # Nur lesen, und zwar in einem Ordner, in den ausschliesslich
     # Sascha selbst etwas legt.
@@ -1212,6 +1213,16 @@ WERKZEUG_STUFEN = {
     "archiv_zeigen":      "still",
     "archiv_fristen":     "still",
     "anrufe_zeigen":      "still",
+    # Kontakte, Anrufen, SMS (06.12.2026, Etappe 6): Suchen, Geburtstage und
+    # Spitznamen sind Lesen bzw. Saschas eigene Woerter (lokal, sichtbar).
+    # Anruf und SMS gehen in Saschas Namen hinaus -> immer fragen, nie
+    # freigebbar (FREIGABE_NIE). Die Kopie loeschen fragt wie vergessen.
+    "kontakt_finden":     "still",
+    "geburtstage":        "still",
+    "spitzname_merken":   "still",
+    "anrufen":            "fragen",
+    "sms_senden":         "fragen",
+    "kontakte_loeschen":  "fragen",
     # Ueberblick (06.12.2026): zeigt nur, was ohnehin still lesbar ist;
     # der Zeitplan ist Saschas eigene Einstellung und jederzeit umkehrbar.
     "ueberblick_jetzt":   "still",
@@ -1596,6 +1607,10 @@ FREIGABE_MAX_MINUTEN = 240
 FREIGABE_NIE = {
     "mail_senden", "telegram_senden", "drive_teilen", "vergessen",
     "mitteilung_beantworten",
+    # Anruf und SMS (06.12.2026): jedes Mal einzeln, nie "die naechste
+    # halbe Stunde nicht mehr fragen" -- ein wiederverwendetes Ja waere ein
+    # zweiter Anruf.
+    "anrufen", "sms_senden", "kontakte_loeschen",
     # Eine Erlaubnis darf sich nicht selbst per Freigabe erteilen.
     "aufgabe_erlauben",
     "outlook_mail_senden", "outlook_mail_verschieben", "outlook_termin_loeschen",
@@ -1650,6 +1665,9 @@ FREIGABE_NAMEN = {
     "tabelle_schreiben": "Tabellen schreiben",
     "tabelle_anlegen": "Tabellen anlegen",
     "kontakt_anlegen": "Kontakte anlegen",
+    "anrufen": "Anrufe starten",
+    "sms_senden": "SMS senden",
+    "kontakte_loeschen": "die Kontakt-Kopie löschen",
     # Anlegen bleibt freigebbar: "trag mir meine Dauerauftraege ein" ist
     # ein echter Massenfall, und angelegt ist noch nicht gebucht.
     "dauerauftrag_anlegen": "Daueraufträge anlegen",

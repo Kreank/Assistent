@@ -25,7 +25,7 @@ from claude_agent_sdk import (
     UserMessage,
 )
 
-from . import config, denken, schutz
+from . import config, denken, rueckfrage, schutz
 from .gedaechtnis import systemprompt
 from .werkzeuge import SERVER, kurzer_name, voller_name
 
@@ -422,6 +422,12 @@ class Hirn:
             )
 
         if stufe == "fragen":
+            # Erst klaeren, WAS genau gefragt wuerde (Anruf/SMS: wer, welche
+            # Nummer). Ist es mehrdeutig, fragt Sarvis selbst nach, statt
+            # ein Ja zu etwas Unbestimmtem einzuholen.
+            klaerung = await rueckfrage.vorab(kurz, eingabe)
+            if klaerung:
+                return PermissionResultDeny(message=klaerung)
             # Eine laufende Freigabe ersetzt die Rueckfrage -- aber nur
             # fuer dasselbe Werkzeug am selben Ort, und nur solange sie
             # laeuft. Das ist die einzige Stelle, an der etwas ohne

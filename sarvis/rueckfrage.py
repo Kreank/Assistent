@@ -706,6 +706,17 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
     if werkzeug == "kontakt_anlegen":
         return f"Soll ich {_kuerzen(e.get('name'), 40)} als Kontakt anlegen?"
 
+    # Anruf und SMS (06.12.2026): Name, Art und Nummer in Gruppen -- genau
+    # die Aufloesung, die vorab() festgehalten hat und das Werkzeug waehlt.
+    if werkzeug in ("anrufen", "sms_senden"):
+        from . import kontakte
+        return kontakte.rueckfrage(werkzeug, e)
+
+    if werkzeug == "kontakte_loeschen":
+        return ("Soll ich die Kopie deiner Handy-Kontakte auf dem Server löschen"
+                + (" – samt den gemerkten Spitznamen" if e.get("spitznamen") else "")
+                + "? Auf dem Handy bleiben sie.")
+
     # Auffangfall: Kein Werkzeugname und keine Feldnamen -- die sagen
     # Sascha nichts ("Soll ich finanzen_buchen ausführen, mit konto_id 2?").
     # Taetigkeit in seinen Worten plus die Klartext-Werte. Nummern und
@@ -717,6 +728,26 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
     print(f"  ! Rückfrage ohne eigene Formulierung: {werkzeug}")
     return (f"Darf ich {taetigkeit(werkzeug)}"
             + (f": {', '.join(werte)}" if werte else "") + "?")
+
+
+async def vorab(werkzeug: str, eingabe: dict) -> str | None:
+    """Vor der Rueckfrage: Ist ueberhaupt klar, was gefragt werden soll?
+
+    Fuer Anruf und SMS: Bei "ruf Tom an" mit zwei Toms oder "ruf Mama an"
+    mit Handy- und Festnetznummer waere jedes Ja ein Ja zu etwas
+    Unbestimmtem. Dann kommt statt der Rueckfrage ein Satz an Sarvis
+    zurueck ("Mama mobil oder Festnetz?"), und er fragt ganz normal nach.
+    None heisst: Frage stellen wie immer.
+    """
+    if werkzeug not in ("anrufen", "sms_senden"):
+        return None
+    import asyncio
+    from . import kontakte
+    try:
+        return await asyncio.to_thread(kontakte.vorab, werkzeug, eingabe or {})
+    except Exception as fehler:
+        print(f"  ! Kontakt ließ sich vorab nicht klären: {fehler}")
+        return None
 
 
 def taetigkeit(werkzeug: str) -> str:
@@ -827,6 +858,10 @@ def details(werkzeug: str, eingabe: dict) -> list[str]:
 
     Bei mehreren Mails steht hier jede einzeln: Datum, Absender, Betreff.
     """
+    if werkzeug == "sms_senden":
+        # Lange SMS werden in der Frage gekuerzt -- auf der Karte steht sie ganz.
+        text = " ".join(str((eingabe or {}).get("text") or "").split())
+        return [f"Ganzer Text: {text}"] if len(text) > 320 else []
     if werkzeug not in GMAIL_MIT_VORSCHAU:
         return []
     e = dict(eingabe or {})
