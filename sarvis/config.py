@@ -1214,6 +1214,7 @@ WERKZEUG_STUFEN = {
     # Zugang zu Server, Mails und Schluesseln. Dateien gehen nur, wenn sie
     # auch still verschickt werden duerften (werkraum.py prueft das).
     "werkmeister_auftrag": "still",
+    "im_werkraum_weiterbauen": "still",
     "werkmeister_sagen":  "still",
     "werkstueck_ansehen": "still",
     "werkstueck_oeffnen": "still",

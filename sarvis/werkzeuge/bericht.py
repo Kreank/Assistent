@@ -54,7 +54,10 @@ wird hier, aus demselben Grund, aus dem finanzen_vergleich in Python
 subtrahiert: Eine gerechnete Zahl kann nicht halluziniert sein.
 """
 import asyncio
+import json
+import logging
 import re
+from pathlib import Path
 from datetime import datetime
 from html import escape
 
@@ -63,6 +66,8 @@ from claude_agent_sdk import tool
 from .. import config
 from .. import anzeige as anzeige_modul
 from .. import stil as stil_modul
+
+log = logging.getLogger("sarvis.bericht")
 
 # --- Farben ---------------------------------------------------------------
 # Keine eigenen mehr: Alle Farben kommen aus glas.css (--akzent, --reihe-1…6,
@@ -683,6 +688,59 @@ def _ziel(stamm: str, endung: str = ".html"):
     return ziel
 
 
+# --- Weiterbauen im Werkraum (06.12.2026) -----------------------------------
+#
+# Neben jeden Bericht mit Diagramm oder Tabelle legt seite_zeigen die
+# Rohdaten (Titel, Koerper, Diagrammzahlen). Damit kann der Werkmeister
+# spaeter weiterbauen, ohne Zahlen aus SVG zurueckzulesen. Eigener
+# Unterordner, damit die Merkdateien nicht als Berichte mitzaehlen.
+
+def _weiterbau_ordner():
+    return config.ABLAGE / "weiterbau"
+
+
+def weiterbau_taugt(inhalt: str, diagramme) -> bool:
+    return bool(diagramme) or "<table" in str(inhalt or "").lower()
+
+
+def weiterbau_merken(ziel, daten: dict) -> None:
+    ordner = _weiterbau_ordner()
+    ordner.mkdir(parents=True, exist_ok=True)
+    (ordner / (Path(ziel).stem + ".json")).write_text(
+        json.dumps(daten, ensure_ascii=False), encoding="utf-8")
+    # Merkdateien, deren Bericht schon weggeraeumt ist, gehen mit.
+    for m in ordner.glob("*.json"):
+        if not (config.ABLAGE / (m.stem + ".html")).exists():
+            m.unlink(missing_ok=True)
+
+
+def weiterbau_daten(pfad) -> dict | None:
+    """Die gemerkten Daten zu einem Bericht (Pfad der .html)."""
+    m = _weiterbau_ordner() / (Path(str(pfad)).stem + ".json")
+    try:
+        return json.loads(m.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def weiterbau_finden(wort: str = "") -> dict | None:
+    """Den neuesten Bericht mit Merkdaten, auf Wunsch mit Titelwort."""
+    try:
+        alle = sorted(_weiterbau_ordner().glob("*.json"),
+                      key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        return None
+    wort = wort.strip().lower()
+    for m in alle:
+        try:
+            d = json.loads(m.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not wort or wort in str(d.get("titel", "")).lower():
+            return d
+    return None
+
+
 def _aufraeumen() -> int:
     """Alte Berichte wegraeumen; gibt zurueck, wie viele gingen.
 
@@ -824,6 +882,9 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         "'diagramme' und setze [[diagramm:1]], [[diagramm:2]] … an die "
         "Stelle im Text, wo sie stehen sollen. Sarvis rechnet Achsen und "
         "SVG.\n"
+        "Berichte mit Diagramm oder Tabelle bekommen in der App den Knopf "
+        "'Im Werkraum weiterbauen'; sagt Sascha das, nimm "
+        "im_werkraum_weiterbauen.\n"
         "NICHTS AUS DEM NETZ: keine Bilder per URL, keine Schriften, "
         "keine Skripte, keine Bibliotheken — das wird geblockt und bleibt "
         "leer. Alles muss im HTML selbst stehen.",
@@ -953,6 +1014,17 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
                     f"Konnte die Seite nicht schreiben: {e}"}],
                     "is_error": True}
         await asyncio.to_thread(_aufraeumen)
+        weiter = weiterbau_taugt(inhalt, args.get("diagramme"))
+        if weiter:
+            try:
+                await asyncio.to_thread(weiterbau_merken, ziel, {
+                    "titel": titel, "inhalt": inhalt,
+                    "untertitel": str(args.get("untertitel") or ""),
+                    "stand": str(args.get("stand") or ""),
+                    "diagramme": list(args.get("diagramme") or [])})
+            except OSError as e:
+                log.warning("Weiterbau-Daten nicht gemerkt: %s", e)
+                weiter = False
 
         # ZWEI WEGE, UND DER TRAEGER ENTSCHEIDET.
         #
@@ -981,6 +1053,11 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
             # (Wunsch 13.11.2026) -- 0,3 s, laeuft im Thread.
             from ..netz import begleiter
             extra = await asyncio.to_thread(begleiter.anreichern, kennung)
+            if weiter:
+                # Knopf "Im Werkraum weiterbauen" an der Karte (App + Web).
+                extra = {**extra, "weiterbauen": True}
+                await asyncio.to_thread(blaetter.markieren, kennung,
+                                        {"extra": extra})
             sicht.blatt(kennung, sorte="html", titel=titel,
                         adresse=blaetter.adresse(kennung),
                         bytes_=ziel.stat().st_size,

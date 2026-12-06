@@ -527,6 +527,11 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
 #blatt .laden{flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;height:40px;
   padding:0 20px 0 16px;border-radius:20px;background:var(--primaer);color:var(--auf-primaer);
   font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap}
+#blatt .weiterbauen{flex:0 0 auto;display:inline-flex;align-items:center;height:40px;
+  padding:0 16px;border-radius:20px;border:1px solid var(--primaer);background:transparent;
+  color:var(--primaer);font:inherit;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer}
+#blatt .weiterbauen:disabled{opacity:.6;cursor:default}
+#blatt .weiterbauen[hidden]{display:none}
 #blatt .platz{flex:1 1 auto;min-height:0;display:flex;justify-content:center;
   border-top:1px solid var(--linie2)}
 #blatt .rahmen{flex:1 1 auto;width:100%;border:0;background:#0B1219}
@@ -818,6 +823,7 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
       <button id="blattzu" class="symbolknopf" type="button" title="Schließen" aria-label="Schließen">
         <svg class="sym" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
       <div class="was"><div class="titel"></div><div class="dazu"></div></div>
+      <button class="weiterbauen" type="button" hidden>Im Werkraum weiterbauen</button>
       <a class="laden" hidden download>Herunterladen</a>
     </div>
     <div class="platz">

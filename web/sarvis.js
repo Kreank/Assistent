@@ -697,6 +697,10 @@ function blattZeigen(m) {
   laden.removeAttribute('rel');
   laden.setAttribute('download', '');
   laden.textContent = 'Herunterladen';
+  const weiter = el.querySelector('.weiterbauen');
+  weiter.hidden = true;
+  weiter.disabled = false;
+  weiter.textContent = 'Im Werkraum weiterbauen';
 
   if (sorte === 'markdown') {
     el.querySelector('.dazu').textContent = '';
@@ -711,6 +715,13 @@ function blattZeigen(m) {
     if (!adresse.startsWith('/blatt/')) { blattZu(); return; }
     rahmen.src = adresse;
     rahmen.hidden = false;
+    // Berichte mit Diagramm oder Tabelle: Zahlen an den Werkmeister
+    // geben (06.12.2026). Die Zahlen hat der Server, wir schicken nur die
+    // Kennung.
+    if (m.weiterbauen) {
+      weiter.hidden = false;
+      weiter.onclick = () => weiterbauen(kennung, weiter);
+    }
   } else if (sorte === 'datei') {
     const name = String(m.datei || 'datei');
     const gross = menge(m.bytes);
@@ -776,6 +787,26 @@ function blattZeigen(m) {
   const sek = Number(m.sekunden) || 0;
   if (sek > 0) el._uhr = setTimeout(() => blattWeg(kennung), sek * 1000);
   panelMerken(m);   // Reiter in der Arbeitsfläche (Dateiende)
+}
+
+async function weiterbauen(kennung, knopf) {
+  knopf.disabled = true;
+  knopf.textContent = 'Geht an den Werkmeister …';
+  let r, a = {};
+  try {
+    r = await fetch('/blatt/weiterbauen', { method: 'POST', cache: 'no-store',
+      headers: mitSchluessel({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ schluessel: kennung }) });
+    a = await r.json();
+  } catch { r = null; }
+  if (!r || !r.ok) {
+    knopf.disabled = false;
+    knopf.textContent = 'Im Werkraum weiterbauen';
+    hinweis((a && a.fehler) || 'Der Werkraum ist gerade nicht erreichbar.');
+    return;
+  }
+  // Das Werkstueck kommt gleich als eigenes Blatt (sorte werkraum).
+  knopf.textContent = 'Werkmeister baut';
 }
 
 function blattWeg(kennung) {
@@ -2022,7 +2053,8 @@ async function ablageHolen(schl) {
   document.getElementById('ablage').hidden = true;
   blattZeigen({ kennung: schl, sorte: a.sorte === 'html' ? 'html'
     : a.sorte === 'markdown' ? 'markdown' : 'datei',
-    titel: a.titel, adresse: a.adresse, datei: a.datei, bytes: a.bytes, inhalt: a.inhalt });
+    titel: a.titel, adresse: a.adresse, datei: a.datei, bytes: a.bytes, inhalt: a.inhalt,
+    weiterbauen: !!a.weiterbauen });
 }
 
 document.getElementById('dateienknopf').addEventListener('click', () => {

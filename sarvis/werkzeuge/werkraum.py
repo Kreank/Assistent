@@ -49,6 +49,65 @@ WACHE_HOECHSTENS_SEK = 3 * 3600
 _zuletzt = {"id": "", "titel": ""}
 _bewacht: dict[str, asyncio.Task] = {}
 
+# --- Weiterbauen: ein Bericht wird zum Werkstueck (06.12.2026) -------------
+#
+# Ein Bericht (seite_zeigen) ist die schnelle Antwort: fertig in Sekunden,
+# aber nur zum Ansehen. Wer damit weiterarbeiten will -- Zahlen aendern,
+# andere Diagrammart, als Excel mitnehmen --, tippt "Im Werkraum
+# weiterbauen" oder sagt es. Dann bekommt der Werkmeister GENAU die Zahlen,
+# die im Bericht standen: seite_zeigen legt sie dafuer neben den Bericht
+# (bericht.weiterbau_merken), statt dass jemand sie aus dem HTML
+# zurueckliest.
+#
+# _starter ist der Griff auf werkmeister_auftrag, damit Knopf (netz/server)
+# und Sprache denselben Weg nehmen: Werkstueck aufschlagen, Wache stellen,
+# melden, wenn er fertig ist.
+_starter = None
+
+
+def _weiterbau_text(d: dict) -> str:
+    teile = [
+        "Sascha möchte diesen Sarvis-Bericht im Werkraum WEITERBAUEN: als "
+        "bearbeitbares Werkstück mit denselben Aussagen und exakt denselben "
+        "Zahlen (nichts runden, nichts ergänzen, nichts erfinden).",
+        "- Jedes Diagramm wird ein echtes, bearbeitbares Diagramm mit "
+        "Datentabelle (wie in der Vorlage 'diagramm'): Werte änderbar, "
+        "Diagrammart umschaltbar.",
+        "- Jede Tabelle wird bearbeitbar (wie in der Vorlage 'tabelle'), "
+        "Summenzeilen rechnen mit.",
+        "- Kennzahlen und Texte übernehmen; alles auf einer Seite, die man "
+        "auch als Excel und PDF mitnehmen kann.",
+        "- Wenn mehrere Diagramme und Tabellen da sind: ein Werkstück mit "
+        "Abschnitten, nicht mehrere.",
+        "",
+        f"TITEL: {d.get('titel', '')}",
+    ]
+    if d.get("untertitel"):
+        teile.append(f"UNTERTITEL: {d['untertitel']}")
+    if d.get("stand"):
+        teile.append(f"STAND / QUELLE: {d['stand']}")
+    dia = d.get("diagramme") or []
+    if dia:
+        teile += ["", "DIAGRAMME (die Platzhalter [[diagramm:N]] im Inhalt "
+                  "zeigen, wo sie stehen):",
+                  json.dumps(dia, ensure_ascii=False, indent=1)]
+    teile += ["", "INHALT DES BERICHTS (HTML-Körper):", str(d.get("inhalt") or "")]
+    return "\n".join(teile)
+
+
+async def weiterbauen(daten: dict) -> str:
+    """Einen Bericht dem Werkmeister uebergeben. Gibt den Satz fuers Gespraech."""
+    titel = str(daten.get("titel") or "Bericht").strip()[:110]
+    was = _weiterbau_text(daten)
+    if _starter is not None:
+        antwort = await _starter({"titel": titel, "auftrag": was})
+        return " ".join(c.get("text", "") for c in antwort.get("content") or [])
+    # Noch kein Gespraech gelaufen (Werkzeuge nicht gebaut): direkt anlegen.
+    d = await rufen("POST", "/api/auftrag", {"titel": titel, "auftrag": was},
+                    zeit=180)
+    _zuletzt.update(id=d["id"], titel=titel)
+    return f"Der Werkmeister baut „{titel}“."
+
 
 def _schluessel() -> str:
     return str(config._env_werte().get("WERKRAUM_API_KEY") or "")
@@ -274,6 +333,7 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
         if leuchten:
             leuchten("Dateien")
         vermerken(f"werkmeister_auftrag: {titel} ({sid})")
+        # (siehe _starter oben)
         return _ok(f"Der Werkmeister baut „{titel}“. "
                    + ("Das Werkstück liegt vor Sascha, er sieht zu."
                       if offen else "Gerade ist keine Oberfläche offen; es liegt "
@@ -587,5 +647,38 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
         vermerken(f"werkstueck_wiederherstellen: {treffer[0].get('titel')}")
         return _ok(f"„{treffer[0].get('titel')}“ ist wieder da.")
 
+    global _starter
+    _starter = werkmeister_auftrag.handler
+
+    @tool(
+        "im_werkraum_weiterbauen",
+        "Übergibt einen BERICHT, den du mit seite_zeigen gebaut hast, an den "
+        "Werkmeister, damit Sascha damit weiterarbeiten kann: Zahlen ändern, "
+        "Diagrammart wechseln, als Excel/PDF mitnehmen. Für Sätze wie 'bau "
+        "das im Werkraum weiter', 'mach mir das bearbeitbar', 'das will ich "
+        "aufheben'. Er bekommt die Zahlen exakt so, wie sie im Bericht "
+        "stehen -- du musst nichts nacherzählen. Ohne Angabe nimmt es den "
+        "letzten Bericht. Danach ein Satz ('Der Werkmeister legt los.').",
+        {
+            "type": "object",
+            "properties": {
+                "bericht": {"type": "string",
+                            "description": "Titelwort des Berichts, z. B. "
+                                           "'Finanzen'. Leer = der letzte."},
+            },
+        },
+    )
+    async def im_werkraum_weiterbauen(args):
+        from . import bericht
+        d = await asyncio.to_thread(bericht.weiterbau_finden,
+                                    str(args.get("bericht") or ""))
+        if not d:
+            return _fehler("Ich finde keinen passenden Bericht mit Diagramm oder "
+                           "Tabelle. Berichte aus den letzten Tagen gehen.")
+        try:
+            return _ok(await weiterbauen(d))
+        except Exception as e:
+            return _kaputt(e)
+
     return [werkstueck_loeschen, werkstueck_wiederherstellen, werkmeister_auftrag, werkmeister_sagen, werkstueck_ansehen,
-            werkstueck_oeffnen, werkraum_oeffnen, werkstueck_holen]
+            werkstueck_oeffnen, werkraum_oeffnen, werkstueck_holen, im_werkraum_weiterbauen]

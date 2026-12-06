@@ -780,6 +780,36 @@ class Endpunkt:
                 log.warning("Haken nicht verteilt: %s", fehler)
         return self._json(antwort, status)
 
+    async def _blatt_weiterbauen(self, anfrage: web.Request) -> web.Response:
+        """Knopf "Im Werkraum weiterbauen" unter einem Bericht (06.12.2026).
+
+        Holt die neben dem Bericht gemerkten Zahlen und gibt sie dem
+        Werkmeister -- derselbe Weg wie das Werkzeug im_werkraum_weiterbauen.
+        Das Werkstueck geht danach von selbst vor Sascha auf.
+        """
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        k = await self._json_koerper(anfrage)
+        schl = str(k.get("schluessel") or k.get("kennung") or "").strip()
+        if not schl:
+            return self._json({"fehler": "schluessel fehlt"}, 400)
+        from . import blaetter
+        from ..werkzeuge import bericht, werkraum
+        e = await asyncio.to_thread(blaetter.nachsehen, schl)
+        if not e:
+            e = await asyncio.to_thread(gespraeche.abgelegt, schl)
+        daten = (await asyncio.to_thread(bericht.weiterbau_daten, e["pfad"])
+                 if e and e.get("pfad") else None)
+        if not daten:
+            return self._json({"fehler": "Zu diesem Bericht habe ich keine Zahlen "
+                                         "mehr – frag Sarvis neu danach."}, 404)
+        try:
+            satz = await werkraum.weiterbauen(daten)
+        except Exception as fehler:
+            log.warning("Weiterbauen fehlgeschlagen: %s", fehler)
+            return self._json({"fehler": "Der Werkraum antwortet gerade nicht."}, 502)
+        return self._json({"gut": True, "text": satz})
+
     async def _push_schluessel(self, anfrage: web.Request) -> web.Response:
         name = await self._wer(anfrage)
         if name is None:
@@ -1128,6 +1158,7 @@ class Endpunkt:
         app.router.add_get("/werkraum/stueck/{sid}/bild", self._werkraum_bild)
         app.router.add_get("/werkraum/stueck/{sid}/datei/{name}", self._werkraum_datei)
         app.router.add_post("/blatt/haken", self._blatt_haken)
+        app.router.add_post("/blatt/weiterbauen", self._blatt_weiterbauen)
         app.router.add_get("/push/schluessel", self._push_schluessel)
         app.router.add_post("/push/abo", self._push_abo)
         app.router.add_post("/push/abmelden", self._push_abmelden)
