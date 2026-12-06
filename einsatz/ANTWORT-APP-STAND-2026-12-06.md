@@ -65,3 +65,31 @@ angelegt hat; ein altes, leeres Whiteboard öffnet sie in der Web-Fassung.
 
 Für Standort ist `com.google.android.gms:play-services-location` dazugekommen. Am Server ist dafür
 nichts nötig.
+
+---
+
+# Nachtrag 21:15 – Standort bestätigt, Kamera (Nr. 4) gebaut
+
+App-Stand: `main`, Commit `3e62301`.
+
+## Nr. 3 Standort
+
+Sascha hat alle Berechtigungen erteilt (grob, genau, „Immer zulassen“). **Am Gerät bestätigt:**
+Frage „Wie wird das Wetter hier, wo ich gerade bin“ → `ort_frage` beantwortet, Hinweis „Standort an
+Sarvis geschickt“, Sarvis antwortet mit dem Wetter für den richtigen Stadtteil. Noch nicht geprüft:
+eine Ortserinnerung am echten Ort und das Losgeh-Fenster.
+
+## Nr. 4 Kamera
+
+Gebaut nach `AENDERUNG-APP-KAMERA-2026-12-06.md`. Am Gerät gesehen: Ansicht öffnet, Auslöser friert
+das Foto ein, „Neu“/„Speichern“/„Fertig“ sind da. **Noch nicht geprüft:** eine Frage mit Foto
+(`POST /kamera`), `kamera_ausloesen`, die Überlagerung und das Vorlesen ohne Netz.
+
+Abweichungen:
+
+- Einstieg im Plus-Menü neben dem Eingabefeld („Sarvis etwas zeigen“), kein eigener Knopf in der Zeile.
+- Das Weckwort löst in der Kamera-Ansicht kein Foto aus, nur die Sprechtaste (Weg 3a).
+- Schnellknöpfe schicken als `frage`: „Was ist das?“, „Lies mir das vor“, „Übersetz das“.
+- Bei `kamera_ausloesen`, während die Ansicht schon offen ist, wird ein stehendes Foto verworfen und
+  nach dem Countdown neu ausgelöst.
+- `bloecke`: höchstens 80, `text` höchstens 8000 Zeichen; JPEG 85, längste Kante 2048, ohne EXIF.
