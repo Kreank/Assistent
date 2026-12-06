@@ -119,6 +119,10 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     from . import telefon as telefon_werkzeuge
     alle += telefon_werkzeuge.werkzeuge(protokoll, leuchten)
     alle += auftrag.werkzeuge(werkstatt, protokoll, leuchten)
+    # Morgen- und Abend-Ueberblick (06.12.2026): sofort und Zeitplan.
+    # Den Takt selbst startet main.laufen() (ueberblick.zeitplan).
+    from . import ueberblick
+    alle += ueberblick.werkzeuge(protokoll, leuchten, werkstatt)
     if musik.bereit():
         # Ohne Zugang gar nicht erst bauen -- lieber keine Werkzeuge als
         # fuenf, die nur "kein Zugang" sagen koennen. Dieselbe

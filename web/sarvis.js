@@ -944,6 +944,7 @@ function empfangen(m) {
       F.geladen = '';
       dateienLaden();
       geteiltAbholen();
+      blattAusAdresse();
       pushStand();
       break;
     case 'faeden':   faedenZeigen(m); break;
@@ -1816,6 +1817,23 @@ if ('serviceWorker' in navigator)
   navigator.serviceWorker.getRegistrations().then(alle => alle
     .filter(r => r.scope.endsWith('/dabei/')).forEach(r => r.unregister()))
     .catch(() => {});
+  // Antippen einer Mitteilung bei offenem Fenster (waechter.js).
+  navigator.serviceWorker.addEventListener('message', e => {
+    const m = e.data || {};
+    if (m.art !== 'oeffnen' || typeof m.ziel !== 'string') return;
+    const such = new URL(m.ziel, location.origin).searchParams;
+    if (such.get('blatt')) ablageHolen(such.get('blatt'));
+  });
+}
+
+/* Eine Mitteilung mit Ziel (seit 06.12.2026, der Überblick) öffnet die App
+ * als /?blatt=<kennung>. Nach der Anmeldung das Blatt aus der Ablage holen. */
+function blattAusAdresse() {
+  const such = new URLSearchParams(location.search);
+  const kennung = such.get('blatt');
+  if (!kennung) return;
+  history.replaceState(null, '', '/');
+  ablageHolen(kennung);
 }
 
 // =====================================================================

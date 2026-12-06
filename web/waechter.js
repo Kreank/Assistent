@@ -90,7 +90,10 @@ self.addEventListener('push', e => {
       tag: (d.art || 'sarvis') + '-' + Math.round(Number(d.zeit || 0)),
       icon: '/dabei/symbol-192.png',
       badge: '/dabei/symbol-192.png',
-      data: { url: '/' },
+      // Ein Pfad auf dem eigenen Server (z. B. der Überblick: /?blatt=…),
+      // sonst die Startseite. Fremde Ziele öffnet der Worker nie.
+      data: { url: (typeof d.ziel === 'string' && d.ziel.startsWith('/')
+                    && !d.ziel.startsWith('//')) ? d.ziel : '/' },
       requireInteraction: d.art === 'wecker',
     });
   })());
@@ -99,9 +102,14 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil((async () => {
+    const ziel = (e.notification.data && e.notification.data.url) || '/';
     const fenster = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const offen = fenster.find(c => new URL(c.url).origin === self.location.origin);
-    if (offen) return offen.focus();
-    return self.clients.openWindow('/');
+    if (offen) {
+      // Offenes Fenster: nach vorn holen und ihm sagen, was es zeigen soll.
+      if (ziel !== '/') offen.postMessage({ art: 'oeffnen', ziel });
+      return offen.focus();
+    }
+    return self.clients.openWindow(ziel);
   })());
 });

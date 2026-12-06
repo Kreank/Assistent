@@ -260,7 +260,7 @@ darum die App-Auswahl und die 48 Stunden.
 
 | Etappe | Stand |
 |---|---|
-| 1 Überblick | geplant – als Nächstes |
+| 1 Überblick | Server gebaut 06.12. (Zweig `etappe-ueberblick`), App-Teil siehe `AENDERUNG-APP-UEBERBLICK-2026-12-06.md` |
 | 2 Pakete | geplant |
 | 3 Standort | geplant |
 | 4 Kamera | geplant |
