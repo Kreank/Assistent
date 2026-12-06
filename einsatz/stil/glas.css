@@ -252,7 +252,7 @@ body.glas, .glas-seite {
           --reihe-5: #c2477e; --reihe-6: #6b737c; --reihe-7: #8a4fd1; --reihe-8: #1a8f80; }
   /* Sonst malt Chrome den Seitenrand außerhalb von @page dunkel */
   html { background: #fff; }
-  body.glas, .glas-seite { background: #fff !important; }
+  body.glas, .glas-seite { background: #fff !important; min-height: 0; }  /* sonst leere 2. Seite */
   .glas-flaeche, .glas-kacheln > *, .glas-knopf, .glas-tabelle-rahmen {
     -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 }

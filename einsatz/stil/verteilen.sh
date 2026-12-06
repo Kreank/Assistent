@@ -7,6 +7,7 @@ set -e
 QUELLE=/srv/storage/projects/sarvis/einsatz/stil/glas.css
 for ZIEL in \
   /srv/storage/projects/werkraum/gemeinsam/glas.css \
+  /srv/storage/projects/objekte/objekte/glas.css \
   ; do
   cp "$QUELLE" "$ZIEL" && echo "-> $ZIEL"
 done
