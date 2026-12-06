@@ -299,7 +299,10 @@ def werkraum_stoerungen(senden=None) -> list[tuple[str, str, str]]:
             letzte = next((n.get("text", "") for n in reversed(d.get("verlauf") or [])
                            if n.get("wer") == "werkmeister"), "")
         except Exception:
-            letzte = ""
+            d, letzte = {}, ""
+        if d.get("grund") == "abbruch" or d.get("geloescht"):
+            gemeldet[sid] = s.get("geaendert")   # selbst angehalten/geloescht: keine Stoerung
+            continue
         titel = str(s.get("titel") or "Werkstück")
         if "revoked" in letzte or "authenticate" in letzte:
             text = (f"„{titel}“ steht still: Der Werkmeister kommt nicht an Claude "
