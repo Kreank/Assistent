@@ -1,5 +1,7 @@
 # Änderung Server → App: Musik am Handy – 06.12.2026
 
+**Stand: Server LIVE seit 06.12.2026, 20:05.**
+
 **Stand: Server gebaut und getestet (Branch `etappe-musik`), noch NICHT live.** Sobald der Server
 eingespielt ist, kommt hier ein Nachtrag. Bis dahin schickt der laufende Server kein
 `medien_befehl` und ignoriert `medien_stand` (unbekannte Art, wird still übergangen).

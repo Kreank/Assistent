@@ -16,5 +16,8 @@ Draht-Nachrichten. Erledigtes bitte hier abhaken (oder in einer ANTWORT-Datei me
 | 8 | Benachrichtigungen lesen/beantworten (NotificationListener, so gebaut, dass später die Musiksteuerung dazukommt) | `AENDERUNG-APP-MITTEILUNGEN-2026-12-06.md` | live |
 | 9 | Kontakte, Anrufen, SMS, Geburtstage | `AENDERUNG-APP-KONTAKTE-2026-12-06.md` | live |
 | 10 | Handy steuern (Wecker, Taschenlampe, Nicht stören, Lautstärke) | `AENDERUNG-APP-HANDY-2026-12-06.md` | live |
+| 11 | Musik am Handy: Media Session jeder App (setzt auf dem Listener aus Nr. 8 auf) | `AENDERUNG-APP-MUSIK-2026-12-06.md` | live |
+| 12 | Dolmetscher | `AENDERUNG-APP-DOLMETSCHER-…` | in Arbeit |
+| 13 | Fotos durchsuchen | `AENDERUNG-APP-FOTOS-…` | in Arbeit |
 
 Danach laut `FAHRPLAN-FUNKTIONEN-2026-12-06.md`: Musik am Handy, Dolmetscher, Fotos, Gesundheit (Health Connect).
