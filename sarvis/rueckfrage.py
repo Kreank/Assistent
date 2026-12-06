@@ -721,6 +721,9 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
         return ("Soll ich alle deine Gesundheitsdaten auf dem Server löschen – Schlaf, "
                 "Schritte, Puls und Gewicht? Auf dem Handy und in Samsung Health bleiben sie, "
                 "der Abgleich wird ausgeschaltet.")
+    if werkzeug == "fotos_vergessen":
+        return ("Soll ich die Fotosuche auf dem Server löschen – alle Vorschaubilder und "
+                "Beschreibungen? Die Fotos auf dem Handy bleiben.")
 
     # Auffangfall: Kein Werkzeugname und keine Feldnamen -- die sagen
     # Sascha nichts ("Soll ich finanzen_buchen ausführen, mit konto_id 2?").

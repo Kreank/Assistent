@@ -67,6 +67,7 @@ Bisher gibt es eine:
 | `kann_gesundheit` | „Ich gleiche Gesundheitswerte aus Health Connect ab und beantworte `gesundheit_abgleichen`" (seit 06.12.2026, `AENDERUNG-APP-GESUNDHEIT-2026-12-06.md`) |
 | `kann_medien` | „Ich führe `medien_befehl` aus und sehe die Wiedergabe jeder App am Handy (Media Session)"; optional meldet die App den Stand von sich aus als `medien_stand` (seit 06.12.2026, `AENDERUNG-APP-MUSIK-2026-12-06.md`) |
 | `kann_dolmetscher` | „Ich zeige die Dolmetsch-Ansicht" (geteilter Bildschirm) — seit 06.12.2026, `AENDERUNG-APP-DOLMETSCHER-2026-12-06.md` |
+| `kann_fotos` | „Ich gleiche Fotos ab und öffne sie auf `foto_oeffnen`" (seit 06.12.2026, `AENDERUNG-APP-FOTOS-2026-12-06.md`; dazu `fotos_geloescht` und Links `sarvis-foto://oeffnen?id=…` im Ergebnisblatt) |
 
 `kann_rechner` meldet **eine Weboberfläche nicht** — ein Browser darf
 keine Programme starten, und das soll so bleiben. Eine native App meldet

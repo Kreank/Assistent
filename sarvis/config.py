@@ -1230,6 +1230,16 @@ WERKZEUG_STUFEN = {
     "gesundheit":            "still",
     "gesundheit_einstellen": "still",
     "gesundheit_vergessen":  "fragen",
+    # Fotos durchsuchen (06.12.2026, Etappe 10): Suchen, Stand und Oeffnen
+    # (auf Saschas eigenem Handy) sind Lesen. foto_ansehen gibt EIN
+    # Vorschaubild an den Kopf -- wie kamera_ansehen, und nur auf
+    # ausdrueckliche Frage (steht in der Werkzeugbeschreibung). Den Index
+    # loeschen fragt wie vergessen.
+    "fotos_suchen":       "still",
+    "foto_oeffnen":       "still",
+    "foto_ansehen":       "still",
+    "fotos_stand":        "still",
+    "fotos_vergessen":    "fragen",
     # Ueberblick (06.12.2026): zeigt nur, was ohnehin still lesbar ist;
     # der Zeitplan ist Saschas eigene Einstellung und jederzeit umkehrbar.
     "ueberblick_jetzt":   "still",
@@ -1623,6 +1633,7 @@ FREIGABE_NIE = {
     # zweiter Anruf.
     "anrufen", "sms_senden", "kontakte_loeschen",
     "gesundheit_vergessen",
+    "anrufen", "sms_senden", "kontakte_loeschen", "fotos_vergessen",
     # Eine Erlaubnis darf sich nicht selbst per Freigabe erteilen.
     "aufgabe_erlauben",
     "outlook_mail_senden", "outlook_mail_verschieben", "outlook_termin_loeschen",
@@ -1681,6 +1692,7 @@ FREIGABE_NAMEN = {
     "sms_senden": "SMS senden",
     "kontakte_loeschen": "die Kontakt-Kopie löschen",
     "gesundheit_vergessen": "die Gesundheitsdaten löschen",
+    "fotos_vergessen": "die Fotosuche löschen",
     # Anlegen bleibt freigebbar: "trag mir meine Dauerauftraege ein" ist
     # ein echter Massenfall, und angelegt ist noch nicht gebucht.
     "dauerauftrag_anlegen": "Daueraufträge anlegen",
