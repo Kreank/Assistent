@@ -61,6 +61,7 @@ Bisher gibt es eine:
 | `kann_handy` | „Ich führe `handy_befehl` aus" — dazu je Befehl, den die App wirklich kann, ein Eintrag `handy:<befehl>` (z. B. `handy:taschenlampe`, `handy:wecker`); nur gemeldete Befehle werden geschickt (seit 06.12.2026, `AENDERUNG-APP-HANDY-2026-12-06.md`) |
 | `kann_mitteilungen` | „Ich liefere Mitteilungen vom Handy ein" (`AENDERUNG-APP-MITTEILUNGEN-2026-12-06.md`) |
 | `kann_mitteilung_antworten` | „Ich beantworte `mitteilung_antworten` über die Antwortfunktion der Mitteilung" (ebenda) |
+| `kann_medien` | „Ich führe `medien_befehl` aus und sehe die Wiedergabe jeder App am Handy (Media Session)"; optional meldet die App den Stand von sich aus als `medien_stand` (seit 06.12.2026, `AENDERUNG-APP-MUSIK-2026-12-06.md`) |
 
 `kann_rechner` meldet **eine Weboberfläche nicht** — ein Browser darf
 keine Programme starten, und das soll so bleiben. Eine native App meldet
@@ -495,6 +496,7 @@ gerade **alles** fertig geworden ist.
 | `taste` | `text`, `sonder` | dort tippen |
 | `rollen` | `x`, `y`, `hoch` | dort scrollen |
 | `auto` | `an` | die Oberfläche sitzt im Fahrzeug (siehe unten) |
+| `medien_stand` | `stand` | was am Handy gerade spielt (`null` = nichts), nur bei Titel- oder Play/Pause-Wechsel; seit 06.12.2026, `AENDERUNG-APP-MUSIK-2026-12-06.md` |
 | `faden_neu` | `titel` | ein neues Gespräch anfangen, es wird aktiv |
 | `faden_wechseln` | `faden` | in ein anderes Gespräch wechseln |
 | `faden_umbenennen` | `faden`, `titel` | einem Gespräch einen Namen geben |

@@ -138,11 +138,11 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     # Den Takt selbst startet main.laufen() (ueberblick.zeitplan).
     from . import ueberblick
     alle += ueberblick.werkzeuge(protokoll, leuchten, werkstatt)
-    if musik.bereit():
-        # Ohne Zugang gar nicht erst bauen -- lieber keine Werkzeuge als
-        # fuenf, die nur "kein Zugang" sagen koennen. Dieselbe
-        # Entscheidung wie bei Finanzen und Google.
-        alle += musik.werkzeuge(protokoll, leuchten)
+    # Musik: Ohne Spotify-Zugang baut musik.werkzeuge() nur musik_laeuft und
+    # musik_steuern -- die bedienen seit 06.12.2026 (Etappe 8) auch das
+    # Handy (jede App ueber die Media Session). Die Spotify-eigenen
+    # (abspielen, suchen, Geraete) gibt es weiter nur mit Zugang.
+    alle += musik.werkzeuge(protokoll, leuchten)
     if google.bereit():
         alle += google.werkzeuge(protokoll, leuchten)
     if microsoft.bereit():

@@ -1,4 +1,14 @@
-"""Spotify -- suchen, abspielen, wissen was laeuft.
+"""Spotify -- suchen, abspielen, wissen was laeuft. Und seit 06.12.2026
+(Etappe 8) jede Musik-App am Handy.
+
+DAS HANDY ALS ERSTES ZIEL
+
+musik_laeuft und musik_steuern schauen zuerst aufs Handy (Media Session,
+jede App, siehe musik_handy.py): Spielt dort etwas, gilt der Befehl dort.
+Sonst geht es wie bisher an Spotify Connect -- ohne verbundenes Handy mit
+kann_medien Zeichen fuer Zeichen wie vorher (geprueft gegen die alte
+Fassung in einsatz/musik_handy_pruefen.py). Ohne Spotify-Zugang gibt es
+nur diese zwei Werkzeuge; abspielen, suchen und Geraete brauchen Spotify.
 
 WARUM ES DIE MEDIENTASTEN NICHT TUN
 
@@ -46,6 +56,7 @@ import httpx
 from claude_agent_sdk import tool
 
 from .. import config
+from . import musik_handy
 
 API = "https://api.spotify.com/v1"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
@@ -247,6 +258,94 @@ def _titelzeile(t: dict) -> str:
     return f"{t.get('name', '?')} von {wer}" if wer else t.get("name", "?")
 
 
+def _text(t: str) -> dict:
+    return {"content": [{"type": "text", "text": t}]}
+
+
+def _fehler(t: str) -> dict:
+    return {"content": [{"type": "text", "text": t}], "is_error": True}
+
+
+async def _spotify_laeuft() -> dict:
+    """Der Spotify-Weg von musik_laeuft -- unveraendert seit 09/2026."""
+    stand, d = _rufen("GET", "/me/player")
+    if stand == 204 or not d:
+        return {"content": [{"type": "text", "text":
+                "Gerade läuft nichts."}]}
+    if stand != 200:
+        return _kein_geraet() if stand == 404 else {
+            "content": [{"type": "text", "text":
+                         "Spotify antwortet nicht."}], "is_error": True}
+    t = d.get("item") or {}
+    geraet = (d.get("device") or {}).get("name", "?")
+    wo = _dauer(d.get("progress_ms"))
+    ganz = _dauer(t.get("duration_ms"))
+    laeuft = "läuft" if d.get("is_playing") else "pausiert"
+    album = (t.get("album") or {}).get("name", "")
+    return {"content": [{"type": "text", "text":
+            f"{_titelzeile(t)}"
+            + (f", vom Album {album}" if album else "")
+            + f". {laeuft} auf {geraet}"
+            + (f", bei {wo} von {ganz}" if wo and ganz else "") + "."}]}
+
+
+async def _spotify_steuern(was: str, sekunden=None) -> dict:
+    """Der Spotify-Weg von musik_steuern -- unveraendert seit 09/2026,
+    plus spulen (06.12.2026)."""
+    if was == "spulen":
+        # Spotify kennt nur absolute Positionen: jetzt + Sekunden.
+        stand, d = _rufen("GET", "/me/player")
+        if stand != 200 or not d:
+            return _kein_geraet()
+        ziel = max(0, int(d.get("progress_ms") or 0) + int(sekunden or 0) * 1000)
+        ganz = (d.get("item") or {}).get("duration_ms")
+        if ganz:
+            ziel = min(ziel, int(ganz) - 1000)
+        stand, _ = _rufen("PUT", "/me/player/seek", params={"position_ms": ziel})
+        if stand not in (200, 202, 204):
+            return _kein_geraet() if stand == 404 else {
+                "content": [{"type": "text", "text": "Ging nicht."}], "is_error": True}
+        return {"content": [{"type": "text", "text":
+                f"Gespult, jetzt bei {_dauer(ziel)}"
+                + (f" von {_dauer(ganz)}" if ganz else "") + "."}]}
+
+    if was in ("lauter", "leiser"):
+        stand, d = _rufen("GET", "/me/player")
+        jetzt = ((d.get("device") or {}).get("volume_percent")
+                 if d else None)
+        if jetzt is None:
+            return _kein_geraet()
+        neu = max(0, min(100, jetzt + (15 if was == "lauter" else -15)))
+        stand, _ = _rufen("PUT", "/me/player/volume",
+                          params={"volume_percent": neu})
+        return {"content": [{"type": "text", "text":
+                f"Lautstärke auf {neu} Prozent."}]}
+
+    weg, methode = {
+        "pause":            ("/me/player/pause", "PUT"),
+        "weiter":           ("/me/player/play", "PUT"),
+        "naechster":        ("/me/player/next", "POST"),
+        "vorheriger":       ("/me/player/previous", "POST"),
+        "zufall_an":        ("/me/player/shuffle?state=true", "PUT"),
+        "zufall_aus":       ("/me/player/shuffle?state=false", "PUT"),
+        "wiederholen_an":   ("/me/player/repeat?state=context", "PUT"),
+        "wiederholen_aus":  ("/me/player/repeat?state=off", "PUT"),
+    }.get(was, (None, None))
+    if weg is None:
+        return {"content": [{"type": "text", "text":
+                f"{was} kenne ich nicht."}], "is_error": True}
+
+    stand, _ = _rufen(methode, weg)
+    if stand not in (200, 202, 204):
+        if await _hat_gewirkt(was):
+            return {"content": [{"type": "text", "text": "Erledigt."}]}
+        if stand == 404:
+            return _kein_geraet()
+        return {"content": [{"type": "text", "text":
+                "Ging nicht."}], "is_error": True}
+    return {"content": [{"type": "text", "text": "Erledigt."}]}
+
+
 def werkzeuge(protokoll, leuchten=None):
 
     def vermerken(was: str) -> None:
@@ -261,32 +360,44 @@ def werkzeuge(protokoll, leuchten=None):
 
     @tool(
         "musik_laeuft",
-        "Was gerade auf Spotify läuft: Titel, Interpret, Album, wie weit "
-        "und auf welchem Gerät. Auch nützlich, um zu prüfen, ob überhaupt "
-        "irgendwo Spotify offen ist.",
-        {"type": "object", "properties": {}},
+        "Was gerade läuft: Titel, Interpret, Album, wie weit, in welcher "
+        "App und wo. Schaut zuerst aufs Handy (jede App: YouTube Music, "
+        "Spotify, Podcasts, Hörbücher …), sonst auf Spotify auf allen "
+        "Geräten. Auch nützlich, um zu prüfen, ob überhaupt irgendwo "
+        "etwas spielt. wo='handy' oder 'spotify' nur, wenn Sascha das "
+        "ausdrücklich sagt.",
+        {"type": "object", "properties": {
+            "wo": {"type": "string", "enum": ["automatisch", "handy", "spotify"],
+                   "description": "Vorgabe automatisch."},
+        }},
     )
     async def musik_laeuft(args):
-        stand, d = _rufen("GET", "/me/player")
         leuchte()
-        if stand == 204 or not d:
-            return {"content": [{"type": "text", "text":
-                    "Gerade läuft nichts."}]}
-        if stand != 200:
-            return _kein_geraet() if stand == 404 else {
-                "content": [{"type": "text", "text":
-                             "Spotify antwortet nicht."}], "is_error": True}
-        t = d.get("item") or {}
-        geraet = (d.get("device") or {}).get("name", "?")
-        wo = _dauer(d.get("progress_ms"))
-        ganz = _dauer(t.get("duration_ms"))
-        laeuft = "läuft" if d.get("is_playing") else "pausiert"
-        album = (t.get("album") or {}).get("name", "")
-        return {"content": [{"type": "text", "text":
-                f"{_titelzeile(t)}"
-                + (f", vom Album {album}" if album else "")
-                + f". {laeuft} auf {geraet}"
-                + (f", bei {wo} von {ganz}" if wo and ganz else "") + "."}]}
+        wo = (args or {}).get("wo") or "automatisch"
+        pausiert_am_handy = None
+        if wo != "spotify":
+            erg, h_stand, o = await musik_handy.stand_holen()
+            if erg == "ok" and musik_handy.laeuft(h_stand):
+                return _text(musik_handy.laeuft_text(h_stand, o))
+            if erg == "ok" and h_stand:
+                pausiert_am_handy = musik_handy.laeuft_text(h_stand, o)
+            if wo == "handy":
+                if erg == "kein_geraet":
+                    return _fehler("Gerade ist kein Handy verbunden, auf dem ich "
+                                   "nachsehen kann.")
+                if erg == "keine_antwort":
+                    return _fehler("Das Handy hat nicht geantwortet.")
+                if erg in ("aus", "freigabe_fehlt", "kann_nicht", "fehler"):
+                    return _fehler(musik_handy.hindernis_text({"ergebnis": erg}))
+                return _text(pausiert_am_handy or "Am Handy läuft gerade nichts.")
+        if not bereit():
+            return _text(pausiert_am_handy or "Gerade läuft nichts.")
+        ergebnis = await _spotify_laeuft()
+        if pausiert_am_handy:
+            sp = ergebnis["content"][0]["text"]
+            if ergebnis.get("is_error") or sp == "Gerade läuft nichts.":
+                return _text(pausiert_am_handy)
+        return ergebnis
 
     # --- Abspielen ------------------------------------------------------
 
@@ -381,58 +492,99 @@ def werkzeuge(protokoll, leuchten=None):
 
     @tool(
         "musik_steuern",
-        "Die laufende Spotify-Wiedergabe steuern: pausieren, fortsetzen, "
-        "nächster oder vorheriger Titel, Lautstärke, Zufall, Wiederholen.",
+        "Die laufende Wiedergabe steuern: pausieren, fortsetzen, nächster "
+        "oder vorheriger Titel, spulen, Lautstärke, Zufall, Wiederholen. "
+        "Wirkt automatisch dort, wo gerade etwas spielt: zuerst am Handy "
+        "(jede App – YouTube Music, Spotify, Podcasts, Hörbücher …), sonst "
+        "über Spotify auf dem Gerät, wo Spotify läuft. 'weiter' heißt "
+        "fortsetzen (nicht nächster Titel). Zufall und Wiederholen gibt es "
+        "nur bei Spotify. Für Ton im Browser am PC ist musik_am_rechner da.",
         {
             "type": "object",
             "properties": {
                 "was": {"type": "string",
                         "enum": ["pause", "weiter", "naechster", "vorheriger",
-                                 "lauter", "leiser", "zufall_an", "zufall_aus",
-                                 "wiederholen_an", "wiederholen_aus"]},
+                                 "spulen", "lauter", "leiser", "zufall_an",
+                                 "zufall_aus", "wiederholen_an",
+                                 "wiederholen_aus"]},
+                "sekunden": {"type": "integer",
+                             "description": "Nur bei spulen: vor (positiv) oder "
+                                            "zurück (negativ), z. B. 30 oder -15."},
+                "wo": {"type": "string", "enum": ["automatisch", "handy", "spotify"],
+                       "description": "Vorgabe automatisch. handy/spotify nur, wenn "
+                                      "Sascha das ausdrücklich sagt."},
+                "app": {"type": "string",
+                        "description": "Optional, nur am Handy: welche App gemeint "
+                                       "ist, wenn Sascha sie nennt, z. B. 'Audible'."},
             },
             "required": ["was"],
         },
     )
     async def musik_steuern(args):
         was = args.get("was") or ""
+        wo = args.get("wo") or "automatisch"
         leuchte()
+        felder: dict = {}
+        if was == "spulen":
+            try:
+                sek = int(args.get("sekunden"))
+            except (TypeError, ValueError):
+                return _fehler("Zum Spulen brauche ich Sekunden, z. B. 30 oder -15.")
+            if sek == 0 or abs(sek) > musik_handy.SPULEN_MAX_S:
+                return _fehler("Spulen geht zwischen einer Sekunde und einer Stunde.")
+            felder["sekunden"] = sek
+        app = (args.get("app") or "").strip()
 
-        if was in ("lauter", "leiser"):
-            stand, d = _rufen("GET", "/me/player")
-            jetzt = ((d.get("device") or {}).get("volume_percent")
-                     if d else None)
-            if jetzt is None:
-                return _kein_geraet()
-            neu = max(0, min(100, jetzt + (15 if was == "lauter" else -15)))
-            stand, _ = _rufen("PUT", "/me/player/volume",
-                              params={"volume_percent": neu})
-            return {"content": [{"type": "text", "text":
-                    f"Lautstärke auf {neu} Prozent."}]}
+        am_handy_nichts = False
+        hinweis = ""
+        if wo != "spotify" and was in musik_handy.AUS_STEUERN:
+            befehl = musik_handy.AUS_STEUERN[was]
+            # Automatisch: nur ausfuehren, wenn am Handy wirklich etwas
+            # spielt -- sonst ist das "Pause" fuer Spotify am PC gedacht.
+            # Fortsetzen trifft dagegen das zuletzt Pausierte am Handy.
+            if wo == "automatisch" and befehl != "abspielen":
+                felder["nur_wenn_laeuft"] = True
+            if app:
+                felder["app"] = app[:60]
+            inhalt, o = await musik_handy.schicken(befehl, **dict(felder))
+            if o is not None:
+                if inhalt is None:
+                    return _fehler("Das Handy hat nicht geantwortet "
+                                   f"({int(musik_handy.ANTWORT_S)} Sekunden) – ich weiß "
+                                   "nicht, ob es geklappt hat.")
+                erg = str(inhalt.get("ergebnis") or "")
+                if erg == "ok":
+                    return _text(musik_handy.ergebnis_text(
+                        befehl, felder, musik_handy._sauber(inhalt.get("stand")), o))
+                if erg in ("laeuft_nicht", "keine_wiedergabe"):
+                    am_handy_nichts = True
+                    if wo == "handy" or app:
+                        return _fehler(("In {} läuft am Handy gerade nichts.".format(app))
+                                       if app else "Am Handy läuft gerade nichts.")
+                elif erg == "kann_nicht" or wo == "handy":
+                    return _fehler(musik_handy.hindernis_text(inhalt))
+                else:
+                    # aus / freigabe_fehlt / fehler: das Handy faellt aus,
+                    # Spotify darf es versuchen. Ob es dort klappt, sagt
+                    # der Spotify-Weg; der Hinweis kommt dazu.
+                    hinweis = musik_handy.hindernis_text(inhalt)
+            elif wo == "handy":
+                return _fehler("Gerade ist kein Handy verbunden, das Musik steuern kann.")
+        elif wo == "handy":
+            return _fehler("Zufall und Wiederholen gehen am Handy nicht, nur bei Spotify.")
 
-        weg, methode = {
-            "pause":            ("/me/player/pause", "PUT"),
-            "weiter":           ("/me/player/play", "PUT"),
-            "naechster":        ("/me/player/next", "POST"),
-            "vorheriger":       ("/me/player/previous", "POST"),
-            "zufall_an":        ("/me/player/shuffle?state=true", "PUT"),
-            "zufall_aus":       ("/me/player/shuffle?state=false", "PUT"),
-            "wiederholen_an":   ("/me/player/repeat?state=context", "PUT"),
-            "wiederholen_aus":  ("/me/player/repeat?state=off", "PUT"),
-        }.get(was, (None, None))
-        if weg is None:
-            return {"content": [{"type": "text", "text":
-                    f"{was} kenne ich nicht."}], "is_error": True}
-
-        stand, _ = _rufen(methode, weg)
-        if stand not in (200, 202, 204):
-            if await _hat_gewirkt(was):
-                return {"content": [{"type": "text", "text": "Erledigt."}]}
-            if stand == 404:
-                return _kein_geraet()
-            return {"content": [{"type": "text", "text":
-                    "Ging nicht."}], "is_error": True}
-        return {"content": [{"type": "text", "text": "Erledigt."}]}
+        if not bereit():
+            if am_handy_nichts:
+                return _text("Gerade läuft nichts, das ich anhalten oder weiterschalten kann.")
+            return _fehler(hinweis or "Gerade ist weder ein Handy verbunden, das Musik "
+                           "steuern kann, noch Spotify eingerichtet.")
+        ergebnis = await _spotify_steuern(was, felder.get("sekunden"))
+        if am_handy_nichts and ergebnis.get("is_error") and \
+                ergebnis["content"][0]["text"] == _kein_geraet()["content"][0]["text"]:
+            return _text("Gerade läuft nichts – am Handy nicht und auf Spotify auch nicht.")
+        if hinweis:
+            ergebnis["content"][0]["text"] += " " + hinweis
+        return ergebnis
 
     # --- Geräte ---------------------------------------------------------
 
@@ -501,5 +653,8 @@ def werkzeuge(protokoll, leuchten=None):
                 zeilen.append(t.get("name", "?"))
         return {"content": [{"type": "text", "text": "; ".join(zeilen) + "."}]}
 
+    if not bereit():
+        # Ohne Spotify-Zugang: nur die zwei, die auch das Handy bedienen.
+        return [musik_laeuft, musik_steuern]
     return [musik_laeuft, musik_abspielen, musik_steuern, musik_geraete,
             musik_suchen]
