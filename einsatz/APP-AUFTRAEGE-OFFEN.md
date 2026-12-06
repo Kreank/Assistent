@@ -18,7 +18,7 @@ Draht-Nachrichten. Erledigtes bitte hier abhaken (oder in einer ANTWORT-Datei me
 | 10 | Handy steuern (Wecker, Taschenlampe, Nicht stören, Lautstärke) | `AENDERUNG-APP-HANDY-2026-12-06.md` | live |
 | 11 | Musik am Handy: Media Session jeder App (setzt auf dem Listener aus Nr. 8 auf) | `AENDERUNG-APP-MUSIK-2026-12-06.md` | live |
 | 12 | Dolmetscher (geteilter Bildschirm, Halbduplex) | `AENDERUNG-APP-DOLMETSCHER-2026-12-06.md` | live |
-| 13 | Fotos durchsuchen | `AENDERUNG-APP-FOTOS-…` | in Arbeit |
+| 13 | Fotos durchsuchen (Vorschauen nachts im WLAN beim Laden, `sarvis-foto:`-Links) | `AENDERUNG-APP-FOTOS-2026-12-06.md` | live |
 | 14 | Gesundheit und Schlaf (Health Connect, Datenschutz-Activity Pflicht) | `AENDERUNG-APP-GESUNDHEIT-2026-12-06.md` | live |
 
 Danach laut `FAHRPLAN-FUNKTIONEN-2026-12-06.md`: Musik am Handy, Dolmetscher, Fotos, Gesundheit (Health Connect).
