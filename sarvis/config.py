@@ -1213,6 +1213,9 @@ WERKZEUG_STUFEN = {
     # der Zeitplan ist Saschas eigene Einstellung und jederzeit umkehrbar.
     "ueberblick_jetzt":   "still",
     "ueberblick_einstellen": "still",
+    # Pakete (06.12.2026): liest nur Versandmails aus Gmail/Outlook und
+    # den eigenen Speicher; aendert keine Mail, fragt keinen Dienst.
+    "pakete":             "still",
     # Werkraum (25.11.2026): Sarvis gibt nur Auftraege und Text hinein und
     # bekommt Daten zurueck; gebaut wird in einer abgesperrten Box ohne
     # Zugang zu Server, Mails und Schluesseln. Dateien gehen nur, wenn sie

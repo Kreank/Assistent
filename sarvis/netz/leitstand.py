@@ -361,6 +361,13 @@ async def _schleife(app: web.Application) -> None:
                 _draht_werkraum(sid, kopf, text)
         except Exception as e:
             log.warning("Werkraum-Pruefung ging nicht: %s", e)
+        try:
+            # Pakete (06.12.2026): stoesst nur an -- gesucht wird alle
+            # 30 min als eigene Aufgabe, die Schleife wartet nicht darauf.
+            from ..werkzeuge import pakete
+            pakete.takt_anstossen(push.benachrichtigen)
+        except Exception as e:
+            log.warning("Pakete-Abruf ging nicht: %s", e)
         await asyncio.sleep(TAKT_S)
 
 

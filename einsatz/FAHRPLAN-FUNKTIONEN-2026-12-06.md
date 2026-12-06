@@ -82,6 +82,12 @@ Abends (Vorschlag 21:00) folgt die Vorschau auf morgen: erster Termin, Wetter, w
 
 **App:** keine Änderung (nutzt Push und Blatt).
 
+**Stand 06.12.2026 (gebaut, Zweig `etappe-pakete`):**
+- `sarvis/werkzeuge/pakete.py`: Erkennung mit festen Regeln statt Modell. Alle 30 Minuten angestoßen von der Leitstand-Schleife. Speicher `/srv/data/sarvis/pakete.json`.
+- Werkzeug `pakete` (still) mit Blatt „Pakete“ und Links zur offiziellen Sendungsverfolgung. Für den Überblick gibt es `ueberblick_zeilen(morgen)`.
+- **Stand nur aus den Mails.** Kein Versanddienst bietet einen freigegebenen Weg ohne Anmeldung. DHL hat eine offizielle Schnittstelle, die aber einen Schlüssel aus dem Entwicklerportal braucht. Hermes, DPD, GLS und UPS haben nur Webseiten mit Bot-Schutz, Amazon nur das Kundenkonto. Die entscheidenden Mails („kommt heute“, „zugestellt“, „liegt in der Filiale“) schicken die Dienste ohnehin selbst.
+- Prüfung: `einsatz/pakete_pruefen.py` mit erfundenen Mails.
+
 ## Etappe 3 – Standort
 
 **Wirkung:**

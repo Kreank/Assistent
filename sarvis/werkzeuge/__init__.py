@@ -133,6 +133,10 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     if microsoft.bereit():
         # Outlook, Kalender, OneDrive -- nur mit Anmeldung (19.11.2026).
         alle += microsoft.werkzeuge(protokoll, leuchten)
+    if google.bereit() or microsoft.bereit():
+        # Pakete (06.12.2026): aus den Versandmails beider Postfaecher.
+        from . import pakete
+        alle += pakete.werkzeuge(protokoll, leuchten)
     if config.telegram_bereit():
         alle += telegram.werkzeuge(protokoll, leuchten, ohren=ohren)
     server = create_sdk_mcp_server(name=SERVER, version="1.0.0", tools=alle)
