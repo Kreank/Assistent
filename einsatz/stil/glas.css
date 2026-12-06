@@ -8,8 +8,11 @@
 
    QUELLE DER WAHRHEIT ist diese Datei. Kopien in den Projekten werden mit
    einsatz/stil/verteilen.sh erzeugt, nie von Hand geändert.
-   Farben vorläufig aus der App (Thema.kt, Cyan #7FD9F0); sobald die App
-   ihre neuen Werte liefert, ändert sich NUR der Block :root unten.
+   Werte aus der App (Assistent_android d6cab5f, ui/Thema.kt + ui/Glas.kt):
+   Grund #111315, Glasgrund Weiß 6,5 % / hoch 10 %, Haarlinie Weiß 13 %,
+   Glaskante oben Weiß 24 % → 5 %, Karten 22 dp rund, Leuchten = Cyan von
+   unten Mitte + Grün (tertiary) von rechts unten + Cyan schwach oben links.
+   Ändert die App ihre Werte, ändert sich NUR der Block :root unten.
 
    Regeln (Kurzfassung, Langfassung: GLAS.md):
    - Eine Signalfarbe: --akzent. Sonst nur Grautöne + Zustandsfarben.
@@ -19,31 +22,34 @@
    - Schrift = Systemschrift (auf dem Handy die von Samsung/Android),
      Fließtext 16 px, nichts unter 12 px, Zahlen tabellarisch.
    - Großzügige Abstände, große Rundungen, Bedienelemente ≥ 44 px hoch.
-   - Hell UND dunkel: folgt prefers-color-scheme; ?thema=hell|dunkel oder
-     <html data-thema="…"> erzwingt.
+   - DUNKEL ist Standard, immer — die App ist rein dunkel; eine helle Seite
+     in der App wäre ein Fremdkörper, auch wenn das Handy auf hell steht.
+     Hell nur auf ausdrücklichen Wunsch: <html data-thema="hell"> (z. B.
+     Browser-Fassung, die es anbietet) — und im Druck.
    ========================================================================== */
 
 :root {
   color-scheme: dark;
-  /* Grund */
-  --grund: #0b0d10;
-  --grund-schimmer-1: rgba(127, 217, 240, 0.13);   /* Akzent, weich */
-  --grund-schimmer-2: rgba(143, 160, 255, 0.10);   /* kühles Violett */
+  /* Grund + Leuchten (wie Modifier.schein in der App) */
+  --grund: #111315;
+  --leuchten-1: rgba(127, 217, 240, 0.27);         /* Akzent, von unten Mitte */
+  --leuchten-2: rgba(143, 217, 170, 0.12);         /* Grün, von rechts unten */
+  --leuchten-3: rgba(127, 217, 240, 0.11);         /* Akzent, schwach oben links */
   /* Glas */
-  --glas: rgba(255, 255, 255, 0.055);
-  --glas-hoch: rgba(255, 255, 255, 0.085);         /* hervorgehoben, hover */
+  --glas: rgba(255, 255, 255, 0.065);
+  --glas-hoch: rgba(255, 255, 255, 0.10);          /* hervorgehoben, hover */
   --glas-tief: rgba(0, 0, 0, 0.22);                /* Eingabefelder, Mulden */
-  --glas-rand: rgba(255, 255, 255, 0.10);
-  --glas-licht: rgba(255, 255, 255, 0.16);         /* Oberkante, 1 px */
-  --glas-blur: 24px;
-  --glas-saettigung: 160%;
+  --glas-rand: rgba(255, 255, 255, 0.13);          /* Haarlinie */
+  --glas-licht: rgba(255, 255, 255, 0.24);         /* Glaskante oben */
+  --glas-blur: 22px;
+  --glas-saettigung: 150%;
   /* Text */
-  --text: #eceef1;
-  --text-2: #a8afb8;                               /* Nebentext */
-  --text-3: #737b85;                               /* Beschriftung, leise */
+  --text: #e3e4e6;
+  --text-2: #bfc8cb;                               /* Nebentext */
+  --text-3: #899295;                               /* Beschriftung, leise */
   /* Signalfarbe (eine!) */
   --akzent: #7fd9f0;
-  --akzent-text: #04282f;                          /* Text auf Akzent */
+  --akzent-text: #00363f;                          /* Text auf Akzent */
   --akzent-glas: rgba(127, 217, 240, 0.14);
   /* Zustände */
   --gut: #8fd9aa;
@@ -55,14 +61,14 @@
   --reihe-3: #8fd9aa;
   --reihe-4: #ffc27a;
   --reihe-5: #f4a7c8;
-  --reihe-6: #b8c0c8;
+  --reihe-6: #b4cad1;
   /* Form */
-  --rund-s: 10px;
+  --rund-s: 12px;
   --rund-m: 16px;
-  --rund-l: 24px;
+  --rund-l: 22px;
   --rund-voll: 999px;
   --abstand: 16px;
-  --schatten: 0 8px 32px rgba(0, 0, 0, 0.28);
+  --schatten: none;                                /* App: Haarlinie statt Schatten */
   /* Schrift */
   --schrift: "SamsungOne", "Google Sans Text", "Google Sans", system-ui, -apple-system,
              "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -71,35 +77,13 @@
   --bewegung: 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Hell: gleicher Aufbau, Glas wird milchig-weiß */
-@media (prefers-color-scheme: light) {
-  :root:not([data-thema="dunkel"]) {
-    color-scheme: light;
-    --grund: #f3f5f8;
-    --grund-schimmer-1: rgba(0, 150, 180, 0.10);
-    --grund-schimmer-2: rgba(110, 120, 255, 0.08);
-    --glas: rgba(255, 255, 255, 0.62);
-    --glas-hoch: rgba(255, 255, 255, 0.80);
-    --glas-tief: rgba(0, 20, 40, 0.045);
-    --glas-rand: rgba(10, 20, 40, 0.08);
-    --glas-licht: rgba(255, 255, 255, 0.9);
-    --text: #15181c;
-    --text-2: #4d5560;
-    --text-3: #7a828c;
-    --akzent: #00788c;
-    --akzent-text: #ffffff;
-    --akzent-glas: rgba(0, 120, 140, 0.10);
-    --gut: #1f8a50; --warn: #a8650b; --fehler: #b3261e;
-    --reihe-1: #00788c; --reihe-2: #5b6cdb; --reihe-3: #1f8a50;
-    --reihe-4: #c47a12; --reihe-5: #c2477e; --reihe-6: #6b737c;
-    --schatten: 0 8px 28px rgba(20, 30, 50, 0.10);
-  }
-}
+/* Hell: nur ausdrücklich (data-thema="hell"), nie automatisch */
 :root[data-thema="hell"] {
   color-scheme: light;
   --grund: #f3f5f8;
-  --grund-schimmer-1: rgba(0, 150, 180, 0.10);
-  --grund-schimmer-2: rgba(110, 120, 255, 0.08);
+  --leuchten-1: rgba(0, 150, 180, 0.10);
+  --leuchten-2: rgba(31, 138, 80, 0.06);
+  --leuchten-3: rgba(0, 150, 180, 0.05);
   --glas: rgba(255, 255, 255, 0.62);
   --glas-hoch: rgba(255, 255, 255, 0.80);
   --glas-tief: rgba(0, 20, 40, 0.045);
@@ -122,8 +106,9 @@ body.glas, .glas-seite {
   font: 400 16px/1.55 var(--schrift);
   color: var(--text);
   background:
-    radial-gradient(60vmax 50vmax at 12% -8%, var(--grund-schimmer-1), transparent 60%),
-    radial-gradient(55vmax 45vmax at 105% 18%, var(--grund-schimmer-2), transparent 62%),
+    radial-gradient(75vmax 75vmax at 50% 105%, var(--leuchten-1), transparent 70%),
+    radial-gradient(60vmin 60vmin at 105% 90%, var(--leuchten-2), transparent 70%),
+    radial-gradient(70vmin 70vmin at 0% 0%, var(--leuchten-3), transparent 70%),
     var(--grund);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
@@ -169,7 +154,8 @@ body.glas, .glas-seite {
   -webkit-backdrop-filter: blur(var(--glas-blur)) saturate(var(--glas-saettigung));
   backdrop-filter: blur(var(--glas-blur)) saturate(var(--glas-saettigung));
   border: 1px solid var(--glas-rand);
-  box-shadow: inset 0 1px 0 var(--glas-licht), var(--schatten);
+  border-color: var(--glas-licht) var(--glas-rand) rgba(255, 255, 255, 0.05);
+  box-shadow: var(--schatten);
   border-radius: var(--rund-l);
   padding: 18px 20px;
 }

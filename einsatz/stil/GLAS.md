@@ -20,8 +20,7 @@ in der App erscheint, soll sich anfühlen wie ein Teil dieser App – nicht wie 
    Titel kräftig mit leicht negativer Laufweite. Zahlen tabellarisch.
 6. **Handy zuerst** (412 px breit, WebView in der App). Tippziele ≥ 44 px. Nichts läuft seitlich
    aus dem Bild außer bewusst scrollbaren Tabellen.
-7. **Hell und dunkel** über `prefers-color-scheme`; `?thema=hell|dunkel` bzw. `data-thema`
-   erzwingt. Beide müssen gut aussehen.
+7. **Dunkel ist Standard, immer** (die App ist rein dunkel). Hell nur ausdrücklich per `data-thema="hell"` und im Druck.
 8. **Ruhige Bewegung**: kurze Übergänge (180 ms), keine Dauer-Animationen, `prefers-reduced-motion`.
 9. **Druck/PDF**: hell, ohne Glas (in glas.css schon geregelt).
 10. **Keine fremden Schriften/CDNs** nötig; wo eine Seite ohne Netz läuft (Werkstück-Sandbox),
