@@ -62,6 +62,12 @@
   --reihe-4: #ffc27a;
   --reihe-5: #f4a7c8;
   --reihe-6: #b4cad1;
+  --reihe-7: #d6b4ff;
+  --reihe-8: #7fe0d0;
+  /* Deckendes Glas: Glas über dem Grund verrechnet – für feste Tabellenköpfe,
+     Menüs, alles, wo nichts durchscheinen darf (Wunsch Werkraum, 06.12.) */
+  --glas-fest: #202224;
+  --glas-fest-hoch: #292b2c;
   /* Form */
   --rund-s: 12px;
   --rund-m: 16px;
@@ -69,6 +75,7 @@
   --rund-voll: 999px;
   --abstand: 16px;
   --schatten: none;                                /* App: Haarlinie statt Schatten */
+  --schatten-schwebe: 0 12px 40px rgba(0, 0, 0, 0.45);  /* nur Menüs/Dialoge, die schweben */
   /* Schrift */
   --schrift: "SamsungOne", "Google Sans Text", "Google Sans", system-ui, -apple-system,
              "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -94,7 +101,10 @@
   --gut: #1f8a50; --warn: #a8650b; --fehler: #b3261e;
   --reihe-1: #00788c; --reihe-2: #5b6cdb; --reihe-3: #1f8a50;
   --reihe-4: #c47a12; --reihe-5: #c2477e; --reihe-6: #6b737c;
+  --reihe-7: #8a4fd1; --reihe-8: #1a8f80;
+  --glas-fest: #f9fafb; --glas-fest-hoch: #fcfdfd;
   --schatten: 0 8px 28px rgba(20, 30, 50, 0.10);
+  --schatten-schwebe: 0 12px 36px rgba(20, 30, 50, 0.16);
 }
 
 /* ---------- Grundlage ---------- */
@@ -123,6 +133,7 @@ body.glas, .glas-seite {
 .glas-seite h1 { font-size: clamp(26px, 6vw, 34px); font-weight: 600; margin-top: 0.4em; }
 .glas-seite h2 { font-size: 21px; font-weight: 600; }
 .glas-seite h3 { font-size: 17px; font-weight: 600; }
+.glas-seite h4 { font-size: 15px; font-weight: 600; color: var(--text-2); margin: 1.2em 0 0.4em; }
 .glas-seite p { margin: 0 0 0.9em; }
 .glas-seite a { color: var(--akzent); text-decoration: none; }
 .glas-seite a:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -230,9 +241,17 @@ body.glas, .glas-seite {
 
 /* ---------- Druck (PDF): hell, ohne Glas ---------- */
 @media print {
-  :root { --grund: #fff; --text: #111; --text-2: #444; --text-3: #666;
+  :root { color-scheme: light;
+          --grund: #fff; --text: #111; --text-2: #444; --text-3: #666;
           --glas: #fff; --glas-hoch: #f5f6f7; --glas-tief: #f2f3f4; --glas-rand: #dfe2e5;
-          --glas-licht: transparent; --akzent: #00788c; --schatten: none; }
+          --glas-licht: transparent; --glas-fest: #fff; --glas-fest-hoch: #f5f6f7;
+          --glas-blur: 0px; --akzent: #00788c; --akzent-text: #fff;
+          --schatten: none; --schatten-schwebe: none;
+          --gut: #1f8a50; --warn: #a8650b; --fehler: #b3261e;
+          --reihe-1: #00788c; --reihe-2: #5b6cdb; --reihe-3: #1f8a50; --reihe-4: #c47a12;
+          --reihe-5: #c2477e; --reihe-6: #6b737c; --reihe-7: #8a4fd1; --reihe-8: #1a8f80; }
+  /* Sonst malt Chrome den Seitenrand außerhalb von @page dunkel */
+  html { background: #fff; }
   body.glas, .glas-seite { background: #fff !important; }
   .glas-flaeche, .glas-kacheln > *, .glas-knopf, .glas-tabelle-rahmen {
     -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
