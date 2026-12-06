@@ -1,5 +1,7 @@
 # Änderung Server → App: Mitteilungen lesen und beantworten – 06.12.2026
 
+**Stand: Server LIVE seit 06.12.2026, 19:56.**
+
 **Stand: Server gebaut und getestet (Branch `etappe-mitteilungen`), noch NICHT live.** Sobald der
 Server eingespielt ist, kommt hier ein Nachtrag. Bis dahin antwortet der laufende Server auf die
 neuen Wege mit 404 und schickt `mitteilung_antworten` nicht. Fahrplan: Etappe 5 in
