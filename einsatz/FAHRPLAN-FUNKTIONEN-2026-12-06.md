@@ -238,7 +238,14 @@ darum die App-Auswahl und die 48 Stunden.
 
 ---
 
-## Was Sascha entscheiden muss (nicht sofort, jeweils vor der Etappe)
+## Entschieden (06.12.2026)
+
+- **Überblick-Zeiten:** Mo–Fr morgens 5:00, abends 22:00; Sa/So morgens 8:00, abends 1:00 nachts
+  (die Vorschau auf den nächsten Tag kommt am Wochenende also nach Mitternacht).
+- **Dolmetscher:** Deutsch–Englisch zuerst, dazu die Standardsprachen Polnisch, Türkisch, Russisch, Arabisch.
+- **Smart Home:** noch keine Geräte – Etappe 12 ruht, bis welche da sind.
+
+## Was Sascha noch entscheiden muss
 
 - **Etappe 1:** Uhrzeiten für morgens und abends, und am Wochenende ja oder nein?
 - **Etappe 5:** Welche Apps darf Sarvis mitlesen?
