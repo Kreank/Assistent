@@ -58,6 +58,9 @@ Bisher gibt es eine:
 | `kann_ort` | „Ich beantworte `ort_frage`" (seit 06.12.2026, `AENDERUNG-APP-STANDORT-2026-12-06.md`) |
 | `kann_geofence` | „Ich überwache Ortserinnerungen" (ebenda) |
 | `kann_kamera` | „Ich löse auf `kamera_ausloesen` aus" (`AENDERUNG-APP-KAMERA-2026-12-06.md`) |
+| `kann_anrufen` | „Ich starte Anrufe auf `anruf_starten`" (seit 06.12.2026, `AENDERUNG-APP-KONTAKTE-2026-12-06.md`) |
+| `kann_sms` | „Ich sende SMS auf `sms_senden`" (ebenda) |
+| `kann_kontakte` | „Ich gleiche die Kontakte ab" (ebenda; nur Anzeige, der Server fragt nichts darauf) |
 
 `kann_rechner` meldet **eine Weboberfläche nicht** — ein Browser darf
 keine Programme starten, und das soll so bleiben. Eine native App meldet

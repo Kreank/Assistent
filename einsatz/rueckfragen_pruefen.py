@@ -55,7 +55,7 @@ EINGABE = {
     "beginn": "2026-11-26 09:00",
     "name": "Spotify", "wohin": "papierkorb", "suche": "from:telekom older_than:1y",
     "an": "anna@example.org", "betreff": "Hallo", "text": "Bis morgen",
-    "chat": "Anna", "inhalt": "Herr Kettner ist der Nachbar",
+    "chat": "Anna", "wen": "Anna", "inhalt": "Herr Kettner ist der Nachbar",
     "stichwort": "Kettner", "pfad": "/srv/data/sascha/brief.pdf",
     "projekt": "orbitum", "label": "Rechnungen", "rhythmus": "monatlich",
     "start": "2026-12-01", "bereich": "A1:B2", "werte": ["1", "2"],
@@ -82,9 +82,13 @@ for werkzeug, stufe in config.WERKZEUG_STUFEN.items():
     if stufe not in ("fragen", "browser"):
         continue
     frage = rueckfrage.formulieren(werkzeug, dict(EINGABE))
+    # Ein Werkzeugname ohne Unterstrich ist ein gewoehnliches Wort ("anrufen",
+    # seit 06.12.2026) -- in der Frage darf es dann stehen. Mit Unterstrich
+    # faengt ihn ohnehin das Muster "interner Bezeichner".
+    intern = "_" in werkzeug and werkzeug in frage
     gruende = [g for muster, g in VERBOTEN
-               if muster.search(frage.replace(werkzeug, f"<{werkzeug}>"))
-               or werkzeug in frage]
+               if muster.search(frage.replace(werkzeug, f"<{werkzeug}>") if intern else frage)
+               or intern]
     if gruende:
         fehler += 1
         print(f"ROT  {werkzeug}: {', '.join(sorted(set(gruende)))}\n     {frage}")

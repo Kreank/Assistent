@@ -12,7 +12,7 @@ gesund: /leben
 
 daten:
   personenbezogen: ja
-  inhalt: "Gesprächsverlauf mit Fäden und Ablage (gespraeche.db), Gedächtnis (Personen, Notizen), Aufträge, Sprachaufnahmen/Stimmen, Google-/Spotify-Zugänge, Web-Push-Abos der Geräte"
+  inhalt: "Gesprächsverlauf mit Fäden und Ablage (gespraeche.db), Gedächtnis (Personen, Notizen), Aufträge, Sprachaufnahmen/Stimmen, Google-/Spotify-Zugänge, Web-Push-Abos der Geräte, Kopie der Handy-Kontakte (nur Name, Nummern, Geburtstag; kontakte/, 600) und Spitznamen"
 datenfluss:
   - dienst: Anthropic (Claude)
     was: "Gesprächsinhalte, Gedächtnisauszüge und Werkzeug-Ergebnisse (inkl. Mails, Termine, Finanzen)"
