@@ -137,6 +137,12 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     # beim Import auch den Abschnitt "Geburtstage" in den Ueberblick.
     from . import kontakte as kontakte_werkzeuge
     alle += kontakte_werkzeuge.werkzeuge(protokoll, leuchten)
+    # Fotos durchsuchen (06.12.2026, Etappe 10). einrichten() startet den
+    # Takt, der nachts (oder bei freier Grafikkarte) die Fotos beschreibt.
+    from . import fotos as fotos_werkzeuge
+    from .. import fotos as fotos_kern
+    fotos_kern.einrichten()
+    alle += fotos_werkzeuge.werkzeuge(protokoll, leuchten)
     alle += auftrag.werkzeuge(werkstatt, protokoll, leuchten)
     # Morgen- und Abend-Ueberblick (06.12.2026): sofort und Zeitplan.
     # Den Takt selbst startet main.laufen() (ueberblick.zeitplan).

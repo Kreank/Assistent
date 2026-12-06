@@ -4,7 +4,7 @@ import time
 import numpy as np
 from faster_whisper import WhisperModel
 
-from . import config
+from . import config, vorrang
 
 
 class Ohren:
@@ -34,6 +34,7 @@ class Ohren:
         oefter, und das ist der saubere Weg: Man senkt nicht die
         Erkennungsschwelle, man verbessert die Erkennung.
         """
+        vorrang.belegt()   # Hintergrundarbeit auf der Grafikkarte raeumt
         stuecke, _ = self.modell.transcribe(
             proben,
             language=config.SPRACHE,
@@ -58,6 +59,7 @@ class Ohren:
         wer erst nach zwei Sekunden loslegt, verliert damit sein erstes
         Wort.
         """
+        vorrang.belegt()
         stuecke, _ = self.modell.transcribe(
             str(pfad),
             language=config.SPRACHE,

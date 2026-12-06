@@ -64,6 +64,7 @@ Bisher gibt es eine:
 | `kann_anrufen` | „Ich starte Anrufe auf `anruf_starten`" (seit 06.12.2026, `AENDERUNG-APP-KONTAKTE-2026-12-06.md`) |
 | `kann_sms` | „Ich sende SMS auf `sms_senden`" (ebenda) |
 | `kann_kontakte` | „Ich gleiche die Kontakte ab" (ebenda; nur Anzeige, der Server fragt nichts darauf) |
+| `kann_fotos` | „Ich gleiche Fotos ab und öffne sie auf `foto_oeffnen`" (seit 06.12.2026, `AENDERUNG-APP-FOTOS-2026-12-06.md`; dazu `fotos_geloescht` und Links `sarvis-foto://oeffnen?id=…` im Ergebnisblatt) |
 
 `kann_rechner` meldet **eine Weboberfläche nicht** — ein Browser darf
 keine Programme starten, und das soll so bleiben. Eine native App meldet

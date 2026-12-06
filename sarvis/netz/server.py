@@ -1193,6 +1193,10 @@ class Endpunkt:
         # KONTAKTE-2026-12-06.md
         from . import kontakte as kontakte_wege
         kontakte_wege.anmelden(app, self._wer)
+        # Fotos durchsuchen (06.12.2026, Etappe 10). Vertrag: einsatz/
+        # AENDERUNG-APP-FOTOS-2026-12-06.md
+        from . import fotos as fotos_wege
+        fotos_wege.anmelden(app, self._wer)
         # Die Blaetter -- Berichte, PDFs, Word-Dateien. Ebenfalls ohne
         # Geraeteschluessel, und ebenfalls mit Begruendung: Ein <iframe>
         # und ein Download-Knopf schicken keine eigenen Kopfzeilen.

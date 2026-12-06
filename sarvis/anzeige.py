@@ -342,6 +342,11 @@ class Anzeige:
         die heutige Anzeige ignoriert ihn, eine Oberflaeche mit Platz
         kann ihn getrennt zeigen. Siehe Modulkopf.
         """
+        if not strom and was != RUHIG:
+            # Gespraech laeuft: Hintergrundarbeit auf der Grafikkarte
+            # (Fotobeschreibung) raeumt sofort. Siehe sarvis/vorrang.py.
+            from . import vorrang
+            vorrang.belegt()
         self._senden(art="zustand", zustand=was, text=text, strom=strom)
 
     def pegel(self, wert: float) -> None:
