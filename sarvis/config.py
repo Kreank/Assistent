@@ -359,6 +359,8 @@ SCHNELLE_WERKZEUGE = {
     # Ein Befehl ans Handy (06.12.2026): die App antwortet in Bruchteilen
     # einer Sekunde; ein "Moment" vor "Taschenlampe an" waere laecherlich.
     "handy",
+    # Dolmetscher an/aus (06.12.2026): nur ein Zustand im Speicher.
+    "dolmetscher",
     # Ein Datagramm, das niemand beantwortet.
     "web_zeigen", "web_schliessen", "route_zeigen",
     # Liest nur die eigene Sicherung.
@@ -1264,6 +1266,10 @@ WERKZEUG_STUFEN = {
     "mitteilung_beantworten":  "fragen",
     "mitteilungen_regel":      "still",
     "mitteilungen_vergessen":  "still",
+    # Live-Dolmetscher (06.12.2026, Etappe 9): nur an/aus. Nichts geht in
+    # Saschas Namen nach aussen; was gedolmetscht wird, geht weder an den
+    # Kopf noch ins Gedaechtnis (sarvis/dolmetscher.py).
+    "dolmetscher":             "still",
     # Werkraum (25.11.2026): Sarvis gibt nur Auftraege und Text hinein und
     # bekommt Daten zurueck; gebaut wird in einer abgesperrten Box ohne
     # Zugang zu Server, Mails und Schluesseln. Dateien gehen nur, wenn sie

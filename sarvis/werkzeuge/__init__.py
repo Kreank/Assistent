@@ -130,6 +130,10 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     from .. import mitteilungen as mitteilungen_kern
     mitteilungen_kern.einrichten(sagen=sagen, melden=melden)
     alle += mitteilungen_werkzeuge.werkzeuge(protokoll, leuchten)
+    # Live-Dolmetscher (06.12.2026, Etappe 9): an/aus; die Arbeit macht
+    # sarvis/dolmetscher.py, am Kopf vorbei.
+    from . import dolmetscher as dolmetscher_werkzeug
+    alle += dolmetscher_werkzeug.werkzeuge(protokoll, leuchten)
     # Anrufbeantworter (05.12.2026): nur die Notizen lesen.
     from . import telefon as telefon_werkzeuge
     alle += telefon_werkzeuge.werkzeuge(protokoll, leuchten)

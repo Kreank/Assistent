@@ -283,6 +283,10 @@ class Horcher:
         self._auto = False
         # Bis wann noch "es ist laut hier" gilt -- siehe config.
         self._laerm_bis = 0.0
+        # Umleitung (seit 06.12.2026, Dolmetscher): aufruf(aufnahme, geraet)
+        # -> True, wenn jemand anderes das Stueck uebernimmt. Dann kein
+        # Weckwort, kein Zuruf -- der Modus entscheidet selbst.
+        self.umleitung = None
 
     # --- Steuerung ---------------------------------------------------------
 
@@ -721,6 +725,16 @@ class Horcher:
         unten.
         """
         aufnahme = np.concatenate(stueck)
+        if self.umleitung is not None:
+            try:
+                uebernommen = self.umleitung(
+                    aufnahme, getattr(self.horch, "quelle", None))
+            except Exception as e:
+                print(f"  (Umleitung stolperte -- {e})")
+                uebernommen = False
+            if uebernommen:
+                self._verwerfen()
+                return True
         try:
             # Der Name als Hinweis -- hier zaehlt er am meisten.
             text = self.ohren.hoeren(
