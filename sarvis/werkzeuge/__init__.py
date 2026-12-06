@@ -124,6 +124,12 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     # Handy steuern (06.12.2026, Etappe 7): ein Werkzeug, feste Befehle.
     from . import handy_steuern
     alle += handy_steuern.werkzeuge(protokoll, leuchten)
+    # Mitteilungen vom Handy (06.12.2026, Etappe 5): lesen, beantworten,
+    # Wichtig-Regeln. Haengt auch "Verpasst über Nacht" in den Ueberblick.
+    from . import mitteilungen as mitteilungen_werkzeuge
+    from .. import mitteilungen as mitteilungen_kern
+    mitteilungen_kern.einrichten(sagen=sagen, melden=melden)
+    alle += mitteilungen_werkzeuge.werkzeuge(protokoll, leuchten)
     # Anrufbeantworter (05.12.2026): nur die Notizen lesen.
     from . import telefon as telefon_werkzeuge
     alle += telefon_werkzeuge.werkzeuge(protokoll, leuchten)

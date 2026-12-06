@@ -179,6 +179,8 @@ _HEIM_HEIKEL = (".ssh", ".claude", ".claude.json", ".config", ".docker",
 FRAGEN_TROTZ_FREI = [
     *(heim / name for heim in _HEIME for name in _HEIM_HEIKEL),
     DATEN / "browser-profil",
+    # Mitteilungen vom Handy (Daten Dritter, 48 h): nur ueber die Werkzeuge.
+    DATEN / "mitteilungen",
 ]
 
 # --- Arbeit am eigenen Projekt --------------------------------------------

@@ -1244,6 +1244,15 @@ WERKZEUG_STUFEN = {
     # eigenen Handy, sichtbar/hoerbar und mit einem Handgriff umkehrbar;
     # nichts geht nach aussen. Befehlsliste fest (enum + kann der App).
     "handy":                   "still",
+    # Mitteilungen vom Handy (06.12.2026, Etappe 5). Lesen und die eigenen
+    # Wichtig-Regeln laufen still; Loeschen der gespeicherten Mitteilungen
+    # auch -- es sind Daten Dritter, die ohnehin nach 48 h verfallen.
+    # Antworten geht in Saschas Namen nach aussen: IMMER fragen (und
+    # FREIGABE_NIE, keine Pauschalfreigabe).
+    "mitteilungen_zeigen":     "still",
+    "mitteilung_beantworten":  "fragen",
+    "mitteilungen_regel":      "still",
+    "mitteilungen_vergessen":  "still",
     # Werkraum (25.11.2026): Sarvis gibt nur Auftraege und Text hinein und
     # bekommt Daten zurueck; gebaut wird in einer abgesperrten Box ohne
     # Zugang zu Server, Mails und Schluesseln. Dateien gehen nur, wenn sie
@@ -1586,6 +1595,7 @@ FREIGABE_MAX_MINUTEN = 240
 # nicht das Laestige am Vorgang, sie ist der Zweck.
 FREIGABE_NIE = {
     "mail_senden", "telegram_senden", "drive_teilen", "vergessen",
+    "mitteilung_beantworten",
     # Eine Erlaubnis darf sich nicht selbst per Freigabe erteilen.
     "aufgabe_erlauben",
     "outlook_mail_senden", "outlook_mail_verschieben", "outlook_termin_loeschen",
@@ -1618,6 +1628,7 @@ FREIGABE_NIE = {
 # Wie eine laufende Freigabe genannt wird -- vorgelesen und in der
 # Anzeige. "datei lesen" waere richtig, klingt aber nach Fehlermeldung.
 FREIGABE_NAMEN = {
+    "mitteilung_beantworten": "auf Mitteilungen antworten",
     "foto_ablegen": "Fotos ablegen",
     "ort_vergessen": "eigene Orte löschen",
     "objekt_loeschen": "aufgenommene Häuser und Wohnungen löschen",
