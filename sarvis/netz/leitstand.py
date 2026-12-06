@@ -264,6 +264,71 @@ def _draht_melden(titel: str, text: str) -> None:
     anzeige_modul.aktuelle().eintrag(e)
 
 
+WERKRAUM_FRISCH_S = 24 * 3600   # aeltere Fehler beim ersten Lauf nicht mehr melden
+
+
+def werkraum_stoerungen(senden=None) -> list[tuple[str, str, str]]:
+    """Werkstuecke, die auf "fehler" stehen und noch nicht gemeldet sind.
+
+    Anlass 05.12.2026: Der Werkmeister scheiterte am gesperrten Claude-Zugang,
+    der Auftrag kam von der Werkraum-Startseite -- Sarvis bewachte ihn nicht,
+    niemand erfuhr davon. Werkstuecke, die Sarvis selbst bewacht, meldet
+    schon werkzeuge/werkraum.bewachen; die werden hier uebersprungen.
+    Gibt [(sid, titel, text)] der neu gemeldeten zurueck."""
+    from ..werkzeuge import werkraum
+    try:
+        liste = werkraum._rufen("GET", "/api/stuecke", zeit=10) or []
+    except Exception:
+        return []   # Werkraum nicht erreichbar -- das zeigt die Ampel
+    gemeldet = _verlauf_laden().get("werkraum_gemeldet") or {}
+    neu = []
+    for s in liste:
+        sid = str(s.get("id") or "")
+        if not sid or s.get("geloescht"):
+            continue
+        if s.get("zustand") != "fehler":
+            gemeldet.pop(sid, None)          # wieder heil -> naechster Fehler zaehlt neu
+            continue
+        if sid in gemeldet or sid in werkraum._bewacht:
+            continue
+        if time.time() - float(s.get("geaendert") or 0) > WERKRAUM_FRISCH_S:
+            gemeldet[sid] = s.get("geaendert")   # Altlast: merken, nicht melden
+            continue
+        try:
+            d = werkraum._rufen("GET", f"/api/stueck/{sid}", zeit=10) or {}
+            letzte = next((n.get("text", "") for n in reversed(d.get("verlauf") or [])
+                           if n.get("wer") == "werkmeister"), "")
+        except Exception:
+            letzte = ""
+        titel = str(s.get("titel") or "Werkstück")
+        if "revoked" in letzte or "authenticate" in letzte:
+            text = (f"„{titel}“ steht still: Der Werkmeister kommt nicht an Claude "
+                    "(Zugang gesperrt). Zugang erneuern, dann im Werkstück „mach weiter“.")
+        else:
+            text = f"„{titel}“ steht still: {_kurz(letzte, 160) or 'Fehler beim Bauen.'}"
+        if senden:
+            senden("Werkraum: Problem", text, "werkraum")
+        gemeldet[sid] = s.get("geaendert")
+        neu.append((sid, titel, text))
+    v = _verlauf_laden()                     # frisch, falls schritt() dazwischen schrieb
+    v["werkraum_gemeldet"] = gemeldet
+    _verlauf_speichern(v)
+    return neu
+
+
+def _draht_werkraum(sid: str, text: str) -> None:
+    """Wie _draht_melden, aber daten.art = "werkraum" mit der Kennung,
+    damit die App das Werkstueck oeffnen kann."""
+    from .. import anzeige as anzeige_modul
+    from .. import gespraeche
+    e = gespraeche.eintragen(gespraeche.aktiv(), "sarvis", "meldung",
+                             f"Werkraum: {text}",
+                             {"art": "werkraum", "titel": "Werkraum: Problem",
+                              "stueck": sid}, "")
+    e.pop("erster_zuruf", None)
+    anzeige_modul.aktuelle().eintrag(e)
+
+
 async def _schleife(app: web.Application) -> None:
     from . import push
     while True:
@@ -273,6 +338,12 @@ async def _schleife(app: web.Application) -> None:
                 _draht_melden(*rot)
         except Exception as e:  # die Schleife darf nie sterben
             log.warning("Leitstand-Schritt ging nicht: %s", e)
+        try:
+            for sid, _titel, text in await asyncio.to_thread(
+                    werkraum_stoerungen, push.benachrichtigen):
+                _draht_werkraum(sid, text)
+        except Exception as e:
+            log.warning("Werkraum-Pruefung ging nicht: %s", e)
         await asyncio.sleep(TAKT_S)
 
 
