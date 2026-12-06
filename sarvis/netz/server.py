@@ -491,6 +491,196 @@ class Endpunkt:
             return self._json({"fehler": f"Werkraum nicht erreichbar ({type(e).__name__})"}, 503)
         return self._json({"adresse": d.get("adresse", ""), "sorte": "werkraum"})
 
+    # --- Werkraum fuer die native App (seit 06.12.2026) -------------------
+    # Die App baut ihre Werkraum-Ansicht selbst (Sascha: "Android App bleibt
+    # Android App"). Hier nur Daten; nur der Inhalt eines Werkstuecks ist
+    # HTML und kommt weiter ueber /werkraum/eintritt. Vertrag:
+    # einsatz/AENDERUNG-WERKRAUM-STOERUNG-2026-12-06.md
+
+    _WR_FELDER = ("id", "titel", "zustand", "grund", "seit", "geaendert",
+                  "laeuft", "hat_seite", "werk_adresse")
+
+    @staticmethod
+    def _wr_sid(anfrage: web.Request) -> str:
+        sid = anfrage.match_info.get("sid", "")
+        return sid if sid.isalnum() and len(sid) <= 40 else ""
+
+    def _wr_fehler(self, e: Exception) -> web.Response:
+        import urllib.error
+        if isinstance(e, urllib.error.HTTPError) and e.code == 404:
+            return self._json({"fehler": "dieses Werkstueck gibt es nicht"}, 404)
+        return self._json({"fehler": f"Werkraum nicht erreichbar ({type(e).__name__})"}, 503)
+
+    async def _werkraum_stuecke(self, anfrage: web.Request) -> web.Response:
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        from ..werkzeuge import werkraum
+        try:
+            liste = await werkraum.rufen("GET", "/api/stuecke", zeit=15) or []
+        except Exception as e:
+            return self._wr_fehler(e)
+        stuecke = [{k: s.get(k) for k in self._WR_FELDER if k in s}
+                   for s in liste if isinstance(s, dict) and not s.get("geloescht")
+                   # Baustellen fuer Vorlagen gehoeren nicht in Saschas Liste (wie im Web)
+                   and not str(s.get("titel") or "").startswith("Vorlage:")]
+        stuecke.sort(key=lambda s: -(s.get("geaendert") or 0))
+        return self._json({"stuecke": stuecke})
+
+    async def _werkraum_stueck(self, anfrage: web.Request) -> web.Response:
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        sid = self._wr_sid(anfrage)
+        if not sid:
+            return self._json({"fehler": "keine gueltige Kennung"}, 400)
+        from ..werkzeuge import werkraum
+        try:
+            d = await werkraum.rufen("GET", f"/api/stueck/{sid}", zeit=15) or {}
+        except Exception as e:
+            return self._wr_fehler(e)
+        if d.get("geloescht"):
+            return self._json({"fehler": "dieses Werkstueck gibt es nicht"}, 404)
+        stueck = {k: d.get(k) for k in self._WR_FELDER if k in d}
+        stueck["verlauf"] = [{"wer": n.get("wer"), "text": n.get("text"), "zeit": n.get("zeit")}
+                             for n in (d.get("verlauf") or []) if isinstance(n, dict)]
+        stueck["dateien"] = d.get("dateien") or []
+        return self._json(stueck)
+
+    async def _werkraum_nachricht(self, anfrage: web.Request) -> web.Response:
+        """Saschas Nachricht an den Werkmeister, z. B. "mach weiter"."""
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        sid = self._wr_sid(anfrage)
+        text = str((await self._json_koerper(anfrage)).get("text") or "").strip()
+        if not sid or not text:
+            return self._json({"fehler": "Kennung und text noetig"}, 400)
+        from ..werkzeuge import werkraum
+        try:
+            await werkraum.rufen("POST", f"/api/stueck/{sid}/nachricht",
+                                 {"text": text[:8000], "wer": "sascha"}, zeit=15)
+        except Exception as e:
+            return self._wr_fehler(e)
+        return self._json({"gut": True})
+
+    async def _werkraum_vorlagen(self, anfrage: web.Request) -> web.Response:
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        from ..werkzeuge import werkraum
+        try:
+            return self._json({"vorlagen": await werkraum.rufen("GET", "/api/vorlagen", zeit=15)})
+        except Exception as e:
+            return self._wr_fehler(e)
+
+    async def _werkraum_papierkorb(self, anfrage: web.Request) -> web.Response:
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        from ..werkzeuge import werkraum
+        try:
+            liste = await werkraum.rufen("GET", "/api/papierkorb", zeit=15) or []
+        except Exception as e:
+            return self._wr_fehler(e)
+        stuecke = [{k: s.get(k) for k in (*self._WR_FELDER, "geloescht") if k in s}
+                   for s in liste if isinstance(s, dict)
+                   and not str(s.get("titel") or "").startswith("Vorlage:")]
+        return self._json({"stuecke": stuecke})
+
+    async def _werkraum_neu(self, anfrage: web.Request) -> web.Response:
+        """Neues Werkstueck wie auf der Werkraum-Startseite: auftrag und/oder vorlage."""
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        m = await self._json_koerper(anfrage)
+        was = str(m.get("auftrag") or "").strip()[:8000]
+        vorlage = str(m.get("vorlage") or "").strip()[:40]
+        if not was and not vorlage:
+            return self._json({"fehler": "Was soll der Werkmeister bauen? (auftrag oder vorlage)"}, 400)
+        titel = str(m.get("titel") or "").strip()[:120]
+        if not titel:
+            titel = ({"whiteboard": "Whiteboard", "praesentation": "Präsentation",
+                      "tabelle": "Tabelle", "diagramm": "Diagramm", "design": "Entwurf",
+                      "werkzeug": "Werkzeug"}.get(vorlage, "") if vorlage and not was
+                     else " ".join(was.split()[:6])[:60]) or "Werkstück"
+        from ..werkzeuge import werkraum
+        try:
+            d = await werkraum.rufen("POST", "/api/auftrag",
+                                     {"titel": titel, "auftrag": was, "vorlage": vorlage,
+                                      "von": "sascha"}, zeit=30)
+        except Exception as e:
+            return self._wr_fehler(e)
+        return self._json({"id": d.get("id"), "titel": titel})
+
+    async def _werkraum_aktion(self, anfrage: web.Request) -> web.Response:
+        """anhalten, loeschen (in den Papierkorb), wiederherstellen."""
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        sid = self._wr_sid(anfrage)
+        aktion = anfrage.match_info.get("aktion", "")
+        if not sid or aktion not in ("anhalten", "loeschen", "wiederherstellen"):
+            return self._json({"fehler": "unbekannte Aktion"}, 400)
+        from ..werkzeuge import werkraum
+        try:
+            await werkraum.rufen("POST", f"/api/stueck/{sid}/{aktion}", {}, zeit=30)
+        except Exception as e:
+            return self._wr_fehler(e)
+        return self._json({"gut": True})
+
+    async def _werkraum_stand(self, anfrage: web.Request) -> web.Response:
+        """Saschas Stand im Werkstueck: GET lesen, POST schreiben (Werkraum.speichern)."""
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        sid = self._wr_sid(anfrage)
+        if not sid:
+            return self._json({"fehler": "keine gueltige Kennung"}, 400)
+        from ..werkzeuge import werkraum
+        try:
+            if anfrage.method == "GET":
+                return self._json(await werkraum.rufen("GET", f"/api/stueck/{sid}/stand", zeit=15))
+            roh = await anfrage.read()
+            if len(roh) > 2 * 1024 * 1024:
+                return self._json({"fehler": "Stand zu gross (2 MB)"}, 413)
+            try:
+                daten = json.loads(roh or b"null")
+            except ValueError:
+                return self._json({"fehler": "kein JSON"}, 400)
+            await werkraum.rufen("POST", f"/api/stueck/{sid}/stand", daten, zeit=15)
+        except Exception as e:
+            return self._wr_fehler(e)
+        return self._json({"gut": True})
+
+    async def _werkraum_bild(self, anfrage: web.Request) -> web.Response:
+        """Vorschaubild (PNG) -- so sieht das Werkstueck mit Saschas Inhalt aus."""
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        sid = self._wr_sid(anfrage)
+        if not sid:
+            return self._json({"fehler": "keine gueltige Kennung"}, 400)
+        from ..werkzeuge import werkraum
+        try:
+            png = await werkraum.rufen("GET", f"/api/stueck/{sid}/bild", roh=True, zeit=90)
+        except Exception as e:
+            return self._wr_fehler(e)
+        return web.Response(body=png, content_type="image/png",
+                            headers={"Cache-Control": "no-store"})
+
+    async def _werkraum_datei(self, anfrage: web.Request) -> web.Response:
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        sid = self._wr_sid(anfrage)
+        name = Path(anfrage.match_info.get("name", "")).name
+        if not sid or not name:
+            return self._json({"fehler": "Kennung und Name noetig"}, 400)
+        from urllib.parse import quote
+        from ..werkzeuge import werkraum
+        try:
+            inhalt = await werkraum.rufen("GET", f"/api/stueck/{sid}/datei/{quote(name)}",
+                                          roh=True, zeit=120)
+        except Exception as e:
+            return self._wr_fehler(e)
+        schlicht = name.encode("ascii", "replace").decode().replace('"', "_")
+        return web.Response(body=inhalt, headers={
+            "Content-Type": "application/octet-stream", "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'attachment; filename="{schlicht}"; '
+                                   f"filename*=UTF-8''{quote(name)}"})
+
     async def _ablage_oeffnen(self, anfrage: web.Request) -> web.Response:
         """Ein Stueck aus der Ablage holen -- und seine Adresse erneuern.
 
@@ -925,6 +1115,18 @@ class Endpunkt:
         app.router.add_post("/gedaechtnis/vergessen", self._gedaechtnis_vergessen)
         app.router.add_post("/ablage/oeffnen", self._ablage_oeffnen)
         app.router.add_post("/werkraum/eintritt", self._werkraum_eintritt)
+        app.router.add_get("/werkraum/stuecke", self._werkraum_stuecke)
+        app.router.add_get("/werkraum/stueck/{sid}", self._werkraum_stueck)
+        app.router.add_post("/werkraum/stueck/{sid}/nachricht", self._werkraum_nachricht)
+        app.router.add_get("/werkraum/vorlagen", self._werkraum_vorlagen)
+        app.router.add_get("/werkraum/papierkorb", self._werkraum_papierkorb)
+        app.router.add_post("/werkraum/neu", self._werkraum_neu)
+        app.router.add_post("/werkraum/stueck/{sid}/{aktion:anhalten|loeschen|wiederherstellen}",
+                            self._werkraum_aktion)
+        app.router.add_get("/werkraum/stueck/{sid}/stand", self._werkraum_stand)
+        app.router.add_post("/werkraum/stueck/{sid}/stand", self._werkraum_stand)
+        app.router.add_get("/werkraum/stueck/{sid}/bild", self._werkraum_bild)
+        app.router.add_get("/werkraum/stueck/{sid}/datei/{name}", self._werkraum_datei)
         app.router.add_post("/blatt/haken", self._blatt_haken)
         app.router.add_get("/push/schluessel", self._push_schluessel)
         app.router.add_post("/push/abo", self._push_abo)
