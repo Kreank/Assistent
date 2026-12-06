@@ -274,6 +274,22 @@ def _uebersetzen(werkzeug: str, eingabe: dict):
                      if e.get(quelle) is not None}
 
 
+def hindernis(werkzeug: str, eingabe: dict) -> str | None:
+    """Spricht schon VOR der Rueckfrage etwas dagegen? Dann gar nicht erst fragen.
+
+    Seit 06.12.2026 fuer mitteilung_beantworten: Ist die Mitteilung auf dem
+    Handy weg oder das Handy nicht verbunden, waere "Soll ich Tom antworten?"
+    eine Frage, deren Ja nichts bewirkt. Sarvis sagt stattdessen gleich, warum
+    es nicht geht. None = nichts dagegen, normal fragen.
+    """
+    e = eingabe or {}
+    if werkzeug == "mitteilung_beantworten":
+        from . import mitteilungen as mt
+        return mt.hindernis(str(e.get("an") or ""), str(e.get("text") or ""),
+                            str(e.get("app") or ""))
+    return None
+
+
 def formulieren(werkzeug: str, eingabe: dict) -> str:
     """Aus Werkzeug und Eingabe eine Frage machen, die man hören kann."""
     e = eingabe or {}
@@ -407,6 +423,11 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
     if werkzeug == "vergessen":
         return (f"Soll ich alles zu {_kuerzen(e.get('stichwort'), 50)} aus "
                 "dem Gedächtnis löschen?")
+
+    if werkzeug == "mitteilung_beantworten":
+        from . import mitteilungen as mt
+        ziel = mt.ziel_beschreiben(_kuerzen(e.get("an"), 40), _kuerzen(e.get("app"), 20))
+        return f"Soll ich {ziel} antworten: „{_kuerzen(e.get('text'), 160)}“?"
 
     if werkzeug == "telegram_senden":
         an = e.get("an") or "den Kontakt"

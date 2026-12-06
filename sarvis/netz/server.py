@@ -1185,6 +1185,10 @@ class Endpunkt:
         from . import kamera as kamera_wege, standort as standort_wege
         standort_wege.anmelden(app, self._wer)
         kamera_wege.anmelden(app, self._wer, self)
+        # Mitteilungen vom Handy (06.12.2026, Etappe 5). Vertrag:
+        # einsatz/AENDERUNG-APP-MITTEILUNGEN-2026-12-06.md
+        from . import mitteilungen as mitteilungen_wege
+        mitteilungen_wege.anmelden(app, self._wer)
         # Die Blaetter -- Berichte, PDFs, Word-Dateien. Ebenfalls ohne
         # Geraeteschluessel, und ebenfalls mit Begruendung: Ein <iframe>
         # und ein Download-Knopf schicken keine eigenen Kopfzeilen.

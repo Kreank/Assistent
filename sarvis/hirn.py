@@ -441,6 +441,14 @@ class Hirn:
                 return PermissionResultDeny(
                     message="Rückfragen sind gerade nicht möglich."
                 )
+            # Geht es ueberhaupt? (z. B. Mitteilung auf dem Handy schon weg)
+            from . import rueckfrage as _rf
+            dagegen = _rf.hindernis(kurz, eingabe)
+            if dagegen:
+                return PermissionResultDeny(
+                    message=f"Nicht gefragt und nicht ausgeführt: {dagegen} "
+                            "Sag Sascha das so."
+                )
             if self.unbeaufsichtigt:
                 return PermissionResultDeny(
                     message="Das ist eine geplante Aufgabe, und niemand ist "
