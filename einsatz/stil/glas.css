@@ -1,0 +1,253 @@
+/* ==========================================================================
+   Sarvis-Glas — EIN Stil für alles, was der Server rendert (6.12.2026)
+   --------------------------------------------------------------------------
+   Gilt für: Sarvis-Blätter/Berichte, Werkraum-Vorlagen + Werkstücke,
+   Objekte-Ansichten (Pläne, 3D, Stränge), Werkraum-Weboberfläche.
+   Vorbild: die neue Sarvis-App (mehr Transparenz, Glas, aufgeräumt) —
+   Richtung ChatGPT / Claude / Gemini / Samsung One UI.
+
+   QUELLE DER WAHRHEIT ist diese Datei. Kopien in den Projekten werden mit
+   einsatz/stil/verteilen.sh erzeugt, nie von Hand geändert.
+   Farben vorläufig aus der App (Thema.kt, Cyan #7FD9F0); sobald die App
+   ihre neuen Werte liefert, ändert sich NUR der Block :root unten.
+
+   Regeln (Kurzfassung, Langfassung: GLAS.md):
+   - Eine Signalfarbe: --akzent. Sonst nur Grautöne + Zustandsfarben.
+   - Flächen = Glas (halbtransparent + Unschärfe + feiner Lichtrand),
+     keine harten Rahmen, keine Schlagschatten-Kästen.
+   - Grund = ruhiges Dunkel mit zwei weichen Farbschimmern (kein Muster).
+   - Schrift = Systemschrift (auf dem Handy die von Samsung/Android),
+     Fließtext 16 px, nichts unter 12 px, Zahlen tabellarisch.
+   - Großzügige Abstände, große Rundungen, Bedienelemente ≥ 44 px hoch.
+   - Hell UND dunkel: folgt prefers-color-scheme; ?thema=hell|dunkel oder
+     <html data-thema="…"> erzwingt.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+  /* Grund */
+  --grund: #0b0d10;
+  --grund-schimmer-1: rgba(127, 217, 240, 0.13);   /* Akzent, weich */
+  --grund-schimmer-2: rgba(143, 160, 255, 0.10);   /* kühles Violett */
+  /* Glas */
+  --glas: rgba(255, 255, 255, 0.055);
+  --glas-hoch: rgba(255, 255, 255, 0.085);         /* hervorgehoben, hover */
+  --glas-tief: rgba(0, 0, 0, 0.22);                /* Eingabefelder, Mulden */
+  --glas-rand: rgba(255, 255, 255, 0.10);
+  --glas-licht: rgba(255, 255, 255, 0.16);         /* Oberkante, 1 px */
+  --glas-blur: 24px;
+  --glas-saettigung: 160%;
+  /* Text */
+  --text: #eceef1;
+  --text-2: #a8afb8;                               /* Nebentext */
+  --text-3: #737b85;                               /* Beschriftung, leise */
+  /* Signalfarbe (eine!) */
+  --akzent: #7fd9f0;
+  --akzent-text: #04282f;                          /* Text auf Akzent */
+  --akzent-glas: rgba(127, 217, 240, 0.14);
+  /* Zustände */
+  --gut: #8fd9aa;
+  --warn: #ffc27a;
+  --fehler: #ffb4ab;
+  /* Diagrammreihe: Akzent zuerst, dann gedeckte Begleiter */
+  --reihe-1: #7fd9f0;
+  --reihe-2: #a7b4ff;
+  --reihe-3: #8fd9aa;
+  --reihe-4: #ffc27a;
+  --reihe-5: #f4a7c8;
+  --reihe-6: #b8c0c8;
+  /* Form */
+  --rund-s: 10px;
+  --rund-m: 16px;
+  --rund-l: 24px;
+  --rund-voll: 999px;
+  --abstand: 16px;
+  --schatten: 0 8px 32px rgba(0, 0, 0, 0.28);
+  /* Schrift */
+  --schrift: "SamsungOne", "Google Sans Text", "Google Sans", system-ui, -apple-system,
+             "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --schrift-titel: "SamsungSharpSans", "Google Sans Display", "Google Sans", var(--schrift);
+  --schrift-mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --bewegung: 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Hell: gleicher Aufbau, Glas wird milchig-weiß */
+@media (prefers-color-scheme: light) {
+  :root:not([data-thema="dunkel"]) {
+    color-scheme: light;
+    --grund: #f3f5f8;
+    --grund-schimmer-1: rgba(0, 150, 180, 0.10);
+    --grund-schimmer-2: rgba(110, 120, 255, 0.08);
+    --glas: rgba(255, 255, 255, 0.62);
+    --glas-hoch: rgba(255, 255, 255, 0.80);
+    --glas-tief: rgba(0, 20, 40, 0.045);
+    --glas-rand: rgba(10, 20, 40, 0.08);
+    --glas-licht: rgba(255, 255, 255, 0.9);
+    --text: #15181c;
+    --text-2: #4d5560;
+    --text-3: #7a828c;
+    --akzent: #00788c;
+    --akzent-text: #ffffff;
+    --akzent-glas: rgba(0, 120, 140, 0.10);
+    --gut: #1f8a50; --warn: #a8650b; --fehler: #b3261e;
+    --reihe-1: #00788c; --reihe-2: #5b6cdb; --reihe-3: #1f8a50;
+    --reihe-4: #c47a12; --reihe-5: #c2477e; --reihe-6: #6b737c;
+    --schatten: 0 8px 28px rgba(20, 30, 50, 0.10);
+  }
+}
+:root[data-thema="hell"] {
+  color-scheme: light;
+  --grund: #f3f5f8;
+  --grund-schimmer-1: rgba(0, 150, 180, 0.10);
+  --grund-schimmer-2: rgba(110, 120, 255, 0.08);
+  --glas: rgba(255, 255, 255, 0.62);
+  --glas-hoch: rgba(255, 255, 255, 0.80);
+  --glas-tief: rgba(0, 20, 40, 0.045);
+  --glas-rand: rgba(10, 20, 40, 0.08);
+  --glas-licht: rgba(255, 255, 255, 0.9);
+  --text: #15181c; --text-2: #4d5560; --text-3: #7a828c;
+  --akzent: #00788c; --akzent-text: #ffffff; --akzent-glas: rgba(0, 120, 140, 0.10);
+  --gut: #1f8a50; --warn: #a8650b; --fehler: #b3261e;
+  --reihe-1: #00788c; --reihe-2: #5b6cdb; --reihe-3: #1f8a50;
+  --reihe-4: #c47a12; --reihe-5: #c2477e; --reihe-6: #6b737c;
+  --schatten: 0 8px 28px rgba(20, 30, 50, 0.10);
+}
+
+/* ---------- Grundlage ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body.glas, .glas-seite {
+  margin: 0;
+  min-height: 100vh;
+  font: 400 16px/1.55 var(--schrift);
+  color: var(--text);
+  background:
+    radial-gradient(60vmax 50vmax at 12% -8%, var(--grund-schimmer-1), transparent 60%),
+    radial-gradient(55vmax 45vmax at 105% 18%, var(--grund-schimmer-2), transparent 62%),
+    var(--grund);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.glas-seite h1, .glas-seite h2, .glas-seite h3 {
+  font-family: var(--schrift-titel);
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  margin: 1.4em 0 0.5em;
+}
+.glas-seite h1 { font-size: clamp(26px, 6vw, 34px); font-weight: 600; margin-top: 0.4em; }
+.glas-seite h2 { font-size: 21px; font-weight: 600; }
+.glas-seite h3 { font-size: 17px; font-weight: 600; }
+.glas-seite p { margin: 0 0 0.9em; }
+.glas-seite a { color: var(--akzent); text-decoration: none; }
+.glas-seite a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.glas-seite small, .glas-leise { color: var(--text-3); font-size: 13px; }
+.glas-seite hr { border: 0; height: 1px; background: var(--glas-rand); margin: 24px 0; }
+.glas-seite code {
+  font-family: var(--schrift-mono); font-size: 0.9em;
+  background: var(--glas-tief); padding: 0.1em 0.4em; border-radius: 6px;
+}
+.glas-seite pre {
+  font-family: var(--schrift-mono); font-size: 14px; line-height: 1.5;
+  background: var(--glas-tief); border: 1px solid var(--glas-rand);
+  border-radius: var(--rund-m); padding: 14px 16px; overflow-x: auto;
+}
+.glas-seite blockquote {
+  margin: 0 0 1em; padding: 10px 16px; border-radius: var(--rund-m);
+  background: var(--akzent-glas); color: var(--text);
+  border-left: 3px solid var(--akzent);
+}
+.glas-seite ::selection { background: var(--akzent-glas); }
+
+/* Inhaltsbreite: lesbar auf dem Tablet, randnah auf dem Handy */
+.glas-inhalt { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+@media (min-width: 700px) { .glas-inhalt { padding: 36px 28px 64px; } }
+
+/* ---------- Glas-Fläche ---------- */
+.glas-flaeche {
+  background: var(--glas);
+  -webkit-backdrop-filter: blur(var(--glas-blur)) saturate(var(--glas-saettigung));
+  backdrop-filter: blur(var(--glas-blur)) saturate(var(--glas-saettigung));
+  border: 1px solid var(--glas-rand);
+  box-shadow: inset 0 1px 0 var(--glas-licht), var(--schatten);
+  border-radius: var(--rund-l);
+  padding: 18px 20px;
+}
+.glas-flaeche + .glas-flaeche { margin-top: 12px; }
+.glas-flaeche.flach { box-shadow: inset 0 1px 0 var(--glas-licht); }
+
+/* Kennzahl-Kachel */
+.glas-kacheln { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 12px 0 20px; }
+.glas-kacheln > * {
+  background: var(--glas); border: 1px solid var(--glas-rand);
+  box-shadow: inset 0 1px 0 var(--glas-licht);
+  -webkit-backdrop-filter: blur(var(--glas-blur)); backdrop-filter: blur(var(--glas-blur));
+  border-radius: var(--rund-m); padding: 14px 16px;
+}
+.glas-wert { font: 600 26px/1.1 var(--schrift-titel); letter-spacing: -0.02em; }
+.glas-beschriftung { font-size: 13px; color: var(--text-2); margin-top: 4px; }
+
+/* ---------- Bedienelemente ---------- */
+.glas-knopf {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 20px; border-radius: var(--rund-voll);
+  font: 500 15px/1 var(--schrift); color: var(--text); cursor: pointer;
+  background: var(--glas-hoch); border: 1px solid var(--glas-rand);
+  box-shadow: inset 0 1px 0 var(--glas-licht);
+  -webkit-backdrop-filter: blur(var(--glas-blur)); backdrop-filter: blur(var(--glas-blur));
+  transition: transform var(--bewegung), background var(--bewegung);
+}
+.glas-knopf:hover { background: var(--glas-hoch); filter: brightness(1.08); }
+.glas-knopf:active { transform: scale(0.97); }
+.glas-knopf.haupt { background: var(--akzent); color: var(--akzent-text); border-color: transparent; }
+.glas-knopf:focus-visible, .glas-eingabe:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.glas-eingabe {
+  min-height: 44px; width: 100%; padding: 10px 14px; border-radius: var(--rund-m);
+  font: 400 16px/1.4 var(--schrift); color: var(--text);
+  background: var(--glas-tief); border: 1px solid var(--glas-rand);
+}
+.glas-marke {   /* kleine Pille: Zustand, Kategorie */
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border-radius: var(--rund-voll);
+  font-size: 12.5px; font-weight: 500; color: var(--text-2);
+  background: var(--glas-hoch); border: 1px solid var(--glas-rand);
+}
+.glas-marke.akzent { color: var(--akzent); background: var(--akzent-glas); border-color: transparent; }
+.glas-marke.gut { color: var(--gut); } .glas-marke.warn { color: var(--warn); } .glas-marke.fehler { color: var(--fehler); }
+
+/* ---------- Tabelle ---------- */
+.glas-tabelle-rahmen {
+  overflow-x: auto; border-radius: var(--rund-m);
+  background: var(--glas); border: 1px solid var(--glas-rand);
+  box-shadow: inset 0 1px 0 var(--glas-licht);
+  margin: 12px 0 20px;
+}
+.glas-seite table, table.glas-tabelle { width: 100%; border-collapse: collapse; font-size: 15px; }
+.glas-seite th, .glas-seite td { padding: 11px 14px; text-align: left; vertical-align: top; }
+.glas-seite th {
+  font-size: 12.5px; font-weight: 600; color: var(--text-2);
+  text-transform: none; letter-spacing: 0.01em;
+  background: var(--glas-tief); position: sticky; top: 0;
+}
+.glas-seite td { border-top: 1px solid var(--glas-rand); }
+.glas-seite tr:hover td { background: var(--glas-hoch); }
+.glas-seite td.zahl, .glas-seite th.zahl { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- Kopf einer Seite ---------- */
+.glas-kopf { margin: 4px 0 20px; }
+.glas-kopf .ueber { font-size: 13px; color: var(--text-3); letter-spacing: 0.02em; margin-bottom: 6px; }
+.glas-kopf h1 { margin: 0; }
+.glas-kopf .unter { color: var(--text-2); margin-top: 6px; }
+
+/* ---------- Bewegung zurückhaltend ---------- */
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- Druck (PDF): hell, ohne Glas ---------- */
+@media print {
+  :root { --grund: #fff; --text: #111; --text-2: #444; --text-3: #666;
+          --glas: #fff; --glas-hoch: #f5f6f7; --glas-tief: #f2f3f4; --glas-rand: #dfe2e5;
+          --glas-licht: transparent; --akzent: #00788c; --schatten: none; }
+  body.glas, .glas-seite { background: #fff !important; }
+  .glas-flaeche, .glas-kacheln > *, .glas-knopf, .glas-tabelle-rahmen {
+    -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+}
