@@ -157,6 +157,26 @@ def aus_einlegern() -> dict[str, set[str]]:
     return raus
 
 
+# Module, die direkt an EIN Geraet senden (draht.senden_an) und ihre
+# Nachrichten aus mehreren Teilen zusammensetzen (06.12.2026, Dolmetscher).
+# Felder lassen sich dort nicht verlaesslich per Muster lesen; geprueft wird
+# nur, dass die Art im Code vorkommt. Die Felder stehen in DRAHT.md.
+DIREKT = ("dolmetscher.py",)
+
+
+def aus_direkt(doku_ein: dict[str, set[str]]) -> dict[str, set[str]]:
+    raus: dict[str, set[str]] = {}
+    for datei in DIREKT:
+        pfad = WURZEL / "sarvis" / datei
+        if not pfad.is_file():
+            continue
+        quelle = pfad.read_text("utf-8")
+        for art in set(re.findall(r'^[^#\n]*?=?\s*\{?"art":\s*"(\w+)"', quelle, re.M)):
+            if art in doku_ein:
+                raus[art] = set(doku_ein[art])
+    return raus
+
+
 def aus_server() -> set[str]:
     """Was der Endpunkt von einer Oberflaeche entgegennimmt."""
     quelle = (WURZEL / "sarvis" / "netz" / "server.py").read_text("utf-8")
@@ -204,8 +224,8 @@ def aus_doku() -> tuple[dict[str, set[str]], set[str]]:
 
 
 def main() -> int:
-    code = aus_anzeige() | aus_ton() | aus_einlegern()
     doku_ein, doku_aus = aus_doku()
+    code = aus_anzeige() | aus_ton() | aus_einlegern() | aus_direkt(doku_ein)
     server = aus_server()
     fehler: list[str] = []
 
