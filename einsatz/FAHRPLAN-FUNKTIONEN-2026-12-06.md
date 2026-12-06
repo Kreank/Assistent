@@ -243,6 +243,10 @@ darum die App-Auswahl und die 48 Stunden.
 - **Überblick-Zeiten:** Mo–Fr morgens 5:00, abends 22:00; Sa/So morgens 8:00, abends 1:00 nachts
   (die Vorschau auf den nächsten Tag kommt am Wochenende also nach Mitternacht).
 - **Dolmetscher:** Deutsch–Englisch zuerst, dazu die Standardsprachen Polnisch, Türkisch, Russisch, Arabisch.
+- **Benachrichtigungen:** Sarvis darf **alle Apps** sehen. Technische Ausnahmen (Server-Entscheidung):
+  Einmal-Codes (TAN, Anmeldecodes, 2FA) werden auf dem Handy erkannt und nie weitergegeben;
+  Sarvis' eigene Mitteilungen und stille Systemmeldungen (Laden, Downloads) bleiben draußen.
+  Einzelne Apps kann Sascha später in den Einstellungen ausnehmen.
 - **Smart Home:** noch keine Geräte – Etappe 12 ruht, bis welche da sind.
 
 ## Was Sascha noch entscheiden muss
