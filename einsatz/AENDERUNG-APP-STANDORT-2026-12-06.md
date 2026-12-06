@@ -1,5 +1,7 @@
 # Änderung Server → App: Standort, Ortserinnerungen, Losgeh-Warnung – 06.12.2026
 
+**Stand: Server LIVE seit 06.12.2026, 19:5x (zusammengeführt und neu gestartet).**
+
 **Stand: Server gebaut und getestet (Branch `etappe-sehen`), noch NICHT live.** Sobald der
 Server eingespielt ist, kommt hier ein Nachtrag. Bis dahin antwortet der laufende Server auf die
 neuen Wege mit 404 und schickt die neuen Draht-Arten nicht. Fahrplan: Etappe 3 in

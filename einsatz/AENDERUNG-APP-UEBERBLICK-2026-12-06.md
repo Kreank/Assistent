@@ -1,5 +1,7 @@
 # Änderung Server → App: Morgen- und Abend-Überblick – 06.12.2026
 
+**Stand: Server LIVE seit 06.12.2026, 19:5x (zusammengeführt und neu gestartet).**
+
 **Stand: Server gebaut** (Zweig `etappe-ueberblick`, wird nach dem Zusammenführen live).
 Etappe 1 aus `FAHRPLAN-FUNKTIONEN-2026-12-06.md`. Bitte nativ nachziehen.
 
