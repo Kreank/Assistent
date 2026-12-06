@@ -266,15 +266,15 @@ darum die App-Auswahl und die 48 Stunden.
 
 | Etappe | Stand |
 |---|---|
-| 1 Überblick | Server gebaut 06.12. (Zweig `etappe-ueberblick`), App-Teil siehe `AENDERUNG-APP-UEBERBLICK-2026-12-06.md` |
-| 2 Pakete | geplant |
-| 3 Standort | geplant |
-| 4 Kamera | geplant |
-| 5 Benachrichtigungen | geplant |
-| 6 Kontakte | geplant |
-| 7 Handy steuern | geplant |
-| 8 Musik am Handy | geplant |
-| 9 Dolmetscher | geplant |
-| 10 Fotos | geplant |
-| 11 Gesundheit | geplant |
+| 1 Überblick | Server LIVE 06.12.2026; App-Teil: `AENDERUNG-APP-UEBERBLICK-2026-12-06.md` |
+| 2 Pakete | Server LIVE 06.12.2026 (nur Server, liest die Mails) |
+| 3 Standort | Server LIVE 06.12.2026; App-Teil: `AENDERUNG-APP-STANDORT-2026-12-06.md` |
+| 4 Kamera | Server LIVE 06.12.2026; App-Teil: `AENDERUNG-APP-KAMERA-2026-12-06.md` |
+| 5 Benachrichtigungen | Server LIVE 06.12.2026; App-Teil: `AENDERUNG-APP-MITTEILUNGEN-2026-12-06.md` |
+| 6 Kontakte | Server LIVE 06.12.2026; App-Teil: `AENDERUNG-APP-KONTAKTE-2026-12-06.md` |
+| 7 Handy steuern | Server LIVE 06.12.2026; App-Teil: `AENDERUNG-APP-HANDY-2026-12-06.md` |
+| 8 Musik am Handy | Server LIVE 06.12.2026; App-Teil: `AENDERUNG-APP-MUSIK-2026-12-06.md` |
+| 9 Dolmetscher | Server LIVE 06.12.2026; App-Teil: `AENDERUNG-APP-DOLMETSCHER-2026-12-06.md` |
+| 10 Fotos | Server LIVE 06.12.2026; App-Teil: `AENDERUNG-APP-FOTOS-2026-12-06.md` |
+| 11 Gesundheit | Server LIVE 06.12.2026; App-Teil: `AENDERUNG-APP-GESUNDHEIT-2026-12-06.md` |
 | 12 Smart Home | wartet auf Geräteauswahl |
