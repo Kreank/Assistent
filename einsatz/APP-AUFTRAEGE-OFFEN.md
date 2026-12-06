@@ -14,7 +14,7 @@ Draht-Nachrichten. Erledigtes bitte hier abhaken (oder in einer ANTWORT-Datei me
 | 6 | Whiteboard: S-Pen-Messwerte + Test am Gerät | `ANTWORT-APP-WHITEBOARD-2026-12-06.md` (unten „Bitte prüfen“) | live |
 | 7 | Portfolio-Bilder ohne Privates | `AENDERUNG-PORTFOLIO-BILDER-2026-12-06.md` | – |
 | 8 | Benachrichtigungen lesen/beantworten (NotificationListener, so gebaut, dass später die Musiksteuerung dazukommt) | `AENDERUNG-APP-MITTEILUNGEN-2026-12-06.md` | live |
-| 9 | Kontakte, Anrufen, SMS, Geburtstage | `AENDERUNG-APP-KONTAKTE-…` | in Arbeit |
+| 9 | Kontakte, Anrufen, SMS, Geburtstage | `AENDERUNG-APP-KONTAKTE-2026-12-06.md` | live |
 | 10 | Handy steuern (Wecker, Taschenlampe, Nicht stören, Lautstärke) | `AENDERUNG-APP-HANDY-2026-12-06.md` | live |
 
 Danach laut `FAHRPLAN-FUNKTIONEN-2026-12-06.md`: Musik am Handy, Dolmetscher, Fotos, Gesundheit (Health Connect).
