@@ -64,6 +64,7 @@ Bisher gibt es eine:
 | `kann_anrufen` | „Ich starte Anrufe auf `anruf_starten`" (seit 06.12.2026, `AENDERUNG-APP-KONTAKTE-2026-12-06.md`) |
 | `kann_sms` | „Ich sende SMS auf `sms_senden`" (ebenda) |
 | `kann_kontakte` | „Ich gleiche die Kontakte ab" (ebenda; nur Anzeige, der Server fragt nichts darauf) |
+| `kann_medien` | „Ich führe `medien_befehl` aus und sehe die Wiedergabe jeder App am Handy (Media Session)"; optional meldet die App den Stand von sich aus als `medien_stand` (seit 06.12.2026, `AENDERUNG-APP-MUSIK-2026-12-06.md`) |
 
 `kann_rechner` meldet **eine Weboberfläche nicht** — ein Browser darf
 keine Programme starten, und das soll so bleiben. Eine native App meldet
@@ -498,6 +499,7 @@ gerade **alles** fertig geworden ist.
 | `taste` | `text`, `sonder` | dort tippen |
 | `rollen` | `x`, `y`, `hoch` | dort scrollen |
 | `auto` | `an` | die Oberfläche sitzt im Fahrzeug (siehe unten) |
+| `medien_stand` | `stand` | was am Handy gerade spielt (`null` = nichts), nur bei Titel- oder Play/Pause-Wechsel; seit 06.12.2026, `AENDERUNG-APP-MUSIK-2026-12-06.md` |
 | `faden_neu` | `titel` | ein neues Gespräch anfangen, es wird aktiv |
 | `faden_wechseln` | `faden` | in ein anderes Gespräch wechseln |
 | `faden_umbenennen` | `faden`, `titel` | einem Gespräch einen Namen geben |

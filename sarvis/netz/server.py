@@ -995,6 +995,12 @@ class Endpunkt:
         elif art == "hier":
             pass  # Lebenszeichen, aiohttp haelt die Verbindung selbst wach
 
+        elif art == "medien_stand":
+            # Was am Handy gerade spielt, von der App selbst gemeldet (seit
+            # 06.12.2026, Etappe 8). Nur der letzte Stand, nur im Speicher.
+            from ..werkzeuge import musik_handy
+            musik_handy.stand_merken(o, m.get("stand"))
+
         # --- Gespraechsfaeden (seit 11.11.2026) ---------------------------
         # Es gibt EIN Hirn und damit einen aktiven Faden fuer alle. Wer
         # wechselt, wechselt fuer jede Oberflaeche; alle bekommen danach
