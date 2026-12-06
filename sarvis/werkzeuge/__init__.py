@@ -141,6 +141,12 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     # beim Import auch den Abschnitt "Geburtstage" in den Ueberblick.
     from . import kontakte as kontakte_werkzeuge
     alle += kontakte_werkzeuge.werkzeuge(protokoll, leuchten)
+    # Gesundheit und Schlaf (06.12.2026, Etappe 11). Haengt beim Import den
+    # Schlaf-Satz in den Morgen-Ueberblick; meldet die Bewegungs-Erinnerung.
+    from . import gesundheit as gesundheit_werkzeuge
+    from .. import gesundheit as gesundheit_kern
+    gesundheit_kern.einrichten(sagen=sagen, melden=melden)
+    alle += gesundheit_werkzeuge.werkzeuge(protokoll, leuchten)
     alle += auftrag.werkzeuge(werkstatt, protokoll, leuchten)
     # Morgen- und Abend-Ueberblick (06.12.2026): sofort und Zeitplan.
     # Den Takt selbst startet main.laufen() (ueberblick.zeitplan).

@@ -1205,6 +1205,10 @@ class Endpunkt:
         # KONTAKTE-2026-12-06.md
         from . import kontakte as kontakte_wege
         kontakte_wege.anmelden(app, self._wer)
+        # Gesundheit und Schlaf (06.12.2026, Etappe 11). Vertrag:
+        # einsatz/AENDERUNG-APP-GESUNDHEIT-2026-12-06.md
+        from . import gesundheit as gesundheit_wege
+        gesundheit_wege.anmelden(app, self._wer)
         # Die Blaetter -- Berichte, PDFs, Word-Dateien. Ebenfalls ohne
         # Geraeteschluessel, und ebenfalls mit Begruendung: Ein <iframe>
         # und ein Download-Knopf schicken keine eigenen Kopfzeilen.

@@ -239,6 +239,7 @@ class Abschnitt:
     kennzahl: tuple | None = None    # (wert, etikett, dazu)
     hinweis: str = ""                # klein darunter
     push: str = ""                   # Stichwort fuer die Mitteilung
+    immer: bool = False              # Satz + Block auch, wenn sonst nichts ansteht (Schlaf)
 
 
 @dataclass
@@ -821,7 +822,8 @@ def _sprechtext(lage: Lage, abschnitte: list) -> str:
         if wetter_ and wetter_.kennzahl:
             satz += ", draußen " + wetter_.kennzahl[0].replace("−", "minus ").replace(
                 "°C", "Grad")
-        return f"{gruss} {satz}."
+        immer = [a.sprechen for a in abschnitte if a.immer and a.sprechen]
+        return " ".join([gruss] + immer + [satz + "."])
     saetze = [(a.vorrang, i, a.sprechen) for i, a in enumerate(abschnitte)
               if a.sprechen]
     # Wichtiges behalten, bis es in rund 30 Sekunden passt.
@@ -849,7 +851,7 @@ def _html(lage: Lage, abschnitte: list, sprechtext: str) -> str:
             continue
         # Steht nichts an, bleibt das Blatt so kurz wie der Satz: nur das
         # Wetter, kein Auffuellen mit leeren Listen.
-        if not stehen_an and not a.titel.startswith("Wetter"):
+        if not stehen_an and not a.titel.startswith("Wetter") and not a.immer:
             continue
         teile.append(f'<section class="block"><h2>{_e(a.titel)}</h2>'
                      '<ul class="punkte">'
