@@ -326,7 +326,7 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         else:
             # Ueber dieselbe Seite wie ein Bericht -- damit sieht ein PDF
             # aus wie Sarvis und nicht wie ein zweites Programm. Hell
-            # wird es durch den @media-print-Block in bericht._STIL, den
+            # wird es durch die @media-print-Bloecke in glas.css + blatt.css, die
             # Chrome beim Drucken heranzieht.
             seite = bericht.seite_bauen(titel,
                                         markdown_lesen.als_html(bloecke, titel),

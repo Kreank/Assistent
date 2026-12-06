@@ -62,19 +62,12 @@ from claude_agent_sdk import tool
 
 from .. import config
 from .. import anzeige as anzeige_modul
+from .. import stil as stil_modul
 
 # --- Farben ---------------------------------------------------------------
-# Die Zustandsfarben der Engine aus dem frueheren hud.py (FARBEN; Zweig
-# windows-stand-2026-11-28). Bewusst KOPIERT und
-# nicht importiert -- dasselbe Vorgehen wie bei GERAETENAMEN in
-# browser.py: hud.py zieht PySide6 mit, und die Werkzeuge laufen im
-# Sprachprozess, der keine Qt-Anwendung ist. Ein Import kostete hier
-# Sekunden fuer fuenf Zahlen.
-RUHIG = "#7E9EC8"
-HOERT = "#00E5FF"
-DENKT = "#B47CFF"
-SPRICHT = "#FFB347"
-FRAGT = "#FF788C"
+# Keine eigenen mehr: Alle Farben kommen aus glas.css (--akzent, --reihe-1…6,
+# --gut/--fehler), eingebettet über sarvis/stil.py. Die früheren
+# Engine-Farben (RUHIG, HOERT, …) sind seit dem Glas-Stil (06.12.2026) weg.
 
 # --- Dateinamen -----------------------------------------------------------
 # Windows haelt diese Namen fuer Geraete und nicht fuer Dateien. Gleiche
@@ -142,196 +135,26 @@ SICHERHEIT = ("default-src 'none'; style-src 'unsafe-inline'; "
 
 # --- Der Rahmen -----------------------------------------------------------
 # Sarvis soll nicht bei jedem Bericht CSS erfinden. Er liefert den Rumpf,
-# der Rahmen kommt von hier -- dunkler Grund, die Farben der Engine,
-# ruhige Typografie. Damit sieht ein Bericht aus wie Sarvis und nicht wie
-# eine fremde Webseite.
+# der Rahmen kommt von hier. Seit 06.12.2026 ist das der gemeinsame
+# Glas-Stil (einsatz/stil/glas.css + sarvis/blatt.css, geladen von
+# sarvis/stil.py): Ein Bericht sieht aus wie ein Teil der App – dunkles
+# Glas, eine Signalfarbe, Hierarchie über Größe und Abstand statt Linien.
+# Der Stil wird bei JEDEM Bau frisch gelesen, und netz/blaetter.py tauscht
+# ihn beim Ausliefern noch einmal aus – eine Farbänderung in glas.css wirkt
+# also sofort, auch auf ältere Berichte.
 #
-# Die Schrift ist eine Systemschrift-Kette. Segoe UI ist auf jedem
-# Windows da; die uebrigen Eintraege stehen fuer den Fall, dass das
-# jemand woanders aufmacht.
-#
-# Breite: Das Fenster ist 1100 Punkte breit (config.BROWSER_BREITE) und
-# laesst sich groesser ziehen. Deshalb eine Spalte mit max-width und
-# margin:auto -- bei 1100 fuellt sie das Fenster fast ganz, bei 2000
-# steht sie mittig statt in ellenlangen Zeilen auseinandergezogen.
-# Kennzahlen und Tabellen bekommen dazu ihre eigene Regel, damit weder
-# das eine umbricht noch das andere den Seitenrand sprengt.
-_WURZEL_CSS = (
-    ":root{"
-    "--grund:#070B11;--flaeche:#0D141E;--kante:#1B2836;"
-    "--text:#E6EEF7;--leise:#94A9C0;--gitter:#18242F;"
-    "--ruhig:" + RUHIG + ";--hoert:" + HOERT + ";--denkt:" + DENKT + ";"
-    "--spricht:" + SPRICHT + ";--fragt:" + FRAGT + "}"
-)
+# Papier: glas.css und blatt.css haben je einen @media-print-Block – hell,
+# ohne Glas, Konturen statt Flächen. Chrome zieht ihn auch beim Erzeugen
+# eines PDF heran (dokument.py druckt diese Seite), er IST der PDF-Stil.
 
-_STIL = _WURZEL_CSS + """
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--grund);color:var(--text);
- font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",
- Arial,sans-serif;font-size:15px;line-height:1.6;
- -webkit-font-smoothing:antialiased}
-.spalte{max-width:1040px;margin:0 auto;padding:0 28px}
-.kopf{border-bottom:1px solid var(--kante);
- background:linear-gradient(180deg,#0C141F 0%,var(--grund) 100%);
- padding:26px 0 22px;margin-bottom:34px}
-.marke{display:flex;align-items:center;gap:9px;color:var(--ruhig);
- font-size:12px;letter-spacing:.22em;text-transform:uppercase}
-.marke svg{width:20px;height:20px;flex:0 0 auto}
-h1{margin:14px 0 0;font-size:30px;line-height:1.2;font-weight:600;
- letter-spacing:-.01em}
-.unter{margin:8px 0 0;color:var(--leise);font-size:16px;max-width:70ch}
-.absender{margin:4px 0 0;color:var(--leise);font-size:12.5px;
- line-height:1.55}
-.stand{margin:12px 0 0;color:var(--ruhig);font-size:12.5px;
- letter-spacing:.08em;text-transform:uppercase}
-h2{margin:38px 0 14px;font-size:19px;font-weight:600;letter-spacing:-.005em;
- padding-bottom:8px;border-bottom:1px solid var(--kante)}
-h3{margin:26px 0 8px;font-size:15px;font-weight:600;color:var(--ruhig)}
-/* h4 GIBT ES SEIT MARKDOWN, und vorher gab es sie nicht.
-   markdown_lesen.als_html schiebt jede Ueberschrift eine Ebene tiefer,
-   weil h1 dem Titel im Kopf gehoert -- aus "###" wird also h4. Ohne
-   diese Zeile stand die dritte Gliederungsebene im Browserstandard
-   mitten in einer durchgestalteten Seite; gemessen an einem Muster mit
-   drei Ebenen fiel genau sie heraus. */
-h4{margin:22px 0 7px;font-size:13.5px;font-weight:600;
- letter-spacing:.03em;color:var(--leise)}
-p{margin:0 0 12px}
-
-/* WAS MARKDOWN ERZEUGT.
-
-   Bis hierher schrieb das Modell den Rumpf als HTML und benutzte dabei
-   die Klassen weiter unten (.kennzahl, .tabelle, .hinweis). Seit
-   werkzeuge/dokument.py kommt der Rumpf auch aus Markdown, und das
-   erzeugt schlichte Tags: ul, ol, blockquote, pre, code, hr. Die waren
-   hier nie gestaltet -- eine Aufzaehlung stand dann im Browserstandard
-   mitten in einer sonst durchgestalteten Seite, und im PDF genauso.
-   Gemessen an einem Muster-Angebot: das Zitat war ein eingerueckter
-   Absatz ohne jedes Kennzeichen.
-
-   Bewusst zurueckhaltend: Diese Tags sollen aussehen wie der Rest,
-   nicht auffallen. */
-ul,ol{margin:0 0 14px;padding-left:24px}
-li{margin:0 0 6px}
-li::marker{color:var(--ruhig)}
-/* Eine Unterliste steht IM li ihres Punktes. Ohne diese Zeile setzt
-   der Browser den Aussenabstand des Blocks noch einmal darunter, und
-   zwischen Unterpunkt und naechstem Hauptpunkt klafft eine Luecke, die
-   aussieht wie ein Absatzende. */
-li > ul,li > ol{margin:5px 0 0}
-s{color:var(--leise)}
-/* Das Hakenzeichen traegt die Aussage, nicht der Aufzaehlungspunkt --
-   deshalb bekommt es die Farbe und der Punkt daneben verschwindet. */
-.haken{color:var(--ruhig);margin-right:2px}
-blockquote{margin:0 0 14px;padding:2px 0 2px 15px;
- border-left:2px solid var(--kante);color:var(--leise)}
-hr{border:0;border-top:1px solid var(--kante);margin:26px 0}
-code{font-family:Consolas,ui-monospace,"SF Mono",monospace;font-size:.88em;
- padding:1px 6px;border-radius:5px;background:var(--flaeche);
- border:1px solid var(--kante)}
-pre{margin:0 0 16px;padding:13px 15px;border-radius:9px;
- background:var(--flaeche);border:1px solid var(--kante);overflow-x:auto}
-pre code{padding:0;border:0;background:none;font-size:12.5px;line-height:1.55}
-a{color:var(--hoert)}
-strong{color:#fff;font-weight:600}
-.block{margin:0 0 34px}
-.hinweis{color:var(--leise);font-size:13.5px}
-.gut{color:var(--hoert)}
-.schlecht{color:var(--fragt)}
-.punkte{margin:0 0 12px;padding-left:20px}
-.punkte li{margin:0 0 5px}
-.kennzahlen{display:grid;gap:14px;margin:0 0 26px;
- grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
-.kennzahl{background:var(--flaeche);border:1px solid var(--kante);
- border-left:2px solid var(--hoert);border-radius:9px;padding:14px 16px}
-.kennzahl .wert{display:block;font-size:25px;font-weight:600;
- line-height:1.15;font-variant-numeric:tabular-nums}
-.kennzahl .etikett{display:block;margin-top:5px;color:var(--leise);
- font-size:12.5px;letter-spacing:.05em;text-transform:uppercase}
-.kennzahl .dazu{display:block;margin-top:6px;font-size:13px;
- color:var(--leise)}
-.tabelle{overflow-x:auto;margin:0 0 22px;border:1px solid var(--kante);
- border-radius:9px;background:var(--flaeche)}
-table{border-collapse:collapse;width:100%;min-width:460px;font-size:14px}
-th,td{padding:9px 14px;text-align:left;
- border-bottom:1px solid var(--kante);white-space:nowrap}
-th{color:var(--ruhig);font-weight:600;font-size:12px;letter-spacing:.07em;
- text-transform:uppercase;background:#101A26}
-tbody tr:last-child td{border-bottom:none}
-tbody tr:hover td{background:#101A26}
-td.zahl,th.zahl{text-align:right;font-variant-numeric:tabular-nums}
-tfoot td{font-weight:600;background:#101A26;border-top:1px solid var(--kante)}
-.diagramm{margin:0 0 26px;padding:16px 18px 12px;background:var(--flaeche);
- border:1px solid var(--kante);border-radius:9px}
-.diagramm figcaption{margin:0 0 10px;color:var(--ruhig);font-size:12.5px;
- letter-spacing:.07em;text-transform:uppercase}
-.diagramm svg{display:block;width:100%;height:auto}
-.legende{display:flex;flex-wrap:wrap;gap:16px;margin-top:8px;
- color:var(--leise);font-size:12.5px}
-.legende span{display:flex;align-items:center;gap:6px}
-.legende i{width:11px;height:11px;border-radius:3px;display:inline-block}
-.ax{fill:var(--leise);font-size:12px}
-.bn{fill:var(--text);font-size:13px}
-.wl{fill:var(--leise);font-size:11.5px}
-/* Nur oben und unten, und zwar bei BEIDEM: .fuss traegt auch .spalte,
-   und ein Kurzbefehl fuer margin oder padding wuerde deren seitlichen
-   Einzug und das margin:auto ueberschreiben. Der Fusstext klebte dann
-   im breitgezogenen Fenster links, waehrend der Rest mittig steht. */
-.fuss{margin-top:44px;padding-top:18px;padding-bottom:40px;
- border-top:1px solid var(--kante);color:var(--leise);font-size:12px;
- word-break:break-all}
-@media (max-width:640px){
- .spalte{padding:0 16px}
- h1{font-size:24px}
-}
-
-/* AUF PAPIER IST ALLES ANDERSHERUM.
-
-   Der dunkle Grund ist am Bildschirm richtig und auf Papier ein Fehler
-   -- eine A4-Seite Anthrazit kostet eine halbe Patrone und macht die
-   Schrift schlechter lesbar, nicht besser. Chrome zieht diesen Block
-   auch beim Erzeugen eines PDF heran (Page.printToPDF wertet
-   @media print aus), er ist also nicht nur fuer den seltenen Fall
-   gedacht, dass jemand wirklich druckt: Er IST der Stil des PDF.
-
-   Deshalb werden hier die Variablen umgesetzt statt einzelne Regeln
-   nachgezogen -- alles, was von ihnen abhaengt, kommt dann von selbst
-   mit. Was das nicht erreicht, sind die drei Stellen mit fest
-   eingetragener Farbe; sie stehen darunter.
-
-   Flaechen bekommen einen Rahmen statt einer Fuellung: Ein grauer
-   Kasten im Druck ist ein grauer Kasten, ein Rahmen ist eine Kontur.
-
-   Und: keine Seitenumbrueche mitten in einer Ueberschrift oder einem
-   Diagramm. Ein Balkendiagramm, das ueber zwei Seiten faellt, ist
-   zweimal die Haelfte. */
-@media print{
- :root{--grund:#fff;--text:#16202B;--leise:#5A6672;--ruhig:#7A5A2A;
-  --flaeche:#fff;--kante:#C8CDD3}
- body{background:#fff;color:#16202B}
- .kopf{background:#fff;border-bottom:1px solid #C8CDD3}
- strong{color:#000}
- th{background:#F0F2F4;color:#3C4854}
- tfoot td,tbody tr:hover td{background:#F0F2F4}
- .spalte{max-width:none;padding:0}
- code,pre{background:#F6F7F8;border-color:#D6DAE0}
- blockquote{border-left-color:#B8BEC6}
- .fuss{padding-bottom:0}
- a{color:#16202B}
- h1,h2,h3,h4{break-after:avoid;page-break-after:avoid}
- .diagramm,.kennzahl,table,blockquote,pre{break-inside:avoid;
-  page-break-inside:avoid}
- @page{margin:18mm 16mm}
-}
-"""
-
-# Das Ringzeichen im Kopf. Zwei Kreise, dieselben zwei Farben wie die
-# Engine im Ruhezustand -- gerade genug, dass die Seite ohne Beschriftung
-# als Sarvis' Seite erkennbar ist. Inline, also ohne jeden Abruf.
+# Das Ringzeichen im Kopf. Zwei Kreise in der Signalfarbe (currentColor =
+# --akzent über .marke svg) – gerade genug, dass die Seite ohne
+# Beschriftung als Sarvis' Seite erkennbar ist. Inline, ohne Abruf.
 _RING = ('<svg viewBox="0 0 24 24" aria-hidden="true">'
-         f'<circle cx="12" cy="12" r="9" fill="none" stroke="{HOERT}" '
+         '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" '
          'stroke-width="1.6" opacity=".85"/>'
-         f'<circle cx="12" cy="12" r="3.2" fill="{RUHIG}"/></svg>')
+         '<circle cx="12" cy="12" r="3.2" fill="currentColor" '
+         'opacity=".7"/></svg>')
 
 
 # --- Zahlen ---------------------------------------------------------------
@@ -379,10 +202,29 @@ def _kurz(text: str, max_zeichen: int) -> str:
 #   linie    Wie ist der VERLAUF? Dasselbe wie saeulen, aber wenn es auf
 #            die Richtung ankommt und nicht auf den einzelnen Wert.
 #
-# Zeichenflaeche fuer saeulen und linie. Links bleibt Platz fuer die
-# Achsenbeschriftung, unten fuer die Namen.
-_LX, _RX, _OY, _UY = 76.0, 884.0, 24.0, 268.0
-_SVG_HOEHE = 300
+# ZWEI ZEICHNUNGEN JE DIAGRAMM. Eine 900 breite Zeichenfläche, auf ein
+# Handy (412 px) gestaucht, macht aus 12er Schrift gut 4 px – unlesbar.
+# Deshalb rechnet Python dasselbe Diagramm zweimal: schmal (380 Einheiten,
+# fast 1:1 auf dem Handy) und breit (900, ab Tablet und im PDF). Welche
+# sichtbar ist, entscheidet CSS (blatt.css, .d-schmal/.d-breit) – ganz
+# ohne Skript, das im Blatt ohnehin gesperrt ist.
+
+def _geo(breit: bool, punkte=None) -> dict:
+    """Maße der Zeichenfläche. Links so viel Platz, wie die längste
+    Achsenzahl braucht – nicht pauschal, sonst bleibt auf dem Handy ein
+    Fünftel der Breite leer."""
+    w = 900.0 if breit else 380.0
+    ax = 15.0 if breit else 12.0          # Schriftgröße .ax (blatt.css)
+    lx = 40.0
+    if punkte:
+        tief, hoch, schritt = _grenzen(punkte)
+        anzahl = int(round((hoch - tief) / schritt))
+        laengste = max(len(_zahl(tief + i * schritt))
+                       for i in range(anzahl + 1))
+        lx = laengste * ax * 0.6 + 12.0
+    hoehe = 300 if breit else 240
+    return {"breit": breit, "w": w, "ax": ax, "lx": lx, "rx": w - 6.0,
+            "oy": 18.0, "uy": hoehe - 30.0, "h": hoehe}
 
 
 def _punkte_lesen(roh) -> list:
@@ -448,164 +290,200 @@ def _grenzen(punkte):
         schritt
 
 
-def _achsen(tief: float, hoch: float, schritt: float) -> str:
-    """Die waagerechten Linien mit Beschriftung, die Nulllinie kraeftiger."""
+def _achsen(tief: float, hoch: float, schritt: float, g: dict) -> str:
+    """Die waagerechten Linien mit Beschriftung, die Nulllinie kräftiger."""
     teile = []
-    wert = tief
-    # Ueber die Anzahl laufen und nicht addieren: Wiederholtes Addieren
-    # von 2,5 traefe die Null um ein Millionstel daneben, und dann faende
+    # Über die Anzahl laufen und nicht addieren: Wiederholtes Addieren
+    # von 2,5 träfe die Null um ein Millionstel daneben, und dann fände
     # der Vergleich unten die Nulllinie nicht.
     anzahl = int(round((hoch - tief) / schritt))
     for i in range(anzahl + 1):
         wert = tief + i * schritt
-        y = _UY - (wert - tief) / (hoch - tief) * (_UY - _OY)
+        y = g["uy"] - (wert - tief) / (hoch - tief) * (g["uy"] - g["oy"])
         null = abs(wert) < schritt * 1e-6 and tief < -1e-9
-        farbe = "#33495E" if null else "var(--gitter)"
-        teile.append(f'<line x1="{_LX}" y1="{y:.1f}" x2="{_RX}" y2="{y:.1f}" '
-                     f'stroke="{farbe}" stroke-width="1"/>')
-        teile.append(f'<text x="{_LX - 10:.1f}" y="{y + 4:.1f}" '
+        teile.append(f'<line x1="{g["lx"]:.1f}" y1="{y:.1f}" '
+                     f'x2="{g["rx"]:.1f}" y2="{y:.1f}" '
+                     f'class="{"gl0" if null else "gl"}"/>')
+        teile.append(f'<text x="{g["lx"] - 8:.1f}" y="{y + 4:.1f}" '
                      f'text-anchor="end" class="ax">{escape(_zahl(wert))}'
                      '</text>')
     return "".join(teile)
 
 
-def _namen_unten(punkte) -> str:
-    """Die Namen unter der Achse -- bei vielen Punkten nur jeder n-te.
+def _namen_unten(punkte, g: dict) -> str:
+    """Die Namen unter der Achse – bei vielen Punkten nur jeder n-te.
 
-    Zwoelf Monatsnamen passen nebeneinander, vierzig Kalenderwochen nicht.
-    Statt sie zu drehen (schraege Schrift liest sich schlecht) faellt
+    Statt sie zu drehen (schräge Schrift liest sich schlecht) fällt
     jeder zweite oder dritte weg: Die Achse bleibt lesbar, und welcher
-    Balken gemeint ist, sagt die Reihenfolge.
+    Balken gemeint ist, sagt die Reihenfolge. Wie viele wegfallen, folgt
+    aus dem Platz: auf dem Handy mehr als auf dem Tablet.
     """
+    from math import ceil
     n = len(punkte)
-    schritt = 1 if n <= 16 else (n + 11) // 12
-    band = (_RX - _LX) / n
+    band = (g["rx"] - g["lx"]) / n
+    laenge = 12 if g["breit"] else 8
+    namen = [_kurz(name, laenge) for name, _, _ in punkte]
+    noetig = max([len(nm) for nm in namen] + [1]) * g["ax"] * 0.6 + 6.0
+    schritt = max(1, ceil(noetig / band))
     teile = []
-    for i, (name, _, _) in enumerate(punkte):
+    for i, name in enumerate(namen):
         if i % schritt or not name:
             continue
-        mitte = _LX + band * (i + 0.5)
-        teile.append(f'<text x="{mitte:.1f}" y="{_UY + 19:.1f}" '
-                     'text-anchor="middle" class="ax">'
-                     f'{escape(_kurz(name, 12))}</text>')
+        mitte = g["lx"] + band * (i + 0.5)
+        teile.append(f'<text x="{mitte:.1f}" y="{g["uy"] + 20:.1f}" '
+                     f'text-anchor="middle" class="ax">{escape(name)}</text>')
     return "".join(teile)
 
 
-def _saeulen_svg(punkte) -> str:
+def _saeulen_svg(punkte, g: dict) -> str:
     n = len(punkte)
     tief, hoch, schritt = _grenzen(punkte)
 
     def y(wert):
-        return _UY - (wert - tief) / (hoch - tief) * (_UY - _OY)
+        return g["uy"] - (wert - tief) / (hoch - tief) * (g["uy"] - g["oy"])
 
     zwei = any(z is not None for _, _, z in punkte)
-    band = (_RX - _LX) / n
-    breite = band * (0.34 if zwei else 0.58)
-    teile = [_achsen(tief, hoch, schritt)]
+    band = (g["rx"] - g["lx"]) / n
+    breite = band * (0.36 if zwei else 0.56)
+    teile = [_achsen(tief, hoch, schritt, g)]
     nulllinie = y(0.0)
+    # Der Wert über der Säule – nur, wenn er in seine Spalte passt.
+    laengster = max(len(_zahl(w)) for _, w, _ in punkte)
+    mit_wert = (not zwei and n <= 12
+                and laengster * (14.0 if g["breit"] else 11.5) * 0.58
+                <= band * 0.96)
     for i, (_, wert, wert2) in enumerate(punkte):
-        mitte = _LX + band * (i + 0.5)
-        reihe = [(wert, HOERT)] + ([(wert2, SPRICHT)] if zwei else [])
+        mitte = g["lx"] + band * (i + 0.5)
+        reihe = [(wert, "r1")] + ([(wert2, "r2")] if zwei else [])
         gesamt = breite * len(reihe)
-        for k, (v, farbe) in enumerate(reihe):
+        for k, (v, klasse) in enumerate(reihe):
             if v is None:
                 continue
             x = mitte - gesamt / 2 + k * breite
             oben = min(y(v), nulllinie)
-            # Mindesthoehe: Ein Wert von null waere sonst unsichtbar, und
+            # Mindesthöhe: Ein Wert von null wäre sonst unsichtbar, und
             # "kein Balken" liest sich als "keine Daten".
             hoehe = max(1.6, abs(y(v) - nulllinie))
+            rund = min(3.0, breite * 0.25)
             teile.append(f'<rect x="{x:.1f}" y="{oben:.1f}" '
-                         f'width="{breite * 0.88:.1f}" height="{hoehe:.1f}" '
-                         f'rx="2" fill="{farbe}" opacity=".9"/>')
-        # Der Wert ueber der Saeule -- nur, wenn Platz dafuer ist.
-        if not zwei and n <= 12:
+                         f'width="{breite * 0.86:.1f}" height="{hoehe:.1f}" '
+                         f'rx="{rund:.1f}" class="{klasse}"/>')
+        if mit_wert:
             teile.append(f'<text x="{mitte:.1f}" '
-                         f'y="{min(y(wert), nulllinie) - 7:.1f}" '
+                         f'y="{min(y(wert), nulllinie) - 6:.1f}" '
                          'text-anchor="middle" class="wl">'
                          f'{escape(_zahl(wert))}</text>')
-    teile.append(_namen_unten(punkte))
-    return _huelle("".join(teile), _SVG_HOEHE)
+    teile.append(_namen_unten(punkte, g))
+    return _huelle("".join(teile), g)
 
 
-def _linie_svg(punkte) -> str:
+def _linie_svg(punkte, g: dict) -> str:
     n = len(punkte)
     tief, hoch, schritt = _grenzen(punkte)
 
     def y(wert):
-        return _UY - (wert - tief) / (hoch - tief) * (_UY - _OY)
+        return g["uy"] - (wert - tief) / (hoch - tief) * (g["uy"] - g["oy"])
 
-    # Bei einem einzigen Punkt gaebe es keine Strecke -- dann steht er in
-    # der Mitte statt am linken Rand.
+    band = (g["rx"] - g["lx"]) / n
+
+    # Die Punkte in der Mitte ihrer Spalte – dann stehen sie genau über
+    # ihrem Namen, und ein einzelner Punkt steht mittig.
     def x(i):
-        return _LX if n == 1 else _LX + (_RX - _LX) * i / (n - 1)
+        return g["lx"] + band * (i + 0.5)
 
-    teile = [_achsen(tief, hoch, schritt)]
-    for spalte, farbe in ((1, HOERT), (2, SPRICHT)):
+    teile = [_achsen(tief, hoch, schritt, g)]
+    for spalte, nr in ((1, "1"), (2, "2")):
         stuecke = [(i, (w if spalte == 1 else z))
                    for i, (_, w, z) in enumerate(punkte)]
         stuecke = [(i, v) for i, v in stuecke if v is not None]
         if len(stuecke) < 2:
             continue
         weg = " ".join(f"{x(i):.1f},{y(v):.1f}" for i, v in stuecke)
-        # Die Flaeche darunter, sehr blass: Sie zeigt die Richtung auch
-        # dann, wenn die Linie flach laeuft.
+        # Die Fläche darunter, sehr blass: Sie zeigt die Richtung auch
+        # dann, wenn die Linie flach läuft.
         teile.append(f'<polygon points="{x(stuecke[0][0]):.1f},'
                      f'{y(0.0):.1f} {weg} {x(stuecke[-1][0]):.1f},'
-                     f'{y(0.0):.1f}" fill="{farbe}" opacity=".10"/>')
-        teile.append(f'<polyline points="{weg}" fill="none" stroke="{farbe}" '
+                     f'{y(0.0):.1f}" class="f{nr}"/>')
+        teile.append(f'<polyline points="{weg}" class="l{nr}" '
                      'stroke-width="2.2" stroke-linejoin="round" '
                      'stroke-linecap="round"/>')
         if n <= 24:
             for i, v in stuecke:
                 teile.append(f'<circle cx="{x(i):.1f}" cy="{y(v):.1f}" '
-                             f'r="3.2" fill="{farbe}"/>')
-    teile.append(_namen_unten(punkte))
-    return _huelle("".join(teile), _SVG_HOEHE)
+                             f'r="3" class="r{nr}"/>')
+    teile.append(_namen_unten(punkte, g))
+    return _huelle("".join(teile), g)
 
 
-def _balken_svg(punkte) -> str:
-    """Waagerechte Balken -- fuer Kategorien mit richtigen Namen.
+def _balken_svg(punkte, g: dict) -> str:
+    """Waagerechte Balken – für Kategorien mit richtigen Namen.
 
-    Negative Werte bekommen die Warnfarbe statt einer Achse in der Mitte:
-    Mit Namen links und einer Nullachse irgendwo dazwischen wird das
+    Negative Werte bekommen die Fehlerfarbe statt einer Achse in der
+    Mitte: Mit Namen und einer Nullachse irgendwo dazwischen wird das
     Bild unlesbar, und in einer Ausgabenliste ist das Vorzeichen ohnehin
     eine Eigenschaft des Postens, keine Richtung.
+
+    Breit: Name links, Balken, Wert rechts – eine Zeile je Posten.
+    Schmal (Handy): Name und Wert in einer Zeile, der Balken darunter über
+    die ganze Breite. Neben einem Namen bliebe für den Balken sonst kaum
+    ein Drittel der Breite.
     """
-    zeile = 30.0
-    hoehe = int(len(punkte) * zeile + 14)
-    sx, ex = 214.0, 884.0        # Anfang und Ende der Balkenspur
-    ende = ex - 104.0            # rechts bleibt Platz fuer den Wert
     gross = max([abs(w) for _, w, _ in punkte] + [1e-9])
     teile = []
+    if g["breit"]:
+        zeile = 34.0
+        hoehe = int(len(punkte) * zeile + 8)
+        sx, ex = 250.0, g["w"] - 4.0
+        ende = ex - 104.0            # rechts bleibt Platz für den Wert
+        for i, (name, wert, _) in enumerate(punkte):
+            y = 4.0 + i * zeile
+            breite = max(3.0, abs(wert) / gross * (ende - sx))
+            teile.append(f'<rect x="{sx}" y="{y + 9:.1f}" '
+                         f'width="{ende - sx:.1f}" height="14" rx="7" '
+                         'class="spur"/>')
+            teile.append(f'<rect x="{sx}" y="{y + 9:.1f}" width="{breite:.1f}" '
+                         f'height="14" rx="7" '
+                         f'class="{"neg" if wert < 0 else "r1"}"/>')
+            teile.append(f'<text x="0" y="{y + 21:.1f}" class="bn">'
+                         f"{escape(_kurz(name, 24))}</text>")
+            teile.append(f'<text x="{ex}" y="{y + 21:.1f}" '
+                         f'text-anchor="end" class="ax">{escape(_zahl(wert))}'
+                         '</text>')
+        return _huelle("".join(teile), dict(g, h=hoehe))
+    zeile = 46.0
+    hoehe = int(len(punkte) * zeile + 2)
+    w = g["w"]
     for i, (name, wert, _) in enumerate(punkte):
-        y = 8.0 + i * zeile
-        breite = max(2.0, abs(wert) / gross * (ende - sx))
-        farbe = FRAGT if wert < 0 else HOERT
-        teile.append(f'<rect x="{sx}" y="{y + 5:.1f}" width="{breite:.1f}" '
-                     f'height="{zeile - 14:.1f}" rx="3" fill="{farbe}" '
-                     'opacity=".85"/>')
-        teile.append(f'<text x="0" y="{y + zeile / 2 + 1:.1f}" class="bn">'
-                     f'{escape(_kurz(name, 26))}</text>')
-        teile.append(f'<text x="{ex}" y="{y + zeile / 2 + 1:.1f}" '
-                     f'text-anchor="end" class="ax">{escape(_zahl(wert))}'
-                     '</text>')
-    return _huelle("".join(teile), hoehe)
+        y = i * zeile
+        breite = max(3.0, abs(wert) / gross * w)
+        teile.append(f'<text x="0" y="{y + 15:.1f}" class="bn">'
+                     f'{escape(_kurz(name, 34))}</text>')
+        teile.append(f'<text x="{w}" y="{y + 15:.1f}" text-anchor="end" '
+                     f'class="ax">{escape(_zahl(wert))}</text>')
+        teile.append(f'<rect x="0" y="{y + 23:.1f}" width="{w}" height="10" '
+                     'rx="5" class="spur"/>')
+        teile.append(f'<rect x="0" y="{y + 23:.1f}" width="{breite:.1f}" '
+                     f'height="10" rx="5" '
+                     f'class="{"neg" if wert < 0 else "r1"}"/>')
+    return _huelle("".join(teile), dict(g, h=hoehe))
 
 
-def _huelle(inneres: str, hoehe: int) -> str:
-    # dominant-baseline waere kuerzer als das Nachrechnen der Grundlinie,
-    # wird aber von aelteren Renderern verschieden ausgelegt. Also feste
-    # Zahlen -- das Bild soll ueberall gleich aussehen.
+def _huelle(inneres: str, g: dict) -> str:
+    # dominant-baseline wäre kürzer als das Nachrechnen der Grundlinie,
+    # wird aber von älteren Renderern verschieden ausgelegt. Also feste
+    # Zahlen – das Bild soll überall gleich aussehen.
     #
     # Ohne xmlns: Ein <svg> IM HTML landet beim Parser von selbst im
-    # SVG-Namensraum, das Attribut waere ueberfluessig. Und es waere die
-    # einzige Zeichenfolge "http://" im ganzen Dokument -- die Pruefung
-    # "steht hier irgendwo eine externe Adresse?" haette dann jedes Mal
-    # einen Treffer, den man wegerklaeren muss. Eine Pruefung, die man
-    # wegerklaert, prueft bald nichts mehr.
-    return (f'<svg viewBox="0 0 900 {hoehe}" role="img">'
-            + inneres + '</svg>')
+    # SVG-Namensraum, das Attribut wäre überflüssig. Und es wäre die
+    # einzige Zeichenfolge "http://" im ganzen Dokument – die Prüfung
+    # "steht hier irgendwo eine externe Adresse?" hätte dann jedes Mal
+    # einen Treffer, den man wegerklären muss.
+    #
+    # Farben kommen über Klassen aus blatt.css (--reihe-1 …), nicht als
+    # Attribut: So folgen sie dem Thema (dunkel/hell/Druck).
+    klasse = "d-breit" if g["breit"] else "d-schmal"
+    return (f'<svg viewBox="0 0 {g["w"]:.0f} {g["h"]}" class="{klasse}" '
+            'role="img">' + inneres + '</svg>')
 
 
 def _diagramm(d: dict) -> str:
@@ -625,13 +503,11 @@ def _diagramm(d: dict) -> str:
         return ('<p class="hinweis">Diagramm '
                 f'{escape(titel) or "ohne Titel"}: keine verwertbaren '
                 'Zahlen.</p>')
+    zeichner = {"balken": _balken_svg, "linie": _linie_svg}.get(
+        form, _saeulen_svg)
     try:
-        if form == "balken":
-            svg = _balken_svg(punkte)
-        elif form == "linie":
-            svg = _linie_svg(punkte)
-        else:
-            svg = _saeulen_svg(punkte)
+        svg = "".join(zeichner(punkte, _geo(breit, punkte))
+                      for breit in (False, True))
     except (ValueError, TypeError, ZeroDivisionError) as e:
         return ('<p class="hinweis">Diagramm '
                 f'{escape(titel) or "ohne Titel"} liess sich nicht '
@@ -641,7 +517,7 @@ def _diagramm(d: dict) -> str:
     if titel or einheit:
         kopf = ("<figcaption>"
                 + escape(titel)
-                + (f" · in {escape(einheit)}" if einheit else "")
+                + (f"<span>in {escape(einheit)}</span>" if einheit else "")
                 + "</figcaption>")
     legende = ""
     reihen = [str(r) for r in (d.get("reihen") or [])][:2]
@@ -649,8 +525,8 @@ def _diagramm(d: dict) -> str:
     if reihen and form in ("saeulen", "linie"):
         namen = list(reihen) if zwei else reihen[:1]
         legende = ('<div class="legende">' + "".join(
-            f'<span><i style="background:{f}"></i>{escape(nm)}</span>'
-            for nm, f in zip(namen, (HOERT, SPRICHT))) + "</div>")
+            f'<span><i class="{k}"></i>{escape(nm)}</span>'
+            for nm, k in zip(namen, ("r1", "r2"))) + "</div>")
     beschreibung = escape(_kurz(titel or "Diagramm", 60)
                           + f", {len(punkte)} Werte")
     svg = svg.replace('role="img"', f'role="img" aria-label="{beschreibung}"')
@@ -892,13 +768,16 @@ def seite_bauen(titel: str, inhalt: str, untertitel: str = "",
         '<meta http-equiv="Content-Security-Policy" content="'
         + SICHERHEIT + '">\n'
         f"<title>{escape(str(titel))}</title>\n"
-        "<style>\n" + _STIL + "</style>\n"
-        "</head>\n<body>\n"
-        '<header class="kopf"><div class="spalte">'
-        + "".join(kopf)
-        + "</div></header>\n"
-        '<main class="spalte">\n' + rumpf + "\n</main>\n"
-        f'<footer class="spalte fuss">{fuss}</footer>\n'
+        # id: daran erkennt netz/blaetter.py beim Ausliefern den Block,
+        # den es gegen den aktuellen Stil tauscht.
+        '<style id="sarvis-glas">\n' + stil_modul.blatt_stil()
+        + "\n</style>\n"
+        '</head>\n<body class="glas glas-seite">\n'
+        '<div class="glas-inhalt">\n'
+        '<header class="kopf glas-kopf">' + "".join(kopf) + "</header>\n"
+        "<main>\n" + rumpf + "\n</main>\n"
+        f'<footer class="fuss">{fuss}</footer>\n'
+        "</div>\n"
         "</body>\n</html>\n"
     )
 

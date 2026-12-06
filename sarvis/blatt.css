@@ -1,0 +1,164 @@
+/* ==========================================================================
+   Blätter – Eigenanteil über glas.css (einsatz/stil/glas.css, NIE ändern)
+   --------------------------------------------------------------------------
+   Gilt für alles, was bericht.seite_bauen baut: Berichte (seite_zeigen),
+   Markdown-Dokumente, PDF-Druck. Nur Variablen aus glas.css, keine eigenen
+   Farbwerte – außer im Druckblock unten, wo glas.css keine Diagrammfarben
+   für Papier setzt.
+
+   Die Klassennamen .kennzahl, .tabelle, .hinweis, .gut, .schlecht, .punkte,
+   .block schreibt das MODELL in den Rumpf (Beschreibung von seite_zeigen) –
+   sie bleiben, nur ihr Aussehen ist neu. .spalte/.kopf/.fuss/.marke/.stand
+   stehen in Berichten von vor dem Glas-Stil; blaetter.py frischt deren Stil
+   beim Ausliefern auf, deshalb werden sie hier mitgestaltet.
+   ========================================================================== */
+
+/* Alte Namen, falls das Modell sie in style="…" benutzt hat */
+:root {
+  --leise: var(--text-3); --kante: var(--glas-rand); --flaeche: var(--glas);
+  --ruhig: var(--text-2); --hoert: var(--akzent); --fragt: var(--fehler);
+  --spricht: var(--warn); --denkt: var(--reihe-2); --gitter: var(--glas-rand);
+}
+
+/* ---------- Rahmen ---------- */
+.spalte { max-width: 760px; margin-inline: auto; padding-inline: 16px; }
+.glas-inhalt .spalte, .spalte .spalte { padding-inline: 0; max-width: none; }
+body > header.kopf { padding-top: 20px; }               /* alte Seiten */
+@media (min-width: 700px) { .spalte { padding-inline: 28px; } }
+
+.kopf { margin: 4px 0 28px; }
+.marke {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 14px;
+  font-size: 13px; font-weight: 500; color: var(--text-3); letter-spacing: 0.02em;
+}
+.marke svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--akzent); }
+.kopf h1 { margin: 0; }
+.kopf .unter { margin: 10px 0 0; color: var(--text-2); font-size: 17px; line-height: 1.45; }
+.kopf .absender { margin: -6px 0 14px; color: var(--text-3); font-size: 13px; line-height: 1.5; }
+.kopf .stand { margin: 12px 0 0; color: var(--text-3); font-size: 13px; }
+
+.fuss {
+  margin-top: 48px; padding-bottom: 8px;
+  color: var(--text-3); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere;
+}
+body > footer.fuss { padding-bottom: 40px; }            /* alte Seiten */
+
+/* ---------- Text ---------- */
+.block { margin: 0 0 36px; }
+.block > h2:first-child { margin-top: 0; }
+.glas-seite h2 { margin: 36px 0 12px; }
+.glas-seite h3 { margin: 26px 0 8px; }
+.glas-seite h4 { margin: 22px 0 6px; font-size: 15px; font-weight: 600; color: var(--text-2); }
+.glas-seite strong { font-weight: 600; color: var(--text); }
+.glas-seite ul, .glas-seite ol { margin: 0 0 14px; padding-left: 22px; }
+.glas-seite li { margin: 0 0 6px; }
+.glas-seite li::marker { color: var(--text-3); }
+.glas-seite li > ul, .glas-seite li > ol { margin: 6px 0 0; }
+.glas-seite s { color: var(--text-3); }
+.glas-seite pre code { background: none; padding: 0; font-size: 13.5px; }
+.haken { color: var(--akzent); margin-right: 2px; }
+.hinweis { color: var(--text-3); font-size: 14px; }
+.gut { color: var(--gut); }
+.schlecht { color: var(--fehler); }
+.punkte { margin: 0 0 14px; padding-left: 22px; }
+
+/* ---------- Kennzahlen (Glas-Kacheln) ---------- */
+.kennzahlen {
+  display: grid; gap: 10px; margin: 0 0 32px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.kennzahl, .diagramm, .tabelle {
+  background: var(--glas);
+  -webkit-backdrop-filter: blur(var(--glas-blur)) saturate(var(--glas-saettigung));
+  backdrop-filter: blur(var(--glas-blur)) saturate(var(--glas-saettigung));
+  border: 1px solid var(--glas-rand);
+  box-shadow: inset 0 1px 0 var(--glas-licht), var(--schatten);
+  border-radius: var(--rund-l);
+}
+.kennzahl { padding: 16px 18px; min-width: 0; }
+.kennzahl .wert {
+  display: block; font: 600 24px/1.15 var(--schrift-titel);
+  letter-spacing: -0.02em; overflow-wrap: anywhere;
+}
+.kennzahl .etikett { display: block; margin-top: 6px; font-size: 13px; color: var(--text-2); }
+.kennzahl .dazu { display: block; margin-top: 4px; font-size: 13px; color: var(--text-3); }
+
+/* ---------- Tabelle ---------- */
+.tabelle { overflow-x: auto; margin: 0 0 24px; }
+.glas-seite .tabelle table { font-size: 15px; }
+.glas-seite .tabelle th { white-space: nowrap; }
+.glas-seite .tabelle tbody tr:first-child td { border-top: 0; }
+.glas-seite td.zahl, .glas-seite th.zahl { white-space: nowrap; }
+.glas-seite tfoot td { font-weight: 600; border-top: 1px solid var(--glas-rand); }
+@media (max-width: 480px) {
+  .glas-seite th, .glas-seite td { padding: 10px 12px; }
+  .glas-seite .tabelle table { font-size: 14.5px; }
+}
+
+/* ---------- Diagramme (SVG vom Server, kein Skript) ---------- */
+.diagramm { margin: 0 0 24px; padding: 16px 16px 14px; }
+.diagramm figcaption {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+  margin: 0 0 12px; font-size: 15px; font-weight: 600; color: var(--text);
+}
+.diagramm figcaption span { font-size: 13px; font-weight: 400; color: var(--text-3); }
+.diagramm svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* Zwei Zeichnungen, eine sichtbar: schmal fürs Handy, breit ab Tablet/Druck */
+.diagramm .d-breit { display: none; }
+@media (min-width: 600px) {
+  .diagramm .d-schmal { display: none; }
+  .diagramm .d-breit { display: block; }
+}
+.diagramm .gl { stroke: var(--glas-rand); stroke-width: 1; }
+.diagramm .gl0 { stroke: var(--text-3); stroke-width: 1; }
+.diagramm .ax { fill: var(--text-3); font-size: 12px; font-family: var(--schrift); }
+.diagramm .bn { fill: var(--text-2); font-size: 13px; font-family: var(--schrift); }
+.diagramm .wl { fill: var(--text-2); font-size: 11.5px; font-family: var(--schrift); }
+.diagramm .d-breit .ax { font-size: 15px; }
+.diagramm .d-breit .wl { font-size: 14px; }
+.diagramm .d-breit .bn { font-size: 16px; }
+.diagramm .r1 { fill: var(--reihe-1); }
+.diagramm .r2 { fill: var(--reihe-2); }
+.diagramm .neg { fill: var(--fehler); }
+.diagramm .spur { fill: var(--glas-hoch); }
+.diagramm .l1 { stroke: var(--reihe-1); fill: none; }
+.diagramm .l2 { stroke: var(--reihe-2); fill: none; }
+.diagramm .f1 { fill: var(--reihe-1); opacity: 0.12; }
+.diagramm .f2 { fill: var(--reihe-2); opacity: 0.10; }
+.legende {
+  display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px;
+  color: var(--text-2); font-size: 13px;
+}
+.legende span { display: flex; align-items: center; gap: 6px; }
+.legende i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.legende i.r1 { background: var(--reihe-1); }
+.legende i.r2 { background: var(--reihe-2); }
+
+/* ---------- Druck / PDF ----------
+   glas.css macht den Grund weiß und nimmt das Glas weg. Hier dazu: ruhige
+   Konturen statt Flächen, Diagrammfarben für Papier, keine Umbrüche mitten
+   in Überschrift, Kachel, Diagramm oder Tabelle. */
+@media print {
+  :root {
+    --reihe-1: #00788c; --reihe-2: #5b6cdb; --gut: #1f8a50; --fehler: #b3261e;
+    --warn: #a8650b; --glas-blur: 0px;
+    color-scheme: light;
+  }
+  /* Sonst malt Chrome den Seitenrand außerhalb von @page dunkel
+     (color-scheme: dark aus glas.css färbt die Leinwand). */
+  html { background: #fff; }
+  .kennzahl, .diagramm, .tabelle {
+    background: #fff; box-shadow: none; border-color: #dfe2e5; border-radius: 12px;
+  }
+  .glas-seite th { background: #f2f3f4; position: static; }
+  .glas-seite tr:hover td { background: none; }
+  .glas-inhalt, .spalte { max-width: none; padding: 0; }
+  body > header.kopf { padding-top: 0; }
+  .fuss, body > footer.fuss { margin-top: 32px; padding-bottom: 0; }
+  .diagramm .d-schmal { display: none; }
+  .diagramm .d-breit { display: block; }
+  .glas-seite a { color: #111; text-decoration: underline; }
+  h1, h2, h3, h4 { break-after: avoid; page-break-after: avoid; }
+  .diagramm, .kennzahl, table, blockquote, pre { break-inside: avoid; page-break-inside: avoid; }
+  @page { margin: 18mm 16mm; }
+}

@@ -62,6 +62,7 @@ Speicher, waere jeder offene Bericht danach tot, und zwar mit einem 404
 in einem Rahmen, den der Nutzer gerade noch gelesen hat. Die Datei ist
 klein und wird selten geschrieben.
 """
+import asyncio
 import json
 import logging
 import mimetypes
@@ -69,11 +70,13 @@ import secrets
 import threading
 import time
 from pathlib import Path
+from html import escape
 from urllib.parse import quote
 
 from aiohttp import web
 
 from .. import config
+from .. import stil
 
 log = logging.getLogger("sarvis.blaetter")
 
@@ -297,14 +300,15 @@ async def _ausliefern(anfrage: web.Request) -> web.StreamResponse:
     if eintrag is None:
         # Dieselbe Antwort fuer "gibt es nicht" und "ist abgelaufen".
         # Der Unterschied waere eine Auskunft an jemanden, der raet.
-        return web.Response(status=404, text="Dieses Blatt gibt es nicht "
-                            "(mehr).", headers={"Cache-Control": "no-store"})
+        return _hinweis(404, "Dieses Blatt gibt es nicht (mehr).",
+                        "Blätter sind nur eine Weile abrufbar. Frag Sarvis "
+                        "einfach noch einmal danach.", anfrage)
 
     datei = Path(eintrag.get("pfad") or "")
     if not datei.is_file():
         log.warning("Blatt %s zeigt auf %s -- weg.", kennung[:8], datei)
-        return web.Response(status=410, text="Die Datei zu diesem Blatt "
-                            "liegt nicht mehr da.")
+        return _hinweis(410, "Die Datei zu diesem Blatt liegt nicht mehr da.",
+                        "Sie wurde inzwischen aufgeräumt.", anfrage)
 
     art, anhang = TYPEN.get(str(eintrag.get("typ")), TYPEN["html"])
     if eintrag.get("typ") == "beliebig":
@@ -329,7 +333,54 @@ async def _ausliefern(anfrage: web.Request) -> web.StreamResponse:
             f'attachment; filename="{schlicht}"; '
             f"filename*=UTF-8''{quote(name)}"
         )
+    if eintrag.get("typ") == "html" and not anhang:
+        # Berichte bekommen beim Ausliefern den AKTUELLEN Glas-Stil
+        # (sarvis/stil.py): Eine Farbänderung in glas.css wirkt so auch auf
+        # einen Bericht von letzter Woche. ?thema=hell|dunkel erzwingt das
+        # Thema – ohne Skript, weil das Blatt keins ausführen darf.
+        try:
+            text = await asyncio.to_thread(datei.read_text, encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return web.FileResponse(datei, headers={**koepfe,
+                                                    "Content-Type": art})
+        text = stil.auffrischen(text, _thema(anfrage))
+        return web.Response(body=text.encode("utf-8"),
+                            headers={**koepfe, "Content-Type": art})
     return web.FileResponse(datei, headers={**koepfe, "Content-Type": art})
+
+
+def _thema(anfrage: web.Request) -> str:
+    thema = str(anfrage.query.get("thema") or "").strip().lower()
+    return thema if thema in stil.THEMEN else ""
+
+
+def _hinweis(status: int, titel: str, text: str,
+             anfrage: web.Request) -> web.Response:
+    """Fehlerseite im Glas-Stil statt nacktem Text.
+
+    Die App zeigt /blatt/ in einer WebView – ein weißer Kasten mit einer
+    Zeile Systemschrift fiel dort aus der dunklen Oberfläche heraus.
+    Gleiche Kopfzeilen wie ein Blatt, keine Auskunft darüber, ob die
+    Kennung je existiert hat.
+    """
+    thema = _thema(anfrage)
+    attr = f' data-thema="{thema}"' if thema else ""
+    seite = (
+        "<!DOCTYPE html>\n"
+        f'<html lang="de"{attr}>'
+        '<head><meta charset="utf-8"><meta name="viewport" '
+        'content="width=device-width, initial-scale=1">'
+        f"<title>{escape(titel)}</title><style>{stil.blatt_stil()}"
+        ".hinweis-seite{min-height:100vh;display:flex;align-items:center}"
+        ".hinweis-seite .glas-flaeche{width:100%}"
+        ".hinweis-seite h1{font-size:21px;margin:0 0 8px}"
+        ".hinweis-seite p{margin:0;color:var(--text-2)}</style></head>"
+        '<body class="glas glas-seite"><div class="glas-inhalt hinweis-seite">'
+        f'<div class="glas-flaeche"><h1>{escape(titel)}</h1>'
+        f"<p>{escape(text)}</p></div></div></body></html>")
+    return web.Response(status=status, body=seite.encode("utf-8"),
+                        headers={**KOEPFE,
+                                 "Content-Type": "text/html; charset=utf-8"})
 
 
 def anmelden(app: web.Application) -> None:

@@ -78,20 +78,24 @@ def _aufraeumen() -> None:
 
 
 def _seite(titel: str, text: str, gut: bool = True) -> web.Response:
-    farbe = "#7ee2a0" if gut else "#ff8a80"
+    """Rückmeldung nach der Spotify-Anmeldung – im Glas-Stil der App."""
+    from html import escape
+    from .. import stil
+    klasse = "gut" if gut else "fehler"
     return web.Response(content_type="text/html", text=f"""<!doctype html>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="de"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sarvis · Spotify</title>
-<style>
- body{{margin:0;min-height:100vh;display:flex;align-items:center;
-   justify-content:center;background:#04080f;color:#e8f1fd;
-   font:15px/1.6 "Segoe UI",system-ui,sans-serif;padding:24px}}
- div{{max-width:420px;text-align:center}}
- h1{{font-size:15px;letter-spacing:.2em;text-transform:uppercase;
-   font-weight:600;color:{farbe};margin:0 0 14px}}
- p{{opacity:.75;margin:0}}
+<style>{stil.blatt_stil()}
+ .mitte{{min-height:100vh;display:flex;align-items:center}}
+ .mitte .glas-flaeche{{width:100%;text-align:center;padding:28px 22px}}
+ .mitte h1{{font-size:21px;margin:0 0 10px}}
+ .mitte p{{margin:0;color:var(--text-2)}}
+ .zeichen{{display:inline-block;margin-bottom:12px}}
 </style>
-<div><h1>{titel}</h1><p>{text}</p></div>""")
+<body class="glas glas-seite"><div class="glas-inhalt mitte">
+<div class="glas-flaeche"><span class="glas-marke {klasse} zeichen">Spotify</span>
+<h1>{escape(titel)}</h1><p>{escape(text)}</p></div></div></body></html>""")
 
 
 async def anstossen(anfrage: web.Request) -> web.Response:

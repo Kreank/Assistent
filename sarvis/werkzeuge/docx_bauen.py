@@ -73,7 +73,7 @@ def _lauf(teil: dict, links: dict) -> str:
         # Blau und unterstrichen: Word malt einen Hyperlink nicht von
         # selbst, es folgt dem Zeichenformat. Ohne das sieht der Link
         # aus wie Fliesstext und niemand klickt.
-        eigenschaften.append('<w:color w:val="2C7BE5"/><w:u w:val="single"/>')
+        eigenschaften.append('<w:color w:val="00788C"/><w:u w:val="single"/>')
     rpr = f"<w:rPr>{''.join(eigenschaften)}</w:rPr>" if eigenschaften else ""
     # xml:space="preserve" -- ohne das frisst Word die Leerzeichen
     # zwischen zwei Laeufen, und aus "ein **fetter** Satz" wird
@@ -101,7 +101,7 @@ def _absatz(teile, links: dict, stil: str = "", liste: int = 0,
 
 def _tabelle(block: dict, links: dict) -> str:
     def zelle(teile, kopf=False):
-        schatten = ('<w:shd w:val="clear" w:color="auto" w:fill="EFEFEF"/>'
+        schatten = ('<w:shd w:val="clear" w:color="auto" w:fill="F2F3F4"/>'
                     if kopf else "")
         inhalt = [dict(t, fett=True) for t in teile] if kopf else teile
         return (f"<w:tc><w:tcPr>{schatten}</w:tcPr>"
@@ -112,8 +112,14 @@ def _tabelle(block: dict, links: dict) -> str:
     # Rahmen einzeln: Ein Tabellenstil waere kuerzer, aber "TableGrid"
     # muss dann in styles.xml stehen und heisst in aelteren Fassungen
     # anders. Sechs Zeilen hier gelten ueberall.
+    # Seit dem Glas-Stil (06.12.2026) nur waagerechte Haarlinien, wie die
+    # Tabellen im Blatt und im PDF: Hierarchie über Kopfzeile und Abstand,
+    # nicht über ein Gitter. Senkrechte Linien ausdrücklich "nil", sonst
+    # setzt ein Leser seinen eigenen Standard ein. Reihenfolge wie im
+    # Schema (top, left, bottom, right, insideH, insideV).
     kanten = "".join(
-        f'<w:{k} w:val="single" w:sz="4" w:space="0" w:color="D0D0D0"/>'
+        f'<w:{k} w:val="single" w:sz="4" w:space="0" w:color="DFE2E5"/>'
+        if k in ("top", "bottom", "insideH") else f'<w:{k} w:val="nil"/>'
         for k in ("top", "left", "bottom", "right", "insideH", "insideV"))
     reihen = []
     if block.get("kopf"):
@@ -174,7 +180,7 @@ def _koerper(bloecke, links: dict) -> str:
             aus.append("<w:p/>")
         elif art == "linie":
             aus.append('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" '
-                       'w:sz="6" w:space="1" w:color="C8C8C8"/></w:pBdr>'
+                       'w:sz="6" w:space="1" w:color="DFE2E5"/></w:pBdr>'
                        "</w:pPr></w:p>")
     return "".join(aus)
 
@@ -194,7 +200,7 @@ _RELS = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </Relationships>"""
 
 
-def _stil(kennung, name, groesse, farbe="1A1A1A", fett=False, kursiv=False,
+def _stil(kennung, name, groesse, farbe="15181C", fett=False, kursiv=False,
           abstand=240, schrift="") -> str:
     r = []
     if schrift:
@@ -226,12 +232,12 @@ _STILE = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
           '<w:name w:val="Normal"/><w:qFormat/>'
           '<w:pPr><w:spacing w:after="140" w:line="276" '
           'w:lineRule="auto"/></w:pPr></w:style>'
-          + _stil("Ueberschrift1", "heading 1", 36, "1A1A1A", fett=True,
+          + _stil("Ueberschrift1", "heading 1", 36, "15181C", fett=True,
                   abstand=360)
-          + _stil("Ueberschrift2", "heading 2", 28, "1A1A1A", fett=True)
-          + _stil("Ueberschrift3", "heading 3", 24, "444444", fett=True)
-          + _stil("Zitat", "Quote", 22, "555555", kursiv=True)
-          + _stil("Quelltext", "HTML Code", 20, "222222", abstand=0,
+          + _stil("Ueberschrift2", "heading 2", 28, "15181C", fett=True)
+          + _stil("Ueberschrift3", "heading 3", 24, "4D5560", fett=True)
+          + _stil("Zitat", "Quote", 22, "4D5560", kursiv=True)
+          + _stil("Quelltext", "HTML Code", 20, "15181C", abstand=0,
                   schrift="Consolas")
           + "</w:styles>")
 
