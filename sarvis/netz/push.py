@@ -308,7 +308,8 @@ def alle_senden(nachricht: dict, nur_geraet: str | None = None) -> dict:
     return ergebnis
 
 
-def benachrichtigen(titel: str, text: str, art: str = "meldung") -> None:
+def benachrichtigen(titel: str, text: str, art: str = "meldung",
+                    ziel: str = "") -> None:
     """Von überall aufrufbar, kehrt sofort zurück. Versand im eigenen Faden.
 
     Die Netzanfragen gehen an Google, Mozilla oder Apple -- jede kann
@@ -318,6 +319,10 @@ def benachrichtigen(titel: str, text: str, art: str = "meldung") -> None:
     nachricht = {"titel": str(titel or "Sarvis")[:120],
                  "text": str(text or "")[:400], "art": str(art or "meldung"),
                  "zeit": time.time()}
+    # Wohin ein Antippen fuehrt (seit 06.12.2026, Überblick). Nur ein Pfad
+    # auf dem eigenen Server -- der Service Worker oeffnet nichts anderes.
+    if str(ziel or "").startswith("/") and not str(ziel).startswith("//"):
+        nachricht["ziel"] = str(ziel)[:300]
 
     def los():
         try:

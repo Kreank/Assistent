@@ -313,6 +313,7 @@ heißt nein.** Eine Sperrliste kann nur verbieten, woran man gedacht hat.
 | Browser | `web_lesen`, `web_elemente`, `web_zoom`, `web_downloads` | `web_klicken`, `web_tippen` — Stufe je Element |
 | Finanzen | … `finanzen_dauerauftraege`, `finanzen_vorschau` | `dauerauftrag_anlegen` (Buchen von Hand seit 03.12.2026 aus: Buchungen kommen per Bankabruf) |
 | Archiv (Paperless, seit 03.12.2026) | `archiv_ablegen`, `archiv_suchen`, `archiv_zeigen`, `archiv_fristen` — ablegen fügt nur hinzu; ändern/löschen verweigert Paperless selbst (Nutzer `sarvis`) | — |
+| Überblick (seit 06.12.2026) | `ueberblick_jetzt`, `ueberblick_einstellen` — dazu ein eigener Takt (Mo–Fr 5:00/22:00, Sa+So 8:00/1:00 nachts): Blatt + Web Push, gesprochen erst auf Wunsch; Zeitplan in `/srv/data/sarvis/ueberblick.json` | — |
 | Sicherheit | `system_pruefen`, `waechter_lage` (inkl. Sicherung außer Haus auf dem Dev-PC) | — |
 | Medien | `medien_steuern` | — |
 | Projekte | `projekt_liste` | `projekt_anlegen`, `projekt_oeffnen` |

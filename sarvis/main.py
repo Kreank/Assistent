@@ -1910,6 +1910,10 @@ class Sarvis:
         zugangswache = asyncio.create_task(
             anmeldung.wache(sagen=lambda s: self.von_selbst_sagen(
                 s, mit_gong=False)))
+        # Morgen- und Abend-Ueberblick (06.12.2026): eigener Takt, nur Blatt
+        # und Web Push -- gesprochen wird erst, wenn Sascha danach fragt.
+        from .werkzeuge import ueberblick
+        ueberblick_takt = asyncio.create_task(ueberblick.zeitplan())
         try:
             while True:
                 befehl = await self.schlange.get()
@@ -1991,6 +1995,7 @@ class Sarvis:
             melder.cancel()
             stimme.cancel()
             zugangswache.cancel()
+            ueberblick_takt.cancel()
             self.horcher.stopp()
             # schliessen() gab es, aufgerufen hat es nie jemand -- die
             # Telegram-Verbindung blieb beim Beenden offen stehen.
