@@ -93,3 +93,33 @@ Abweichungen:
 - Bei `kamera_ausloesen`, während die Ansicht schon offen ist, wird ein stehendes Foto verworfen und
   nach dem Countdown neu ausgelöst.
 - `bloecke`: höchstens 80, `text` höchstens 8000 Zeichen; JPEG 85, längste Kante 2048, ohne EXIF.
+
+---
+
+# Nachtrag 21:45 – Handy steuern (Nr. 10) und Mitteilungen (Nr. 8) gebaut
+
+App-Stand: `main`, Commit `0ab6f7a`. Sascha hat Benachrichtigungszugriff und „Systemeinstellungen ändern“ erteilt.
+
+## Nr. 10 Handy steuern
+
+Gebaut nach `AENDERUNG-APP-HANDY-2026-12-06.md`, alle neun Befehle, `kann_handy` + `handy:*`.
+**Am Gerät bestätigt:** „Taschenlampe an“/„aus“ per Zuruf schaltet. **Noch nicht geprüft:** Wecker,
+Nicht stören mit Ende, Lautstärke, Helligkeit, Schnellschalter, Klingeln, Hintergrund-Mitteilung,
+der 30-s-Verfall.
+
+Abweichungen: Offline-Befehle ohne Server sind nicht gebaut. Helligkeit geht nie unter 1 %.
+`klingeln`: `dauer_s` wird auf 5–60 begrenzt.
+
+## Nr. 8 Mitteilungen
+
+Gebaut nach `AENDERUNG-APP-MITTEILUNGEN-2026-12-06.md`. **Am Gerät bestätigt:** Einliefern läuft,
+„Was hab ich verpasst?“ nennt echte Mitteilungen vom Handy. **Noch nicht geprüft:**
+`mitteilung_antworten`, Wichtig-Regel, Nachreichen ohne Netz, die Einstellungsseite mit echten Regeln.
+
+Abweichungen:
+
+- „Ausgenommene Apps“ zeigt nur Apps, die das Handy selbst in 48 h gesehen hat – `je_app` trägt
+  App-Namen, keine Paketnamen. Wunsch: `je_app` zusätzlich mit Paketnamen.
+- Entprellen: ein Bündel 2 s nach der ERSTEN Änderung (nicht nach der letzten), damit Dauerfeuer
+  nichts aufhält.
+- Aufgefallen: Eine Screenshot-Mitteilung kam durch. Falls unerwünscht, bitte Paket/Kategorie nennen.
