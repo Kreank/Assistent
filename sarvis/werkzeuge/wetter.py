@@ -46,6 +46,7 @@ WAS AN ZUGAENGEN NOETIG IST
 Nichts. Deshalb werden diese Werkzeuge auch immer gebaut und nicht wie
 Musik oder Google an einen Schluessel gehaengt.
 """
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -190,6 +191,27 @@ def _ort(args: dict) -> tuple[float, float, str, dict | None]:
                 f"Der Wetterdienst misst nur hier — für weiter weg habe "
                 f"ich keine Daten."}], "is_error": True}
     return gefunden[0], gefunden[1], gefunden[2], None
+
+
+async def _ort_hier(args: dict) -> tuple[float, float, str, dict | None]:
+    """Wie _ort -- nur gilt ohne Ortsangabe zuerst Saschas Standort.
+
+    Seit 06.12.2026 (Etappe 3): Das Handy, mit dem gesprochen wird, schickt
+    auf Nachfrage einen groben Punkt (sarvis/standort.py). Gibt es keinen
+    -- App zu, Standort aus --, bleibt es beim Heimatort wie vorher.
+    """
+    if (args.get("ort") or "").strip() or (
+            args.get("lat") is not None and args.get("lon") is not None):
+        return _ort(args)
+    try:
+        from .. import standort
+        hier = await standort.ort_holen(standort.ORT_FRISCH_S, zweck="wetter")
+    except Exception:
+        hier = None
+    if not hier:
+        return _ort(args)
+    name = await asyncio.to_thread(standort.ortsname, hier["lat"], hier["lon"])
+    return hier["lat"], hier["lon"], name or KOORDINATEN, None
 
 
 def _gross(text: str) -> str:
@@ -523,7 +545,7 @@ def werkzeuge(protokoll, leuchten=None):
         {"type": "object", "properties": dict(ORT_FELDER)},
     )
     async def wetter_jetzt(args):
-        lat, lon, name, fehler = _ort(args)
+        lat, lon, name, fehler = await _ort_hier(args)
         leuchte()
         if fehler:
             return fehler
@@ -599,7 +621,7 @@ def werkzeuge(protokoll, leuchten=None):
         },
     )
     async def wetter_vorhersage(args):
-        lat, lon, name, fehler = _ort(args)
+        lat, lon, name, fehler = await _ort_hier(args)
         leuchte()
         if fehler:
             return fehler
@@ -644,7 +666,7 @@ def werkzeuge(protokoll, leuchten=None):
         {"type": "object", "properties": dict(ORT_FELDER)},
     )
     async def wetter_warnungen(args):
-        lat, lon, name, fehler = _ort(args)
+        lat, lon, name, fehler = await _ort_hier(args)
         leuchte()
         if fehler:
             return fehler
@@ -726,7 +748,7 @@ def werkzeuge(protokoll, leuchten=None):
         {"type": "object", "properties": dict(ORT_FELDER)},
     )
     async def regen_bald(args):
-        lat, lon, name, fehler = _ort(args)
+        lat, lon, name, fehler = await _ort_hier(args)
         leuchte()
         if fehler:
             return fehler
@@ -858,7 +880,7 @@ def werkzeuge(protokoll, leuchten=None):
         gebiet = ""
 
         if region is None:
-            lat, lon, name, fehler = _ort(args)
+            lat, lon, name, fehler = await _ort_hier(args)
             if fehler:
                 return fehler
             # Das Bundesland kommt aus der Warnabfrage. Das ist kein

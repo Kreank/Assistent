@@ -1209,6 +1209,26 @@ WERKZEUG_STUFEN = {
     "archiv_zeigen":      "still",
     "archiv_fristen":     "still",
     "anrufe_zeigen":      "still",
+    # Standort (06.12.2026, Etappe 3): Ort lesen, suchen, rechnen ist Lesen.
+    # Eigene Orte und Ortserinnerungen anlegen/loeschen laeuft still wie
+    # merken, timer_stellen und timer_abbrechen -- es ist lokal und sichtbar.
+    # Einen eigenen Ort vergessen fragt (wie vergessen).
+    "wo_bin_ich":              "still",
+    "in_der_naehe":            "still",
+    "fahrzeit":                "still",
+    "wann_los":                "still",
+    "ort_merken":              "still",
+    "orte_zeigen":             "still",
+    "ort_vergessen":           "fragen",
+    "ortserinnerung_anlegen":  "still",
+    "ortserinnerung_loeschen": "still",
+    # Kamera (06.12.2026, Etappe 4): ansehen ist Lesen. Ablegen speichert ein
+    # Foto DAUERHAFT (Archiv oder Objekt) -- immer mit Rueckfrage in Klartext.
+    "kamera_ansehen":          "still",
+    "uebersetzung_einblenden": "still",
+    "typenschild_blatt":       "still",
+    "foto_ablegen":            "fragen",
+    "geraete_am_objekt":       "still",
     # Werkraum (25.11.2026): Sarvis gibt nur Auftraege und Text hinein und
     # bekommt Daten zurueck; gebaut wird in einer abgesperrten Box ohne
     # Zugang zu Server, Mails und Schluesseln. Dateien gehen nur, wenn sie
@@ -1583,6 +1603,8 @@ FREIGABE_NIE = {
 # Wie eine laufende Freigabe genannt wird -- vorgelesen und in der
 # Anzeige. "datei lesen" waere richtig, klingt aber nach Fehlermeldung.
 FREIGABE_NAMEN = {
+    "foto_ablegen": "Fotos ablegen",
+    "ort_vergessen": "eigene Orte löschen",
     "objekt_loeschen": "aufgenommene Häuser und Wohnungen löschen",
     "raum_loeschen": "aufgenommene Räume löschen",
     "datei_lesen": "Dateien lesen",

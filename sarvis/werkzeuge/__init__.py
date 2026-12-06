@@ -115,6 +115,12 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
         # Fristen. Nur ansehen + hinzufuegen, nichts aendern/loeschen.
         from . import archiv
         alle += archiv.werkzeuge(protokoll, leuchten)
+    # Standort und Kamera (06.12.2026, Fahrplan Etappen 3 und 4).
+    from . import kamera as kamera_werkzeuge, standort as standort_werkzeuge
+    from .. import standort as standort_kern
+    standort_kern.einrichten(sagen=sagen, melden=melden)
+    alle += standort_werkzeuge.werkzeuge(protokoll, leuchten)
+    alle += kamera_werkzeuge.werkzeuge(protokoll, leuchten)
     # Anrufbeantworter (05.12.2026): nur die Notizen lesen.
     from . import telefon as telefon_werkzeuge
     alle += telefon_werkzeuge.werkzeuge(protokoll, leuchten)
@@ -168,9 +174,13 @@ def zustand_zeile(wecker) -> str:
     jedem Zuruf. Erinnerung kann truegen, besonders nach einem Abbruch;
     eine Zustandszeile kann es nicht.
     """
+    # Ein frisches Foto aus der Handykamera (06.12.2026) -- sonst wuesste
+    # Sarvis bei "was ist das?" nicht, dass es eines gibt.
+    from .. import kamera
+    foto = kamera.zeile()
     offen = wecker.alle()
     if not offen:
-        return ""
+        return foto
     from datetime import datetime, timedelta
     jetzt = datetime.now()
     teile = []
@@ -187,7 +197,7 @@ def zustand_zeile(wecker) -> str:
             + (f" ({t['was']})" if t["was"] else "")
             + f" um {faellig}"
         )
-    return "[Läuft gerade: " + "; ".join(teile) + "]"
+    return "[Läuft gerade: " + "; ".join(teile) + "]" + (" " + foto if foto else "")
 
 
 def voller_name(kurz: str) -> str:
