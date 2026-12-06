@@ -1035,6 +1035,12 @@ class Endpunkt:
             if self.faden_an is not None:
                 await self.faden_an(art, m, o.name)
 
+        elif art == "dolmetscher":
+            # Live-Dolmetscher (06.12.2026): Knopf "aus", Start aus der App,
+            # getippter Satz. Siehe sarvis/dolmetscher.py.
+            from .. import dolmetscher
+            await dolmetscher.kern.vom_draht(m, o.name)
+
         elif art == "auto":
             # Die Oberflaeche sagt, ob sie gerade im Auto steckt.
             #

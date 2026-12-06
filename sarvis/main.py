@@ -32,6 +32,7 @@ from .freigabe import Freigaben, ort as freigabe_ort  # noqa: E402
 from .hirn import Hirn  # noqa: E402
 from .mund import Mund, Satzsammler, taste_aussprechen, tageszeit  # noqa: E402
 from .ohren import Ohren  # noqa: E402
+from . import dolmetscher  # noqa: E402
 # Seit die Horch-Schleife ihre Bloecke aus einer Quelle bezieht statt
 # direkt von PortAudio, braucht dieses Modul kein Audiogeraet mehr --
 # es laesst sich auch headless importieren. klang.dauerhorch()
@@ -193,6 +194,16 @@ class Sarvis:
         self.horcher = Horcher(self.ohren, self._geweckt,
                                anzeige=anzeige_modul.aktuelle(),
                                horch=self.horch)
+        # Live-Dolmetscher (06.12.2026, Etappe 9). Laeuft der Modus, gehen
+        # Aufnahmen, Dauerstrom und getippte Zeilen an ihm vorbei an den
+        # Kopf -- siehe sarvis/dolmetscher.py.
+        dolmetscher.kern.einrichten(
+            ohren=self.ohren, mund=self.mund,
+            lautsprecher=lambda: self.lautsprecher, horcher=self.horcher,
+            eintragen=lambda text: self._eintragen("sarvis", "meldung", text,
+                                                   geraet=""),
+            beschaeftigt=lambda: self.arbeitet, zielen=self._antwort_an)
+        self.horcher.umleitung = dolmetscher.kern.aus_horcher
         # Was in DIESEM Zug schon abgelehnt -- und was schon erlaubt
         # wurde. Beides gilt nur fuer den einen Zug. Siehe nachfragen().
         self._abgelehnt: dict = {}
@@ -570,6 +581,8 @@ class Sarvis:
     async def _oberflaeche_da(self, geraet: str) -> None:
         """Eine Oberflaeche ist neu verbunden: Sie braucht die Fadenliste."""
         self._faeden_melden()
+        # Laeuft gerade der Dolmetscher, soll die App ihn wieder zeigen.
+        dolmetscher.kern.zustand_senden(geraet)
 
     # --- Aus fremden Faeden -------------------------------------------------
 
@@ -1634,6 +1647,9 @@ class Sarvis:
         fuers Reinreden -- wer tippt, waehrend Sarvis redet, unterbricht
         ihn, so wie wenn er dazwischenspraeche.
         """
+        # Dolmetscher an: getippt heisst uebersetzen, nicht fragen.
+        if dolmetscher.kern.text(text, geraet):
+            return
         print(f"\n  Du ({geraet}): {text}")
         self._antwort_an(geraet)
         self.anzeige.untertitel("du", text)
@@ -1792,6 +1808,9 @@ class Sarvis:
         sek = len(proben) / config.ABTASTRATE
         if sek < config.MIN_AUFNAHME_SEK:
             return          # versehentlich getippt
+        # Dolmetscher an: die Aufnahme gehoert ihm, nicht dem Kopf.
+        if dolmetscher.kern.aufnahme(proben, geraet):
+            return
 
         # Wie laut war das ueberhaupt? Ohne diese Zeile sieht man bei
         # einer stummen Aufnahme nur "Whisper 0.10s" und ein leeres

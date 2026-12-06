@@ -59,6 +59,7 @@ Bisher gibt es eine:
 | `kann_geofence` | „Ich überwache Ortserinnerungen" (ebenda) |
 | `kann_kamera` | „Ich löse auf `kamera_ausloesen` aus" (`AENDERUNG-APP-KAMERA-2026-12-06.md`) |
 | `kann_handy` | „Ich führe `handy_befehl` aus" — dazu je Befehl, den die App wirklich kann, ein Eintrag `handy:<befehl>` (z. B. `handy:taschenlampe`, `handy:wecker`); nur gemeldete Befehle werden geschickt (seit 06.12.2026, `AENDERUNG-APP-HANDY-2026-12-06.md`) |
+| `kann_dolmetscher` | „Ich zeige die Dolmetsch-Ansicht" (geteilter Bildschirm) — seit 06.12.2026, `AENDERUNG-APP-DOLMETSCHER-2026-12-06.md` |
 
 `kann_rechner` meldet **eine Weboberfläche nicht** — ein Browser darf
 keine Programme starten, und das soll so bleiben. Eine native App meldet
@@ -152,6 +153,8 @@ Art dazu, lange bevor alle drei Oberflächen sie kennen. `radio` und
 | `verschieben` | `an` | dito |
 | `eintrag` | `faden`, `id`, `zeit`, `wer`, `sorte`, `text`, `daten`, `geraet` | ein Eintrag im Gesprächsverlauf, neu oder geändert (seit 11.11.2026) |
 | `faeden` | `aktiv`, `liste`, `wechselt`, `papierkorb` | welche Gesprächsfäden es gibt und welcher gilt (seit 11.11.2026; `papierkorb` seit 14.11.2026) |
+| `dolmetscher` | `zustand` (`an`/`aus`), bei `an`: `paar`, `namen`, `stimme`, `rtl`, `hinweis`, …; bei `aus`: `grund`, `saetze` | Live-Dolmetscher an/aus (seit 06.12.2026, `AENDERUNG-APP-DOLMETSCHER-2026-12-06.md`) |
+| `dolmetscher_satz` | `nummer`, `stufe` (`erkannt`/`uebersetzt`/`fehler`), `von`, `nach`, `richtung`, `original`, `uebersetzung`, `ton` | ein gedolmetschter Satz (ebenda) |
 
 <!-- /draht:herein -->
 
@@ -501,6 +504,7 @@ gerade **alles** fertig geworden ist.
 | `faden_wiederherstellen` | `faden` | aus dem Papierkorb zurückholen |
 | `papierkorb_leeren` | `faden` (optional) | endgültig löschen: mit `faden` nur dieses, ohne alles im Papierkorb |
 | `formular_antwort` | `eintrag`, `antworten` | ein ausgefülltes Formular abschicken (seit 13.11.2026) |
+| `dolmetscher` | `tun` (`aus`/`an`/`text`), `sprache`, `text` | Dolmetscher: Beenden-Knopf, Start aus der App, getippter Satz (seit 06.12.2026). Läuft der Modus, gehen `sprache`, `strom` und `zuruf` an den Dolmetscher statt an den Kopf |
 
 <!-- /draht:hinaus -->
 
