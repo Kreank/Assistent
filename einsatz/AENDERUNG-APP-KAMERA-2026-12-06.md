@@ -1,6 +1,6 @@
 # Änderung Server → App: Kamera mit Verstand – 06.12.2026
 
-**Stand: Server LIVE seit 06.12.2026, 19:5x (zusammengeführt und neu gestartet).**
+**Stand: Server LIVE seit 06.12.2026, 19:43 (zusammengeführt und neu gestartet).**
 
 **Stand: Server gebaut und getestet (Branch `etappe-sehen`), noch NICHT live.** Sobald der
 Server eingespielt ist, kommt hier ein Nachtrag. Fahrplan: Etappe 4 in
