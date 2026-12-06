@@ -1,5 +1,7 @@
 # Änderung Server → App: Handy steuern – 06.12.2026
 
+**Stand: Server LIVE seit 06.12.2026, 19:53.**
+
 **Stand: Server gebaut und getestet (Branch `etappe-handy`), noch NICHT live.** Sobald der
 Server eingespielt ist, kommt hier ein Nachtrag. Fahrplan: Etappe 7 in
 `FAHRPLAN-FUNKTIONEN-2026-12-06.md`. Server-Teil: `sarvis/werkzeuge/handy_steuern.py`,

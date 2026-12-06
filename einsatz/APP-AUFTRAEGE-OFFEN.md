@@ -15,6 +15,6 @@ Draht-Nachrichten. Erledigtes bitte hier abhaken (oder in einer ANTWORT-Datei me
 | 7 | Portfolio-Bilder ohne Privates | `AENDERUNG-PORTFOLIO-BILDER-2026-12-06.md` | – |
 | 8 | Benachrichtigungen lesen/beantworten (NotificationListener, so gebaut, dass später die Musiksteuerung dazukommt) | `AENDERUNG-APP-MITTEILUNGEN-…` | in Arbeit |
 | 9 | Kontakte, Anrufen, SMS, Geburtstage | `AENDERUNG-APP-KONTAKTE-…` | in Arbeit |
-| 10 | Handy steuern (Wecker, Taschenlampe, Nicht stören, Lautstärke) | `AENDERUNG-APP-HANDY-…` | in Arbeit |
+| 10 | Handy steuern (Wecker, Taschenlampe, Nicht stören, Lautstärke) | `AENDERUNG-APP-HANDY-2026-12-06.md` | live |
 
 Danach laut `FAHRPLAN-FUNKTIONEN-2026-12-06.md`: Musik am Handy, Dolmetscher, Fotos, Gesundheit (Health Connect).
