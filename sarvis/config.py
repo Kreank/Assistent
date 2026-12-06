@@ -1223,6 +1223,11 @@ WERKZEUG_STUFEN = {
     "anrufen":            "fragen",
     "sms_senden":         "fragen",
     "kontakte_loeschen":  "fragen",
+    # Gesundheit (06.12.2026, Etappe 11): Lesen der eigenen Werte und die
+    # eigenen Schalter laufen still; alles Loeschen fragt (wie vergessen).
+    "gesundheit":            "still",
+    "gesundheit_einstellen": "still",
+    "gesundheit_vergessen":  "fragen",
     # Ueberblick (06.12.2026): zeigt nur, was ohnehin still lesbar ist;
     # der Zeitplan ist Saschas eigene Einstellung und jederzeit umkehrbar.
     "ueberblick_jetzt":   "still",
@@ -1611,6 +1616,7 @@ FREIGABE_NIE = {
     # halbe Stunde nicht mehr fragen" -- ein wiederverwendetes Ja waere ein
     # zweiter Anruf.
     "anrufen", "sms_senden", "kontakte_loeschen",
+    "gesundheit_vergessen",
     # Eine Erlaubnis darf sich nicht selbst per Freigabe erteilen.
     "aufgabe_erlauben",
     "outlook_mail_senden", "outlook_mail_verschieben", "outlook_termin_loeschen",
@@ -1668,6 +1674,7 @@ FREIGABE_NAMEN = {
     "anrufen": "Anrufe starten",
     "sms_senden": "SMS senden",
     "kontakte_loeschen": "die Kontakt-Kopie löschen",
+    "gesundheit_vergessen": "die Gesundheitsdaten löschen",
     # Anlegen bleibt freigebbar: "trag mir meine Dauerauftraege ein" ist
     # ein echter Massenfall, und angelegt ist noch nicht gebucht.
     "dauerauftrag_anlegen": "Daueraufträge anlegen",

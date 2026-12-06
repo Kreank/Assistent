@@ -717,6 +717,11 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
                 + (" – samt den gemerkten Spitznamen" if e.get("spitznamen") else "")
                 + "? Auf dem Handy bleiben sie.")
 
+    if werkzeug == "gesundheit_vergessen":
+        return ("Soll ich alle deine Gesundheitsdaten auf dem Server löschen – Schlaf, "
+                "Schritte, Puls und Gewicht? Auf dem Handy und in Samsung Health bleiben sie, "
+                "der Abgleich wird ausgeschaltet.")
+
     # Auffangfall: Kein Werkzeugname und keine Feldnamen -- die sagen
     # Sascha nichts ("Soll ich finanzen_buchen ausführen, mit konto_id 2?").
     # Taetigkeit in seinen Worten plus die Klartext-Werte. Nummern und
