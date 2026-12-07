@@ -240,6 +240,12 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
                         pass
                 if sagen:
                     await sagen(satz)
+                if z == "wartet":
+                    # Dialog: Sascha antwortet (hier oder im Werkraum), der
+                    # Werkmeister macht weiter -- also weiter zusehen, bis er
+                    # fertig ist oder wieder fragt.
+                    beginn = time.monotonic()
+                    continue
                 return
         except asyncio.CancelledError:
             pass
