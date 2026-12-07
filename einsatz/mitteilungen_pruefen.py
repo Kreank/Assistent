@@ -226,6 +226,37 @@ async def main():
     h = rueckfrage.hindernis("mitteilung_beantworten", {"an": "Mama", "text": "Ja"})
     pruef("Danach: Hindernis vor der Rückfrage", h and "nicht mehr da" in h, str(h))
 
+    # 07.12.2026: WhatsApp-Schluessel mit Zeilenende im Tag muss UNVERAENDERT zurueck
+    handy_antwort.clear()
+    handy_antwort["ergebnis"] = "gesendet"
+    roh_schl = "0|com.whatsapp|1|92k8l4nvGLQ=\n|10383"
+    # Altbestand mit geglaettetem Schluessel zieht um statt doppelt zu liegen
+    with mt._sperre:
+        d = mt._laden()
+        d["eintraege"]["Testhandy|0|com.whatsapp|1|92k8l4nvGLQ= |10383"] = {
+            "geraet": "Testhandy", "schluessel": "0|com.whatsapp|1|92k8l4nvGLQ= |10383",
+            "app": "com.whatsapp", "app_name": "WhatsApp", "titel": "Diensthandy", "text": "alt",
+            "unterhaltung": "Diensthandy", "gruppe": False, "kann_antworten": True,
+            "zeit": time.time() - 60, "eingang": time.time() - 60, "weg": {"zeit": 1, "grund": "weg"},
+            "nachrichten": [{"von": "Diensthandy", "text": "Sarvis bitte antworte", "zeit": time.time() - 60}]}
+        mt._schreiben("mitteilungen.json", d)
+    mt.einliefern("Testhandy", [m(roh_schl, "com.whatsapp", "WhatsApp", "Diensthandy",
+                                  text="Neuer test", kann_antworten=True, unterhaltung="Diensthandy")])
+    empfangen.clear()
+    r = await W["mitteilung_beantworten"]({"an": "Diensthandy", "text": "Test erfolgreich"})
+    raus = [d for d in empfangen if d.get("art") == "mitteilung_antworten"]
+    pruef("Schlüssel mit Zeilenende geht unverändert ans Handy zurück",
+          raus and raus[-1]["schluessel"] == roh_schl and "Gesendet" in text(r),
+          repr(raus[-1]["schluessel"]) if raus else text(r))
+    with mt._sperre:
+        ks = [k for k in mt._laden()["eintraege"] if "92k8" in k]
+    pruef("Altbestand umgezogen: genau ein Eintrag, alte Nachricht dabei", len(ks) == 1
+          and ks[0].endswith("=\n|10383") and "Sarvis bitte antworte" in str(mt._laden()["eintraege"][ks[0]]),
+          repr(ks))
+    mt.einliefern("Testhandy", [], entfernt=[{"schluessel": roh_schl, "grund": "weg"}])
+    pruef("… und „entfernt“ mit demselben Schlüssel trifft ihn",
+          mt.ziel_finden("Diensthandy")[0] is None)
+
     handy_antwort.clear()
     handy_antwort["ergebnis"] = "aus"
     r = await W["mitteilung_beantworten"]({"an": "Paul", "text": "Gern"})

@@ -230,6 +230,19 @@ def _text(x, n: int = MAX_TEXT) -> str:
     return " ".join(str(x or "").split())[:n]
 
 
+def _schluessel(x) -> str:
+    """Der Android-Schluessel einer Mitteilung -- UNVERAENDERT (07.12.2026).
+
+    Er geht beim Antworten genau so ans Handy zurueck, und das sucht die
+    Mitteilung damit. WhatsApp-Schluessel tragen ein Zeilenende im Tag
+    ("…6KY=\n|10383"); _text() machte daraus ein Leerzeichen, das Handy fand
+    die Mitteilung nicht mehr und meldete "weg". Deshalb nichts glaetten,
+    nichts kuerzen: zu lang oder leer heisst verwerfen.
+    """
+    s = str(x or "")
+    return s if s.strip() and len(s) <= 500 else ""
+
+
 def _zeit(x, jetzt: float) -> float:
     try:
         z = float(x)
@@ -295,7 +308,7 @@ def einliefern(geraet: str, buendel: list, entfernt: list | None = None,
         for m in (buendel or [])[:MAX_BUENDEL]:
             if not isinstance(m, dict):
                 continue
-            schluessel = _text(m.get("schluessel"), 300)
+            schluessel = _schluessel(m.get("schluessel"))
             if not schluessel:
                 continue
             if _system(m):
@@ -339,6 +352,11 @@ def einliefern(geraet: str, buendel: list, entfernt: list | None = None,
             k = f"{geraet}|{schluessel}"
             gesehen.add(k)
             vorher = d["eintraege"].get(k)
+            if vorher is None:
+                # Uebergang 07.12.2026: frueher geglaetteter Schluessel -> umziehen
+                alt_k = f"{geraet}|{_text(schluessel, 300)}"
+                if alt_k != k and alt_k in d["eintraege"]:
+                    vorher = d["eintraege"].pop(alt_k)
             if vorher:
                 bekannt = {(n.get("von"), n.get("text"), round(n.get("zeit", 0))) for n in vorher.get("nachrichten") or []}
                 frische = [n for n in nachrichten if (n["von"], n["text"], round(n["zeit"])) not in bekannt]
@@ -371,7 +389,7 @@ def einliefern(geraet: str, buendel: list, entfernt: list | None = None,
                     meldungen.append(_meldung(e_neu, n, treffer))
                     break
         for x in entfernt or []:
-            s = _text(x.get("schluessel") if isinstance(x, dict) else x, 300)
+            s = _schluessel(x.get("schluessel") if isinstance(x, dict) else x)
             e = d["eintraege"].get(f"{geraet}|{s}")
             if e and not e.get("weg"):
                 e["weg"] = {"zeit": jetzt, "grund": _text(x.get("grund") if isinstance(x, dict) else "", 30) or "weg"}
@@ -627,7 +645,9 @@ async def antworten(an: str, text: str, app: str = "",
     if ergebnis == "weg":
         _vermerken(e, None, "weg")
         return False, (f"Die Mitteilung von {name} ist auf dem Handy inzwischen weg – "
-                       f"die Antwort ist nicht rausgegangen. Schreib bitte direkt in {wo}.")
+                       f"die Antwort ist nicht rausgegangen. Schreib bitte direkt in {wo}. "
+                       "(Das Handy hat sie nicht mehr gefunden. Keinen Grund raten und Sascha "
+                       "nichts vorwerfen; sagt er, sie ist noch da, ist es ein Fehler.)")
     if ergebnis == "aus":
         return False, "Antworten über Sarvis ist in der App ausgeschaltet – nichts gesendet."
     if inhalt is None:
