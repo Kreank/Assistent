@@ -198,3 +198,89 @@ messen wir, wie gut Sarvis seine Schrift liest.
 
 Wie gewohnt als `einsatz/ANTWORT-APP-HANDSCHRIFT-<datum>.md` auf Branch `server`, mit Abweichungen
 und dem, was am Gerät geprüft ist.
+
+## Stand
+
+**Server LIVE seit 07.12.2026 abends**, Stufe 1 komplett, von Stufe 2 serverseitig: Weiterschreiben,
+Skizzen als Bildausschnitt, `nachricht`, `frage`, `gesprochen`. Die eigene Web-App des Servers kann
+es schon (Stift-Knopf in der Eingabeleiste, Knopf „Handschrift“ in der Ablage, Karte, „Original“,
+„Weiterschreiben“) und kann als Vorbild dienen.
+
+Prüfungen:
+- `einsatz/handschrift_pruefen.py` 88/88. Darin echtes Lesen von 6 Testseiten und echtes Ausführen
+  gegen Google Kalender, Google Aufgaben und Sarvis' Erinnerungen. Die Testeinträge hießen „Prüfung
+  Handschrift (kann weg)“ und sind wieder gelöscht. Verschickt wurde nichts.
+- `einsatz/handschrift_web_probe.py` 24/24 im Chrome, ohne JavaScript-Fehler.
+- Bestehende Prüfungen bleiben grün: `ablage_pruefen.py` 113/113, `ablage_mehrere_pruefen.py` 17/17,
+  `ablage_web_probe.py` 20/20, `rueckfragen_pruefen.py` ohne unlesbare Rückfrage.
+
+**Lesequalität an Testseiten – ehrlich: das ist KEINE echte Handschrift.** Die Seiten sind aus
+Handschrift-Schriften gebaut (Caveat, Indie Flower, Reenie Beanie, Kalam), jedes Zeichen leicht
+gedreht und versetzt, Tabelle und Kästchen mit zittrigen Strichen gemalt
+(`einsatz/handschrift_testseiten.py`). Gemessen an 4 Seiten mit Liste, Tabelle, „Do 14 Uhr Zahnarzt“
+und „morgen Milch“ (liniert, blanko, kariert und eine lange Seite):
+- Die Tabelle kam 4 von 4 Mal als Markdown-Tabelle mit 3 Zeilen × 3 Spalten.
+- Die Kästchen kamen 4 von 4 Mal richtig heraus, das angekreuzte als `[x]`.
+- Der Termin hatte 4 von 4 Mal das richtige Datum, bezogen auf `erstellt`. Auch bei einem Blatt
+  vom 01.12. wurde daraus Do 03.12.
+- Die Erinnerung „morgen“ hatte 4 von 4 Mal das richtige Datum.
+- Die Einkaufsliste wurde nie in Einzelaufgaben zerlegt.
+- Seite mit „Auto“ oben: Der Ordner kam vom Blatt, dazu Frage, Nachrichtenentwurf, Skizze und
+  „Fr 9:30 TÜV“ als Termin. Alles wurde erkannt.
+- Dauer: 5–22 s je Seite (lange Seite 20 s).
+
+Wie gut Sarvis **Saschas** Schrift liest, wissen wir erst mit seinen echten Seiten.
+
+### Abweichungen und Ergänzungen zum Vertrag oben – bitte so bauen
+
+1. **Größe:** Vor dem Server steht Caddy und lässt je Anfrage höchstens **8 MB** durch.
+   - Mit base64 und Strichen heißt das: das PNG praktisch bis etwa 5,5 MB.
+   - Eine beschriebene Seite hat 0,1–0,8 MB, das reicht also.
+   - Darüber antwortet Caddy selbst mit `413`, ohne JSON. Bitte wie `413` behandeln.
+2. **Neu: `GET /handschrift?offen=1`** liefert `{"eintraege": [<Stand>, …]}`. Das sind alle Karten
+   der letzten 3 Tage, die noch nicht ausgeführt sind. Gut nach dem App-Start.
+3. **Stand-Antwort:** Sie hat zusätzlich `seite` (1 = erste Seite der Notiz). `ergebnisse` gibt es
+   erst nach dem Ausführen.
+4. **409:**
+   - Auch, solange noch gelesen wird (`{"fehler": "Sarvis liest die Seite noch."}`, ohne
+     `ergebnisse`).
+   - Bei `fehler` und bei einer reinen Notiz ohne Vorschläge bitte „OK“ als `{"ja": []}` schicken.
+     Dann schließt die Karte auch auf den anderen Geräten (`ausgefuehrt` mit leeren `ergebnisse`).
+5. **Was ein Vorschlag wird:**
+   - Eine Einkaufs- oder Packliste mit Kästchen wird **nicht** in Einzelaufgaben zerlegt. Sie bleibt
+     Liste in der Notiz und lässt sich dort abhaken. Einzelne To-do-Zeilen werden Aufgaben.
+   - Ein Termin ohne Uhrzeit wird eine Erinnerung um 9:00. Eine Erinnerung ohne Uhrzeit kommt
+     ebenfalls um 9:00, wie per Sprache.
+6. **Erinnerung:** Das ist Sarvis' eigene Erinnerung, dieselbe wie bei „erinnere mich …“ per
+   Sprache. Sie steht in der App unter „Geplant“. Ein Handy-Wecker wird nicht gestellt.
+7. **Frage und Nachricht:**
+   - Eine Frage wird beantwortet, und die Antwort steht als Zitatzeile `> **Sarvis:** …` direkt
+     unter der Frage.
+   - Eine Nachricht wird nur als Entwurf `> **Entwurf an Mama** (nicht verschickt): …` ans Ende der
+     Notiz geschrieben.
+8. **Ordner:**
+   - Ein Ordnername auf dem Blatt gilt nur, wenn es den Ordner schon gibt: „Auto“ wird zu
+     Privat/Auto. Sonst sortiert Sarvis selbst ein.
+   - Ein `ordner` aus der Anfrage, der nicht geht (z. B. ein neuer Hauptordner), führt nicht zu
+     `400`. Sarvis sortiert dann selbst ein.
+9. **`notiz` (Weiterschreiben):** Gibt es die Notiz nicht mehr oder liegt sie im Papierkorb, entsteht
+   eine neue Notiz. Ein Fehler kommt nicht, das Blatt geht nicht verloren.
+10. **Die Notiz entsteht sofort** beim Abschicken. Bis zum Lesen steht ein Platzhaltertext darin.
+    Kann Sarvis die Seite nicht lesen, steht dort stattdessen ein Hinweis aufs Original.
+11. **`striche`** werden neben dem Original gespeichert, beim Lesen aber noch nicht benutzt. Das
+    Bild reicht bisher. Bitte trotzdem mitschicken.
+12. **Skizzen:** `![Skizze: Beschreibung](sarvis-bild:<name>)`. Der Ausschnitt ist großzügig und
+    kann eine angrenzende Schriftzeile mit enthalten.
+
+### Offen
+
+- Echte Seiten von Sascha lesen und daran nachschärfen (Lesequalität, `==unsicher==`-Quote).
+- `gesprochen` geht ins Lesen ein (als Hilfe, nicht in die Notiz), ist aber noch nicht mit echter
+  Sprache geprüft.
+- Bekannte Namen mit den Kontakten verknüpfen: nicht gebaut. Der Nachrichtenentwurf hat noch keinen
+  Versandweg, mit Absicht.
+- Tabelle → Werkstück auf Zuruf: nicht gebaut.
+- Eine Push-Mitteilung „Notiz gelesen“, wenn die App zu ist: nicht gebaut. Die App holt den Stand
+  über den Draht oder `GET`.
+- Web-Schreibblatt: Bis ein Stift erkannt wurde, malt auch der Finger, und Scrollen mit dem Finger
+  geht auf dem Blatt nicht. Die App macht es nativ richtig.
