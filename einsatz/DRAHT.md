@@ -1345,6 +1345,44 @@ POST /blatt/haken   { "schluessel": "md-<eintrag>", "zeile": 7, "an": true }
   Geräte. Sarvis liest den Stand mit `blatt_lesen`.
 - Mit `X-Sarvis-Schluessel`.
 
+### Handschrift-Notizen (seit 07.12.2026)
+
+Vertrag: `einsatz/AENDERUNG-APP-HANDSCHRIFT-2026-12-07.md` (Abschnitt
+„Stand“ gilt). Logik: `sarvis/handschrift.py`, Wege:
+`sarvis/netz/handschrift.py`, Prüfung: `einsatz/handschrift_pruefen.py`
+(+ `handschrift_web_probe.py`). Alles mit `X-Sarvis-Schluessel`, sonst 401.
+
+```
+POST /handschrift  { "kennung", "bild" (PNG base64), "striche"?, "hintergrund"?,
+                     "erstellt"?, "ordner"?, "notiz"?, "gesprochen"? }
+   → 202 <Stand>  neu · 200 <Stand> dieselbe kennung schon da · 400 · 401 · 413
+GET  /handschrift/<kennung>                → <Stand> · 404
+GET  /handschrift?offen=1                  → { "eintraege": [<Stand>, …] }   (letzte 3 Tage, nicht ausgeführt)
+POST /handschrift/<kennung>/ausfuehren     { "ja": ["v1", …] }
+   → 200 { "ergebnisse": [{ "id", "gut", "text" }] }
+   → 409 { "fehler", "ergebnisse" } schon ausgeführt · 409 { "fehler" } liest noch · 404
+GET  /ablage/handschrift/<schluessel>?seite=1   → image/png (Original) · 404
+GET  /ablage/bild/<name>                        → image/png (Skizze aus `sarvis-bild:<name>`) · 404
+
+<Stand> = { "kennung", "zustand": "liest"|"fertig"|"fehler"|"ausgefuehrt",
+            "notiz": { "schluessel", "titel", "ordner" }, "seite": 1,
+            "vorschlaege": [{ "id", "art", "text", "haken" }],
+            "unsicher": ["…"], "hinweis": "…", "ergebnisse"?: [...] }
+```
+
+**Draht:** `{ "art": "handschrift", …<Stand> }` an alle Oberflächen bei
+`liest` (gleich nach dem Annehmen), `fertig`/`fehler` und `ausgefuehrt`.
+
+- Die Notiz entsteht **sofort** beim Annehmen (Platzhaltertext); nach dem
+  Lesen steht dort der Markdown-Text. `GET /ablage` und `/ablage/oeffnen`
+  tragen bei solchen Notizen `"handschrift": <Seitenzahl>`.
+- `art`: `termin`, `erinnerung`, `aufgabe`, `nachricht`, `frage`. `text` ist
+  fertiger Klartext. `nachricht` hat `haken: false` und wird nie verschickt,
+  nur als Entwurf in die Notiz geschrieben. `frage`: Sarvis schreibt die
+  Antwort als `> **Sarvis:** …` direkt unter die Fragezeile.
+- `==Wort==` = unsicher gelesen. `![…](sarvis-bild:<name>)` = Skizze, laden
+  über `GET /ablage/bild/<name>`.
+
 ## Geplant — Timer und geplante Aufgaben (seit 13.11.2026)
 
 Zwei Sorten Eintrag in einer Liste: `timer` sagt beim Fälligwerden einen

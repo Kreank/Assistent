@@ -12,10 +12,10 @@ gesund: /leben
 
 daten:
   personenbezogen: ja
-  inhalt: "Gesprächsverlauf mit Fäden und Ablage (gespraeche.db), Gedächtnis (Personen, Notizen), Aufträge, Sprachaufnahmen/Stimmen, Google-/Spotify-Zugänge, Web-Push-Abos der Geräte, Kopie der Handy-Kontakte (nur Name, Nummern, Geburtstag; kontakte/, 600) und Spitznamen"
+  inhalt: "Gesprächsverlauf mit Fäden und Ablage (gespraeche.db), Gedächtnis (Personen, Notizen), Aufträge, Sprachaufnahmen/Stimmen, Google-/Spotify-Zugänge, Web-Push-Abos der Geräte, Kopie der Handy-Kontakte (nur Name, Nummern, Geburtstag; kontakte/, 600), Spitznamen und Handschrift-Seiten als PNG (handschrift/, seit 07.12.2026)"
 datenfluss:
   - dienst: Anthropic (Claude)
-    was: "Gesprächsinhalte, Gedächtnisauszüge und Werkzeug-Ergebnisse (inkl. Mails, Termine, Finanzen)"
+    was: "Gesprächsinhalte, Gedächtnisauszüge und Werkzeug-Ergebnisse (inkl. Mails, Termine, Finanzen); Handschrift-Seiten als Bild zum Lesen"
   - dienst: ElevenLabs
     was: "nur wenn config.STIMME_DIENST auf elevenlabs steht — seit 14.11.2026 spricht Sarvis lokal (Pocket TTS), es geht nichts hinaus"
   - dienst: Microsoft (Outlook, OneDrive über Graph)

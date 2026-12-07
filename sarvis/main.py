@@ -1943,6 +1943,13 @@ class Sarvis:
         from . import ablage
         einsortierer_takt = ablage.starten(
             beschaeftigt=lambda: bool(self.arbeitet or self.aufgabe is not None))
+        # Handschrift (07.12.2026): Seiten, die ein Neustart beim Lesen
+        # erwischt hat, werden weitergelesen -- die Notizen gibt es schon.
+        from . import handschrift
+        try:
+            handschrift.weiterlesen()
+        except Exception as e:
+            print(f"  Handschrift: Weiterlesen ging nicht: {type(e).__name__}: {e}")
         try:
             while True:
                 befehl = await self.schlange.get()

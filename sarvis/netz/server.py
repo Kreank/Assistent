@@ -469,6 +469,18 @@ class Endpunkt:
 
         await asyncio.to_thread(begleit_ergaenzen)
 
+        def handschrift_ergaenzen():
+            # Notizen aus Handschrift: Zahl der Originalseiten (07.12.2026).
+            # Fehlt bei allen anderen -- so steht es im Vertrag.
+            from .. import handschrift
+            n = handschrift.seitenzahlen([d["schluessel"] for d in liste
+                                          if d["sorte"] == "notiz"])
+            for d in liste:
+                if d["schluessel"] in n:
+                    d["handschrift"] = n[d["schluessel"]]
+
+        await asyncio.to_thread(handschrift_ergaenzen)
+
         def von_dir():
             try:
                 alle = sorted((d for d in config.EINGANG.glob("*")
@@ -894,11 +906,14 @@ class Endpunkt:
                                "ordner": zeile.get("ordner") or "",
                                "geaendert": zeile["geaendert"]})
         if zeile["sorte"] == "notiz":
+            from .. import handschrift
+            seiten = (await asyncio.to_thread(handschrift.seitenzahlen, [schl])).get(schl)
             return self._json({"sorte": "notiz", "titel": zeile["titel"],
                                "inhalt": zeile["inhalt"],
                                "ordner": zeile.get("ordner") or "",
                                "geaendert": zeile["geaendert"],
-                               "geloescht": zeile.get("geloescht")})
+                               "geloescht": zeile.get("geloescht"),
+                               **({"handschrift": seiten} if seiten else {})})
         if zeile["sorte"] == "werkstueck":
             return self._json({"sorte": "werkstueck", "id": schl[3:],
                                "titel": zeile["titel"], "vorlage": zeile.get("typ") or "",
@@ -1436,6 +1451,10 @@ class Endpunkt:
         # AENDERUNG-APP-FOTOS-2026-12-06.md
         from . import fotos as fotos_wege
         fotos_wege.anmelden(app, self._wer)
+        # Handschrift-Notizen mit dem S-Pen (07.12.2026). Vertrag: einsatz/
+        # AENDERUNG-APP-HANDSCHRIFT-2026-12-07.md
+        from . import handschrift as handschrift_wege
+        handschrift_wege.anmelden(app, self._wer)
         # Die Blaetter -- Berichte, PDFs, Word-Dateien. Ebenfalls ohne
         # Geraeteschluessel, und ebenfalls mit Begruendung: Ein <iframe>
         # und ein Download-Knopf schicken keine eigenen Kopfzeilen.

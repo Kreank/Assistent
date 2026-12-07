@@ -629,6 +629,15 @@ class Anzeige:
         """
         self._senden(art="ablage_geaendert")
 
+    def handschrift(self, stand: dict) -> None:
+        """Stand einer Handschrift-Seite (07.12.2026): liest, fertig, fehler,
+        ausgefuehrt -- an alle Oberflächen, die App erkennt ihre an der
+        kennung. Gleiche Form wie GET /handschrift/<kennung>. Vertrag:
+        einsatz/AENDERUNG-APP-HANDSCHRIFT-2026-12-07.md.
+        """
+        self._senden(art="handschrift", **{k: v for k, v in dict(stand).items()
+                                           if k != "art"})
+
     def geplant(self, eintraege) -> None:
         """Timer und geplante Aufgaben -- immer die ganze Liste (13.11.2026).
 

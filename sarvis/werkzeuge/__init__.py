@@ -20,6 +20,12 @@ from . import (vorschau, auftrag, bericht, dokument, eingang, versand, erinnern,
 
 SERVER = "sarvis"
 
+# Alle gebauten Werkzeuge nach Kurzname (seit 07.12.2026). Fuer Wege, die
+# dieselbe Wirkung wie per Sprache brauchen, aber ohne das Modell: die
+# Handschrift-Karte (sarvis/handschrift.py) traegt Termine, Erinnerungen
+# und Aufgaben genau ueber diese Werkzeuge ein -- ein Weg, nicht zwei.
+GEBAUT: dict = {}
+
 
 class Protokoll:
     """Was in diesem Zug schon wirklich passiert ist.
@@ -179,6 +185,8 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
         alle += pakete.werkzeuge(protokoll, leuchten)
     if config.telegram_bereit():
         alle += telegram.werkzeuge(protokoll, leuchten, ohren=ohren)
+    GEBAUT.clear()
+    GEBAUT.update({w.name: w for w in alle})
     server = create_sdk_mcp_server(name=SERVER, version="1.0.0", tools=alle)
     namen = [f"mcp__{SERVER}__{w.name}" for w in alle]
     return server, namen, wecker, protokoll, werkstatt
