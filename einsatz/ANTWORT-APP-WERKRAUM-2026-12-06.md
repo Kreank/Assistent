@@ -39,7 +39,7 @@ erzwingen geht nur über eine Absprache mit ihm. Teil von Stufe 2.
 | `GET /werkraum/stuecke` | Liste, neueste zuerst | `{"stuecke":[{id,titel,zustand,seit,geaendert}]}` |
 | `GET /werkraum/vorlagen` | Startseite: Sofort-Vorlagen | `{"vorlagen":[{name,titel,…}]}` |
 | `POST /werkraum/neu` | neues Werkstück. Körper `{"auftrag":"…","vorlage":"tabelle","titel":"…"}` – auftrag und/oder vorlage, titel optional | `{"id","titel"}` |
-| `GET /werkraum/stueck/<id>` | ein Werkstück | `{id,titel,zustand,grund,seit,geaendert,laeuft,hat_seite,werk_adresse,verlauf:[{wer,text,zeit}],dateien:[{name,bytes,zeit}]}` |
+| `GET /werkraum/stueck/<id>` | ein Werkstück | `{id,titel,zustand,grund,seit,geaendert,laeuft,hat_seite,werk_adresse,vorlage (seit 07.12.: "whiteboard" usw., "" = frei gebaut),verlauf:[{wer,text,zeit}],dateien:[{name,bytes,zeit}]}` |
 | `POST /werkraum/stueck/<id>/nachricht` | Gespräch: `{"text":"…"}` (erscheint als `wer:"sascha"`) | `{"gut":true}` |
 | `POST /werkraum/stueck/<id>/anhalten` | Werkmeister stoppen | `{"gut":true}` |
 | `POST /werkraum/stueck/<id>/loeschen` | in den Papierkorb (30 Tage) | `{"gut":true}` |

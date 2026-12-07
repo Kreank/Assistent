@@ -498,7 +498,7 @@ class Endpunkt:
     # einsatz/AENDERUNG-WERKRAUM-STOERUNG-2026-12-06.md
 
     _WR_FELDER = ("id", "titel", "zustand", "grund", "seit", "geaendert",
-                  "laeuft", "hat_seite", "werk_adresse")
+                  "laeuft", "hat_seite", "werk_adresse", "vorlage")
 
     @staticmethod
     def _wr_sid(anfrage: web.Request) -> str:
@@ -716,6 +716,16 @@ class Endpunkt:
             return self._json({"fehler": "liegt nicht mehr da"}, 410)
         from . import begleiter
         extra = await asyncio.to_thread(begleiter.auffrischen, schl)
+        # Kennzeichen des Verlaufseintrags mitgeben (07.12.2026): Ein
+        # Ueberblick traegt art/ueberblick/sprechtext, damit die App ihn
+        # auch aus der Ablage heraus vorlesen kann.
+        if zeile.get("eintrag"):
+            e = await asyncio.to_thread(gespraeche.eintrag, zeile["eintrag"])
+            d = (e or {}).get("daten") or {}
+            if d.get("art") == "ueberblick":
+                extra = {**extra, "art": "ueberblick",
+                         "ueberblick": d.get("ueberblick") or "",
+                         "sprechtext": d.get("sprechtext") or ""}
         return self._json({**{k: v for k, v in extra.items() if k != "bytes"},
                            "sorte": zeile["sorte"], "titel": zeile["titel"],
                            "datei": zeile["datei"],

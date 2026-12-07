@@ -413,8 +413,15 @@ class Anzeige:
     def blatt(self, kennung: str, sorte: str = "markdown", titel: str = "",
               adresse: str = "", inhalt: str = "", datei: str = "",
               bytes_: int = 0, sekunden: float = 0.0,
-              extra: dict | None = None) -> None:
+              extra: dict | None = None,
+              merkmale: dict | None = None) -> None:
         """Etwas zum Lesen zeigen -- groesser als eine Kachel.
+
+        merkmale (seit 07.12.2026): Kennzeichen fuer die Oberflaechen,
+        z. B. beim Ueberblick {"art": "ueberblick", "ueberblick": "morgens",
+        "sprechtext": ...}. Sie gehen in den Verlaufseintrag (daten) und in
+        die blatt-Nachricht -- dort ohne "art", denn das ist dort die Art
+        der Nachricht selbst.
 
         extra traegt die Begleitfelder aus netz/begleiter.py (mime,
         seiten, pdf, vorschau, bytes) -- alle optional, fehlende fehlen.
@@ -451,12 +458,14 @@ class Anzeige:
                      datei=str(datei or ""), bytes=groesse,
                      sekunden=round(float(sekunden), 1),
                      mime=zusatz.get("mime"), seiten=zusatz.get("seiten"),
-                     pdf=zusatz.get("pdf"), vorschau=zusatz.get("vorschau"))
+                     pdf=zusatz.get("pdf"), vorschau=zusatz.get("vorschau"),
+                     **{k: v for k, v in (merkmale or {}).items()
+                        if k != "art"})
         _mitschreiben("blatt", {
             "kennung": str(kennung), "sorte": str(sorte or "markdown"),
             "titel": str(titel or ""), "adresse": str(adresse or ""),
             "inhalt": text, "datei": str(datei or ""),
-            "bytes": groesse, **zusatz})
+            "bytes": groesse, **zusatz, **(merkmale or {})})
 
     def formular(self, kennung: str, titel: str, fragen: list,
                  auftrag: int = 0, projekt: str = "",

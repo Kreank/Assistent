@@ -259,6 +259,7 @@ Für die App heißt das nur: **schnell einliefern** (2 s Entprellen). Nichts wei
 
 ```
 GET  /mitteilungen/stand    → { "anzahl": 7, "je_app": {"WhatsApp": 3, "Messages": 2},
+                                "je_paket": [ {"paket": "com.whatsapp", "name": "WhatsApp", "anzahl": 3}, … ],  (seit 07.12.)
                                 "letzte_einlieferung": 1796583168.9, "verfaellt_ab": 1796755968.7,
                                 "halten_stunden": 48, "verworfen_codes": 0, "regeln": 2 }
 POST /mitteilungen/vergessen  {}                       → { "gut": true, "entfernt": 7 }

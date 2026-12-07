@@ -311,6 +311,35 @@ async def main():
     pruef("Nach 49 h alles weg -- auch aus der Datei", u["gesamt"] == 0 and not u["anrufe"]
           and roh["eintraege"] == {}, str(len(roh["eintraege"])))
 
+    # --- Reine Geraetehinweise (07.12.2026: Screenshot kam durch) ------------------------
+    geraet = [m("0|com.samsung.android.app.smartcapture|1", "com.samsung.android.app.smartcapture",
+                "Smart-Aufnahme", "Screenshot gespeichert", text="Tippen zum Ansehen"),
+              m("0|com.samsung.android.forest|1", "com.samsung.android.forest",
+                "Digitales Wohlbefinden", "Bildschirmzeit", text="3 Std heute"),
+              m("0|com.sec.android.app.clockpackage|1", "com.sec.android.app.clockpackage",
+                "Uhr", "Wecker", text="06:30", kategorie="alarm"),
+              m("0|com.whatsapp|1|echt", "com.whatsapp", "WhatsApp", "Tom", text="Bin gleich da")]
+    e = mt.einliefern("Testhandy", geraet)
+    pruef("Screenshot/Wohlbefinden/Wecker verworfen, WhatsApp durch",
+          e["verworfen_system"] == 3 and e["neu"] == 1, str(e))
+    # Altbestand von vor der Regel: liegt schon im Speicher und muss raus
+    with mt._sperre:
+        d = mt._laden()
+        d["eintraege"]["alt-screenshot"] = {"app": "com.samsung.android.app.smartcapture",
+                                            "app_name": "Smart-Aufnahme", "titel": "Screenshot gespeichert",
+                                            "text": "", "kategorie": "", "zeit": time.time(),
+                                            "nachrichten": []}
+        mt._schreiben("mitteilungen.json", d)
+    mt.aufraeumen()
+    roh = json.loads((mt.ORDNER / "mitteilungen.json").read_text())
+    pruef("Alter Screenshot-Hinweis beim Aufräumen entfernt",
+          "alt-screenshot" not in roh["eintraege"] and len(roh["eintraege"]) == 1,
+          str(list(roh["eintraege"])))
+    st = mt.stand()
+    pruef("stand(): je_paket mit Paketname, Name, Anzahl",
+          st["je_paket"] == [{"paket": "com.whatsapp", "name": "WhatsApp", "anzahl": 1}]
+          and st["je_app"] == {"WhatsApp": 1}, str(st.get("je_paket")))
+
     # --- Einmal-Code-Erkennung im Einzelnen -------------------------------------------------
     codes = ["Ihre TAN lautet 123456", "Dein Bestätigungscode: 8812", "G-482913 ist dein Google-Bestätigungscode",
              "Your login code is 99812", "Ihr Anmeldecode: 551 203", "2FA: 334455", "pushTAN 77123412"]

@@ -71,10 +71,17 @@ SYSTEM_PAKETE = {
     "android", "com.android.systemui", "com.android.providers.downloads",
     "com.android.vending", "com.google.android.gms", "com.android.settings",
     "com.samsung.android.lool", "com.miui.securitycenter", "com.android.bluetooth",
+    # Seit 07.12.2026 (am S26 Ultra beobachtet): "Screenshot gespeichert",
+    # Bildschirmaufnahme, Android Auto verbunden, Modi und Routinen,
+    # Digitales Wohlbefinden -- Hinweise des Geraets, keine Nachrichten.
+    "com.samsung.android.app.smartcapture", "com.samsung.android.app.screenrecorder",
+    "com.google.android.projection.gearhead", "com.samsung.android.app.routines",
+    "com.samsung.android.forest", "com.google.android.apps.wellbeing",
 }
 # Android Notification.CATEGORY_* fuer stille Meldungen
 SYSTEM_KATEGORIEN = {"progress", "service", "transport", "sys", "status",
-                     "navigation", "stopwatch", "workout", "location_sharing"}
+                     "navigation", "stopwatch", "workout", "location_sharing",
+                     "alarm"}   # klingelnder Wecker/Routine: nichts "Verpasstes"
 ANRUF_KATEGORIEN = {"missed_call"}
 
 _sperre = threading.RLock()
@@ -165,6 +172,10 @@ def _verfallen(d: dict, jetzt: float | None = None) -> int:
     weg = 0
     for k in list(d["eintraege"]):
         e = d["eintraege"][k]
+        if _system(e):          # Regel nachgeschaerft: Altbestand mit raus
+            del d["eintraege"][k]
+            weg += 1
+            continue
         e["nachrichten"] = [n for n in e.get("nachrichten") or [] if n.get("zeit", 0) >= grenze]
         e["geantwortet"] = [a for a in e.get("geantwortet") or [] if a.get("zeit", 0) >= grenze]
         if _juengste(e) < grenze:
@@ -481,9 +492,18 @@ def stand() -> dict:
     juengste = max((e.get("eingang", 0) for e in eintraege), default=0)
     aelteste = min((_juengste(e) for e in eintraege), default=0)
     je_app: dict[str, int] = {}
+    pakete: dict[str, dict] = {}
     for e in eintraege:
         je_app[e.get("app_name") or e.get("app")] = je_app.get(e.get("app_name") or e.get("app"), 0) + 1
-    return {"anzahl": len(eintraege), "je_app": je_app, "letzte_einlieferung": juengste or None,
+        # Wunsch der App (07.12.2026): Paketname dazu, fuer "Ausgenommene Apps"
+        paket = str(e.get("app") or "")
+        if paket:
+            a = pakete.setdefault(paket, {"paket": paket, "name": e.get("app_name") or paket,
+                                          "anzahl": 0})
+            a["anzahl"] += 1
+    return {"anzahl": len(eintraege), "je_app": je_app,
+            "je_paket": sorted(pakete.values(), key=lambda a: -a["anzahl"]),
+            "letzte_einlieferung": juengste or None,
             "verfaellt_ab": (aelteste + HALTEN_S) if aelteste else None,
             "halten_stunden": HALTEN_S // 3600,
             "verworfen_codes": int(d["verworfen"].get("codes", 0)),

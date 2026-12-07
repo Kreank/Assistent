@@ -951,9 +951,13 @@ async def ausliefern(ue: Ueberblick, buehne: bool = False,
     adresse = blaetter.adresse(kennung)
     groesse = ziel.stat().st_size
     sicht = anzeige_modul.aktuelle()
+    # Kennzeichen fuer die App ("Vorlesen", stille Mitteilung) -- auf
+    # beiden Wegen gleich, auch beim Ueberblick auf Zuruf (07.12.2026).
+    merkmale = {"art": "ueberblick", "ueberblick": ue.art,
+                "sprechtext": ue.sprechtext}
     if buehne:
         sicht.blatt(kennung, sorte="html", titel=ue.titel, adresse=adresse,
-                    bytes_=groesse, extra=extra)
+                    bytes_=groesse, extra=extra, merkmale=merkmale)
     else:
         # Wie leitstand._draht_melden: ein eigener Verlaufseintrag, damit
         # er auch dann dasteht, wenn um 5 Uhr niemand verbunden ist. Die
@@ -962,8 +966,7 @@ async def ausliefern(ue: Ueberblick, buehne: bool = False,
                  "adresse": adresse, "inhalt": "", "datei": "", "bytes": groesse,
                  **{k: v for k, v in extra.items()
                     if k in ("mime", "seiten", "pdf", "vorschau")},
-                 "art": "ueberblick", "ueberblick": ue.art,
-                 "sprechtext": ue.sprechtext}
+                 **merkmale}
         faden = gespraeche.aktiv()
         e = await asyncio.to_thread(gespraeche.eintragen, faden, "sarvis",
                                     "blatt", ue.titel, daten, "")
