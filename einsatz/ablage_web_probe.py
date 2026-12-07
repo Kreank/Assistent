@@ -206,6 +206,37 @@ async def main():
             await c.js("document.querySelector('#ablage .rueck button').click()")
             await asyncio.sleep(0.8)
             pruef("Rueckgaengig stellt wieder her", not ablage.liste(papierkorb=True))
+            # Mehrfachauswahl (07.12.2026)
+            for t in ("Handel", "Forschung"):
+                ablage.notiz_anlegen(t, "x", "Projekte/Vaykor", von="sarvis")
+            await asyncio.sleep(1.2)
+            await c.js("document.querySelector('#ablage button[data-tun=\"auswaehlen\"]').click()")
+            await asyncio.sleep(0.3)
+            pruef("Auswählen: alle drei Einträge mit Kästchen",
+                  await c.js("document.querySelectorAll('#ablage .eintrag.waehlbar').length") == 3)
+            await c.js("const w = document.querySelectorAll('#ablage button[data-waehle]');"
+                       "w[0].click(); document.querySelectorAll('#ablage button[data-waehle]')[1].click()")
+            await asyncio.sleep(0.3)
+            z = await c.js("document.querySelector('#ablage .wahlzahl').textContent")
+            pruef("zwei angetippt -> '2 ausgewählt'", z == "2 ausgewählt", z)
+            await c.bild("6-auswahl")
+            await c.js("document.querySelector('#ablage button[data-tun=\"w-loeschen\"]').click()")
+            await asyncio.sleep(1.0)
+            pruef("Löschen: zwei im Papierkorb, einer bleibt",
+                  len(ablage.liste(papierkorb=True)) == 2
+                  and len(ablage.liste(ordner="Projekte/Vaykor")) == 1)
+            await c.js("document.querySelector('#ablage .rueck button').click()")
+            await asyncio.sleep(1.0)
+            pruef("Rückgängig holt beide zurück", not ablage.liste(papierkorb=True))
+            await c.js("const b = document.querySelector('#ablage .eintrag button.datei');"
+                       "b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))")
+            await asyncio.sleep(0.8)
+            pruef("Lang drücken startet die Auswahl mit diesem Eintrag",
+                  await c.js("document.querySelectorAll('#ablage .eintrag.gewaehlt').length") == 1)
+            await c.js("document.querySelector('#ablage button[data-tun=\"w-fertig\"]').click()")
+            await asyncio.sleep(0.3)
+            pruef("Fertig beendet die Auswahl",
+                  await c.js("document.querySelectorAll('#ablage .eintrag.waehlbar').length") == 0)
             # Server-Dateien
             await c.js("document.getElementById('serverdateien').click()")
             await asyncio.sleep(1.2)

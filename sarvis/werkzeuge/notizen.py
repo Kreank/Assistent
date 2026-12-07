@@ -346,30 +346,85 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
 
     @tool(
         "ablage_loeschen",
-        "Legt einen Eintrag der Ablage (Notiz, Blatt, Bericht, Datei, "
-        "Formular) in den Papierkorb. Dort liegt er noch 30 Tage und lässt "
-        "sich in der App wiederherstellen.",
+        "Legt Einträge der Ablage (Notiz, Blatt, Bericht, Datei, Formular) in "
+        "den Papierkorb. Dort liegen sie noch 30 Tage und lassen sich in der "
+        "App wiederherstellen. Einzeln: nur was. Mehrere auf einmal mit "
+        "alle=true: alle Treffer zu was (im ordner, falls angegeben; ohne was "
+        "der ganze Ordnerinhalt). behalten=N lässt je gleichem Titel die N "
+        "neuesten stehen -- für 'lösch die alten Grundriss-Stände, nur die "
+        "neuesten behalten' (alle=true, was='Grundriss', behalten=1).",
         {"type": "object", "properties": {
-            "was": {"type": "string", "description": "Titel/Stichwort des Eintrags."},
-        }, "required": ["was"]},
+            "was": {"type": "string", "description": "Titel/Stichwort."},
+            "alle": {"type": "boolean", "description": "Alle Treffer statt nur des besten."},
+            "ordner": {"type": "string", "description": "Optional: nur in diesem Ordner (samt Unterordnern)."},
+            "behalten": {"type": "integer", "description": "Je gleichem Titel so viele neueste stehen lassen."},
+        }},
     )
     async def ablage_loeschen(args):
         blinken()
-        treffer = await asyncio.to_thread(kern.finden, args.get("was"), None, "", 3)
-        if not treffer:
-            return _antwort(f"Zu „{args.get('was')}“ finde ich in der Ablage nichts.")
-        d = treffer[0]
         try:
-            await asyncio.to_thread(kern.loeschen, d["schluessel"])
+            weg = await asyncio.to_thread(auswahl_zum_loeschen, args)
         except kern.AblageFehler as f:
             return _antwort(f.text, True)
-        vermerken(f"ablage_loeschen: „{d['titel']}“")
-        return _antwort(f"„{d['titel']}“ liegt im Papierkorb (30 Tage, in der App "
-                        "wiederherstellbar).")
+        if not weg:
+            return _antwort(f"Zu „{args.get('was') or args.get('ordner') or ''}“ finde ich in "
+                            "der Ablage nichts zum Löschen.")
+        kern.stumm(True)
+        fehler = 0
+        try:
+            for d in weg:
+                try:
+                    if d["schluessel"].startswith("ws-"):
+                        from . import werkraum
+                        await werkraum.rufen("POST", f"/api/stueck/{d['schluessel'][3:]}/loeschen",
+                                             {}, zeit=15)
+                    await asyncio.to_thread(kern.loeschen, d["schluessel"])
+                except Exception:
+                    fehler += 1
+        finally:
+            kern.stumm(False)
+        n = len(weg) - fehler
+        vermerken(f"ablage_loeschen: {n} Einträge" if len(weg) > 1 else f"ablage_loeschen: „{weg[0]['titel']}“")
+        if len(weg) == 1 and not fehler:
+            return _antwort(f"„{weg[0]['titel']}“ liegt im Papierkorb (30 Tage, in der App "
+                            "wiederherstellbar).")
+        return _antwort(f"{n} Einträge liegen im Papierkorb (30 Tage, in der App "
+                        "wiederherstellbar)." + (f" {fehler} gingen nicht." if fehler else ""),
+                        bool(fehler and not n))
 
     return [notiz_anlegen, notiz_ergaenzen, ablage_suchen, ablage_zeigen,
             ablage_verschieben, ordner_anlegen, ordner_umbenennen, ordner_loeschen,
             ablage_loeschen]
+
+
+def auswahl_zum_loeschen(args: dict) -> list[dict]:
+    """Was ablage_loeschen treffen würde -- dieselbe Auswahl für die
+    Rückfrage und die Tat. Neueste zuerst."""
+    a = args or {}
+    was = " ".join(str(a.get("was") or "").split())
+    roh = str(a.get("ordner") or "").strip()
+    ordner = kern.ordner_aufloesen(roh) if roh else None
+    if roh and not ordner:
+        raise kern.AblageFehler(f"Einen Ordner „{roh}“ gibt es nicht.")
+    if not a.get("alle"):
+        return kern.finden(was, ordner, "", 1) if was else []
+    if not was and not ordner:
+        raise kern.AblageFehler("Für „alles löschen“ brauche ich ein Stichwort oder einen Ordner.")
+    treffer = kern.liste(ordner, True, False, was, False, "", 500)
+    try:
+        behalten = max(0, int(a.get("behalten") or 0))
+    except (TypeError, ValueError):
+        behalten = 0
+    if behalten:
+        gezaehlt: dict[str, int] = {}
+        rest = []
+        for d in sorted(treffer, key=lambda d: d.get("seit") or 0, reverse=True):
+            k = (d.get("titel") or d.get("datei") or "").casefold()
+            gezaehlt[k] = gezaehlt.get(k, 0) + 1
+            if gezaehlt[k] > behalten:
+                rest.append(d)
+        treffer = rest
+    return treffer
 
 
 def ziel_fuer_rueckfrage(werkzeug: str, eingabe: dict) -> str:
@@ -392,15 +447,28 @@ def ziel_fuer_rueckfrage(werkzeug: str, eingabe: dict) -> str:
                 + (f"{ort(oben)}." if oben else "„Unsortiert“."))
     if werkzeug == "ablage_loeschen":
         was = " ".join(str(e.get("was") or "").split())
-        titel, wo = was, ""
-        if offen and was:
+        weg = []
+        if offen:
             try:
-                t = kern.finden(was, None, "", 1)
+                weg = auswahl_zum_loeschen(e)
             except Exception:
-                t = []
-            if t:
-                titel = t[0]["titel"] or t[0].get("datei") or was
-                wo = f" aus {ort(t[0].get('ordner') or '')}"
+                weg = []
+        if e.get("alle"):
+            if not offen:
+                return ("Soll ich alle passenden Einträge der Ablage in den Papierkorb "
+                        "legen? Dort liegen sie noch 30 Tage.")
+            if not weg:
+                return "Dazu finde ich nichts zum Löschen. Soll ich es trotzdem versuchen?"
+            titel = list(dict.fromkeys(d["titel"] or d.get("datei") or "" for d in weg))
+            beispiele = ", ".join(f"„{t}“" for t in titel[:3]) + (" …" if len(titel) > 3 else "")
+            bleibt = (f" Je Titel {'bleibt der neueste' if int(e.get('behalten') or 0) == 1 else 'bleiben die neuesten'} stehen."
+                      if e.get("behalten") else "")
+            return (f"Soll ich {len(weg)} Einträge in den Papierkorb legen, darunter "
+                    f"{beispiele}?{bleibt} Dort liegen sie noch 30 Tage.")
+        titel, wo = was, ""
+        if weg:
+            titel = weg[0]["titel"] or weg[0].get("datei") or was
+            wo = f" aus {ort(weg[0].get('ordner') or '')}"
         if not titel:
             return ("Soll ich diesen Eintrag der Ablage in den Papierkorb legen? "
                     "Dort liegt er noch 30 Tage.")

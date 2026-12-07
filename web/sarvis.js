@@ -2048,6 +2048,7 @@ const A = {
   suche: '', filter: '', baum: null, liste: [], vonDir: [], server: null,
   notiz: null,        // {schluessel, titel, inhalt, ordner, geaendert, neu, bearbeiten}
   formular: null, laedt: false,
+  wahl: null,         // Mehrfachauswahl: Set der Schlüssel, null = aus
 };
 const ablageEl = document.getElementById('ablage');
 const ablageListe = ablageEl.querySelector('.liste');
@@ -2140,6 +2141,15 @@ function eintragZeile(d) {
   if (d.faden_titel && !d.auszug) unter.push(`aus „${sicher(d.faden_titel)}“`);
   const groesse = ['html', 'datei'].includes(d.sorte) && d.bytes ? menge(d.bytes) + '<br>' : '';
   const korb = d.geloescht != null;
+  const wahl = A.wahl ? (A.wahl.has(d.schluessel) ? ' gewaehlt' : '') : null;
+  if (wahl != null) {
+    return `<div class="eintrag waehlbar${wahl}${d.vorhanden ? '' : ' weg'}">`
+      + `<button type="button" class="datei" data-waehle="${attr(d.schluessel)}" aria-pressed="${wahl ? 'true' : 'false'}">`
+      + `<span class="kasten" aria-hidden="true">${wahl ? '✓' : ''}</span>`
+      + `<span class="art s-${art}">${ABLAGE_ZEICHEN[d.sorte] || ABLAGE_ZEICHEN.datei}</span>`
+      + `<span class="name">${name}<small>${SORTE_NAME[d.sorte] || ''}${unter.length ? ' · ' + unter.join(' · ') : ''}</small></span>`
+      + `<span class="neben">${zeitDeutsch(korb ? d.geloescht : d.seit)}</span></button></div>`;
+  }
   return `<div class="eintrag${d.vorhanden ? '' : ' weg'}">`
     + `<button type="button" class="datei" data-schluessel="${attr(d.schluessel)}" data-sorte="${attr(d.sorte)}"`
     + `${d.vorhanden && !korb ? '' : ' disabled'}>`
@@ -2151,6 +2161,12 @@ function eintragZeile(d) {
       : `<button type="button" class="symbolknopf mehr" data-menue="${attr(d.schluessel)}" title="Aktionen" aria-label="Aktionen">`
         + `<svg class="sym" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg></button>`)
     + `</div>`;
+}
+
+/* Was die Liste gerade zeigt -- "Alle" wählt genau das. */
+function sichtbar() {
+  if (A.filter === 'dir' || A.notiz || A.formular || A.ort.startsWith('s:')) return [];
+  return A.ort === '' && !A.suche && !A.filter ? A.liste.slice(0, 10) : A.liste;
 }
 
 function krumenMalen() {
@@ -2186,6 +2202,17 @@ function ablageMalen() {
 
   // Aktionen am Ort
   let tun = '';
+  if (A.wahl) {
+    const n = A.wahl.size;
+    tun = `<span class="wahlzahl">${n} ausgewählt</span>`
+      + `<button type="button" class="pille" data-tun="w-alle">Alle</button>`
+      + (A.ort === 'papierkorb'
+        ? `<button type="button" class="pille primaer" data-tun="w-wieder"${n ? '' : ' disabled'}>Wiederherstellen</button>`
+        : `<button type="button" class="pille" data-tun="w-verschieben"${n ? '' : ' disabled'}>Verschieben …</button>`
+          + `<button type="button" class="pille gefahr" data-tun="w-loeschen"${n ? '' : ' disabled'}>Löschen</button>`)
+      + `<button type="button" class="pille" data-tun="w-fertig">Fertig</button>`;
+    leiste.innerHTML = tun;
+  } else {
   if (A.ort === '' || A.ort.startsWith('o:') || A.ort === 'unsortiert')
     tun += `<button type="button" class="pille primaer" data-tun="notiz">${sym('stift')}Neue Notiz</button>`;
   if (A.ort.startsWith('o:')) {
@@ -2197,7 +2224,9 @@ function ablageMalen() {
         + `<button type="button" class="pille" data-tun="loeschen">Ordner löschen</button>`;
     }
   }
+  if (sichtbar().length) tun += `<button type="button" class="pille" data-tun="auswaehlen">Auswählen</button>`;
   leiste.innerHTML = tun;
+  }
 
   let html = A.fehler ? `<div class="leer">${sicher(A.fehler)}</div>` : '';
   const liste = A.liste;
@@ -2490,7 +2519,40 @@ function menueZeigen(knopf, schl) {
   });
 }
 
+async function wahlTun(was) {
+  if (was === 'auswaehlen') { A.wahl = new Set(); ablageMalen(); return; }
+  if (was === 'w-fertig') { A.wahl = null; ablageMalen(); return; }
+  if (was === 'w-alle') {
+    const alle = sichtbar().map(d => d.schluessel);
+    A.wahl = alle.every(k => A.wahl.has(k)) ? new Set() : new Set(alle);
+    ablageMalen(); return;
+  }
+  const schl = [...A.wahl];
+  if (!schl.length) return;
+  let r;
+  if (was === 'w-verschieben') {
+    const ziel = await ordnerWaehlen(`${schl.length} Einträge verschieben nach …`);
+    if (ziel == null) return;
+    r = await ablagePost('/ablage/mehrere', { tun: 'verschieben', schluessel: schl, ordner: ziel });
+    if (r.ok || r.status === 200) hinweis(`${r.a.erledigt} verschoben nach ${ortName(r.a.ordner)}.`);
+  } else if (was === 'w-loeschen') {
+    r = await ablagePost('/ablage/mehrere', { tun: 'loeschen', schluessel: schl });
+    if (r.a && r.a.erledigt) rueckgaengigZeigen(`${r.a.erledigt} im Papierkorb`, async () => {
+      await ablagePost('/ablage/mehrere', { tun: 'wiederherstellen', schluessel: schl });
+      ablageLaden();
+    });
+  } else if (was === 'w-wieder') {
+    r = await ablagePost('/ablage/mehrere', { tun: 'wiederherstellen', schluessel: schl });
+    if (r.a && r.a.erledigt) hinweis(`${r.a.erledigt} wiederhergestellt.`);
+  }
+  if (r && r.a && r.a.fehler && r.a.fehler.length) hinweis(`${r.a.fehler.length} ging nicht: ${r.a.fehler[0].fehler}`);
+  else if (r && !r.ok && r.a && typeof r.a.fehler === 'string') hinweis(r.a.fehler);
+  A.wahl = null;
+  ablageLaden();
+}
+
 async function ordnerTun(was) {
+  if (was === 'auswaehlen' || was.startsWith('w-')) { wahlTun(was); return; }
   const p = ordnerPfad();
   if (was === 'notiz') {
     A.notiz = { schluessel: '', titel: '', inhalt: '', ordner: p, geaendert: 0, neu: true, bearbeiten: true };
@@ -2519,7 +2581,7 @@ async function ordnerTun(was) {
 }
 
 function ablageGehe(ort) {
-  A.ort = ort; A.notiz = null; A.formular = null;
+  A.ort = ort; A.notiz = null; A.formular = null; A.wahl = null;
   if (!ort.startsWith('o:')) { A.suche = ''; ablageEl.querySelector('#ablagesuche').value = ''; }
   ablageEl.querySelector('.platz').scrollTop = 0;
   ablageMalen();
@@ -2592,6 +2654,12 @@ ablageEl.querySelector('.ordnertun').addEventListener('click', e => {
   if (b) ordnerTun(b.dataset.tun);
 });
 ablageListe.addEventListener('click', e => {
+  const w = e.target.closest('button[data-waehle]');
+  if (w && A.wahl) {
+    const k = w.dataset.waehle;
+    if (A.wahl.has(k)) A.wahl.delete(k); else A.wahl.add(k);
+    ablageMalen(); return;
+  }
   const ort = e.target.closest('button[data-ort]');
   if (ort) { ablageGehe(ort.dataset.ort); return; }
   const srv = e.target.closest('button[data-server]');
@@ -2624,14 +2692,19 @@ ablageListe.addEventListener('keydown', e => {
   const haken = e.target.closest('.haken.tippbar');
   if (haken && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); hakenUmschalten(Number(haken.dataset.nr)); }
 });
-// Lang drücken auf einen Eintrag = Aktionen (wie in der App).
+// Lang drücken auf einen Eintrag = Mehrfachauswahl mit ihm starten
+// (wie in Android üblich); einzelne Aktionen über ⋮.
 let langUhr = 0;
 ablageListe.addEventListener('pointerdown', e => {
   const b = e.target.closest('.eintrag button.datei');
-  if (!b) return;
+  if (!b || A.wahl) return;
   langUhr = setTimeout(() => {
     const m = b.parentElement.querySelector('button[data-menue]');
-    if (m) { menueZeigen(m, m.dataset.menue); b.dataset.lang = '1'; }
+    if (!m) return;
+    A.wahl = new Set([m.dataset.menue]);
+    ablageMalen();
+    const neu = ablageListe.querySelector(`button[data-waehle="${CSS.escape(m.dataset.menue)}"]`);
+    if (neu) neu.dataset.lang = '1';
   }, 550);
 });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach(art =>
@@ -2639,6 +2712,7 @@ ablageListe.addEventListener('pointerdown', e => {
 ablageListe.addEventListener('click', e => {
   const b = e.target.closest('.eintrag button.datei');
   if (b && b.dataset.lang) { delete b.dataset.lang; e.stopImmediatePropagation(); }
+  else if (!b && A.wahl) { /* Klick ins Leere: Auswahl bleibt */ }
 }, true);
 
 // =====================================================================

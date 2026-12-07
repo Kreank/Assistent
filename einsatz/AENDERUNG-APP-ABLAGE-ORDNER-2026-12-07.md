@@ -223,3 +223,37 @@ Vorbild dienen. Der Bestand (rund 280 Einträge) wird automatisch einsortiert.
       Werkraum“ (`werkstueck_zurueckholen`).
     - Weiterbauen per Sprache geht auch an abgelegten Stücken, sie bleiben dabei in der Ablage. Nur
       die App-Aktion „Im Werkraum weiterbauen“ holt zurück (`/ablage/werkstueck/zurueck`).
+
+
+## Nachtrag 07.12.2026 abends: Mehrfachauswahl (Sascha will viele Einträge auf einmal löschen/verschieben)
+
+**Server LIVE.** Prüfung `einsatz/ablage_mehrere_pruefen.py` 17/17, Web-Probe 20/20.
+
+`POST /ablage/mehrere`
+
+```json
+{"tun": "loeschen" | "wiederherstellen" | "verschieben", "schluessel": ["nz-…", "bl-…", "ws-…"], "ordner": "Privat/Auto"}
+```
+
+- `ordner` ist nur bei `verschieben` Pflicht. `""` bedeutet Unsortiert, ein fehlender Ordner entsteht.
+- 1 bis 500 Schlüssel. Doppelte zählen einmal.
+- Einzelne Fehler brechen nicht ab. Die Antwort ist immer 200, sobald die Anfrage selbst gültig war:
+  `{"gut": bool, "erledigt": n, "fehler": [{"schluessel","fehler"}], "ordner": "…"}`.
+  `ordner` gibt es nur bei `verschieben`, in der gespeicherten Schreibweise.
+- Werkstücke (`ws-`) gehen beim Löschen und Wiederherstellen auch im Werkraum mit, wie bei
+  `/ablage/loeschen`.
+- Pro Sammelaktion kommt genau **ein** `ablage_geaendert`, nicht eines je Eintrag.
+
+**Bedienung, bitte so bauen (die Web-App macht es schon):**
+1. **Lang drücken** auf einen Eintrag startet die Auswahl mit ihm. Einzelaktionen bleiben am ⋮.
+   Zusätzlich gibt es einen Knopf „Auswählen“ in der Ordnerleiste.
+2. Im Auswahlmodus hat jede Zeile ein Kästchen. Antippen schaltet um, öffnet aber nicht.
+3. Leiste oben: „N ausgewählt“ · Alle · Verschieben … · Löschen · Fertig. Im Papierkorb steht dort
+   Wiederherstellen statt Verschieben und Löschen.
+4. Nach dem Löschen eine Rückgängig-Leiste: `/ablage/mehrere` mit `wiederherstellen` und derselben
+   Liste.
+5. Ein Ortswechsel (anderer Ordner) beendet die Auswahl.
+
+**Per Sprache (Server, nichts zu tun):** `ablage_loeschen` kann jetzt auch viele Einträge auf einmal
+löschen, z. B. „Lösch die alten Grundriss-Stände, nur die neuesten behalten“. Die Rückfrage nennt
+die Zahl und Beispieltitel.

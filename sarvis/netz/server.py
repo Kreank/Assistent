@@ -779,6 +779,54 @@ class Endpunkt:
         # aiohttp haelt den gelesenen Koerper vor -- _ablage_tun liest ihn erneut.
         return await self._ablage_tun(anfrage, lambda k: arbeit(self._schl(k)))
 
+    async def _ablage_mehrere(self, anfrage: web.Request) -> web.Response:
+        """Mehrfachauswahl (07.12.2026): {tun: loeschen|wiederherstellen|
+        verschieben, schluessel: [...], ordner}. Einzelne Fehler brechen nicht
+        ab; Antwort {gut, erledigt, fehler: [{schluessel, fehler}], ordner}."""
+        wer = await self._wer(anfrage)
+        if wer is None:
+            return self._kein_zugang()
+        k = await self._json_koerper(anfrage)
+        tun = str(k.get("tun") or "")
+        liste = k.get("schluessel")
+        if tun not in ("loeschen", "wiederherstellen", "verschieben"):
+            return self._json({"fehler": "tun: loeschen, wiederherstellen oder verschieben"}, 400)
+        if not isinstance(liste, list) or not liste or len(liste) > 500:
+            return self._json({"fehler": "schluessel: Liste mit 1 bis 500 Einträgen"}, 400)
+        if tun == "verschieben" and "ordner" not in k:
+            return self._json({"fehler": "ordner fehlt ('' = Unsortiert)"}, 400)
+        ziel = k.get("ordner") or ""
+        fehler = []
+        from ..werkzeuge import werkraum
+        ablage.stumm(True)
+        try:
+            await self._mehrere_tun(tun, liste, ziel, fehler, werkraum, zaehler := [0, None])
+        finally:
+            ablage.stumm(False)
+        erledigt, ordner = zaehler
+        log.info("ablage/mehrere %s: %d erledigt, %d Fehler, von %s", tun, erledigt, len(fehler), wer)
+        raus = {"gut": not fehler, "erledigt": erledigt, "fehler": fehler}
+        if tun == "verschieben":
+            raus["ordner"] = ordner if ordner is not None else ziel
+        return self._json(raus)
+
+    async def _mehrere_tun(self, tun, liste, ziel, fehler, werkraum, zaehler) -> None:
+        for schl in dict.fromkeys(str(x or "") for x in liste):
+            try:
+                if not schl:
+                    raise ablage.AblageFehler("leerer Schlüssel")
+                if tun == "verschieben":
+                    zaehler[1] = await asyncio.to_thread(ablage.verschieben, schl, ziel, von="sascha")
+                else:
+                    if schl.startswith("ws-"):
+                        await werkraum.rufen("POST", f"/api/stueck/{schl[3:]}/{tun}", {}, zeit=15)
+                    await asyncio.to_thread(getattr(ablage, tun), schl)
+                zaehler[0] += 1
+            except ablage.AblageFehler as f:
+                fehler.append({"schluessel": schl, "fehler": f.text})
+            except Exception as e:
+                fehler.append({"schluessel": schl, "fehler": f"Werkraum: {e}"[:200]})
+
     async def _ablage_werkstueck(self, anfrage: web.Request) -> web.Response:
         """Ein Werkstueck in einen Ablage-Ordner legen (07.12.2026)."""
         if await self._wer(anfrage) is None:
@@ -1325,6 +1373,7 @@ class Endpunkt:
         app.router.add_post("/ablage/verschieben", self._ablage_verschieben)
         app.router.add_post("/ablage/umbenennen", self._ablage_umbenennen)
         app.router.add_post("/ablage/loeschen", self._ablage_loeschen)
+        app.router.add_post("/ablage/mehrere", self._ablage_mehrere)
         app.router.add_post("/ablage/wiederherstellen", self._ablage_wiederherstellen)
         app.router.add_post("/ablage/werkstueck", self._ablage_werkstueck)
         app.router.add_post("/ablage/werkstueck/zurueck", self._ablage_werkstueck_zurueck)

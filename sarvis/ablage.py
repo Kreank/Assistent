@@ -176,8 +176,20 @@ def _sicherstellen(v, pfad: str, bekannt: dict, haupt_erlaubt: bool = False,
     return neu
 
 
+_STUMM = 0   # >0: Sammelaktion läuft, am Ende EINE Meldung (Mehrfachauswahl)
+
+
+def stumm(an: bool) -> None:
+    global _STUMM
+    _STUMM = max(0, _STUMM + (1 if an else -1))
+    if not an and not _STUMM:
+        _geaendert()
+
+
 def _geaendert() -> None:
     """{"art": "ablage_geaendert"} an alle Oberflächen. Nie ein Fehler."""
+    if _STUMM:
+        return
     try:
         from . import anzeige
         anzeige.aktuelle().ablage_geaendert()
