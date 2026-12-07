@@ -291,6 +291,11 @@ async def main():
         d = await r.json()
     pruef("letzter Teil (ende) löscht, was im Lauf fehlte", d["anzahl"] == 5 and d["geloescht"] == 1
           and "199" not in d["vorschau_noetig"], str({k: d[k] for k in ("anzahl", "geloescht")}))
+    # Frage der App (07.12.2026): leerer Aenderungs-Abgleich, nur um vorschau_noetig zu holen
+    async with s.post(basis + "/fotos/abgleich", headers=kopf, json={"fotos": [], "geloescht": []}) as r:
+        d = await r.json()
+    pruef("leerer Änderungs-Abgleich -> 200 mit vorschau_noetig", r.status == 200 and d.get("gut")
+          and d["anzahl"] == 5 and len(d["vorschau_noetig"]) == 5, str({k: d.get(k) for k in ("gut", "anzahl")}))
     db = ft.ORDNER / "index.db"
     roh_db = db.read_bytes() + (Path(str(db) + "-wal").read_bytes() if Path(str(db) + "-wal").exists() else b"")
     pruef("kein Dateiname/Pfad gespeichert", b"IMG_2026" not in roh_db and b"DCIM" not in roh_db)
@@ -532,11 +537,31 @@ async def main():
           and not list((ft.ORDNER / "vorschau").rglob("*.jpg")) and ft.stand()["gesamt"] == 0, str(d))
     async with s.post(basis + "/fotos/abgleich", headers=kopf, json={"voll": True, "lauf": "x", "ende": True, "fotos": FOTOS[:2]}) as r:
         pass
+    # Frage der App (07.12.2026): "Ort mitschicken" aus -> voller Abgleich ohne lat/lon
+    with ft._db() as v:
+        mit_ort = v.execute("SELECT COUNT(*) FROM fotos WHERE lat IS NOT NULL").fetchone()[0]
+    ohne = [{k: w for k, w in f.items() if k not in ("lat", "lon")} for f in FOTOS[:2]]
+    async with s.post(basis + "/fotos/abgleich", headers=kopf,
+                      json={"voll": True, "lauf": "y", "ende": True, "fotos": ohne}) as r:
+        d = await r.json()
+    with ft._db() as v:
+        rest = v.execute("SELECT COUNT(*) FROM fotos WHERE lat IS NOT NULL OR lon IS NOT NULL").fetchone()[0]
+    pruef("Ort aus: voller Abgleich ohne lat/lon löscht gespeicherte Orte",
+          mit_ort > 0 and rest == 0 and d["anzahl"] == 2, f"vorher {mit_ort}, nachher {rest}")
     empfangen.clear()
     r = await W["fotos_vergessen"]({})
     await asyncio.sleep(0.3)
     pruef("fotos_vergessen per Sprache -> „fotos_geloescht“ ans Handy",
           "2 Fotos" in text(r) and any(d.get("art") == "fotos_geloescht" for d in empfangen), text(r))
+
+    # Kennzeichen statt Wortlaut (07.12.2026): keine Fotos -> hinweis am Antwort-Eintrag
+    from sarvis import anzeige as anz
+    anz.antwort_merkmale_nehmen()
+    await W["fotos_stand"]({})
+    pruef("Keine Fotos -> Kennzeichen hinweis: fotosuche_aus", anz.antwort_merkmale_nehmen()
+          == {"hinweis": "fotosuche_aus"})
+    await W["fotos_suchen"]({"was": "Auto"})
+    pruef("… auch bei fotos_suchen", anz.antwort_merkmale_nehmen() == {"hinweis": "fotosuche_aus"})
 
     handy_t.cancel()
     await ws.close()

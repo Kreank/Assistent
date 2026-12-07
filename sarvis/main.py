@@ -1424,6 +1424,7 @@ class Sarvis:
             denk_schreiben(False)
 
         self.hirn.denkschritt = denk_melden
+        anzeige_modul.antwort_merkmale_nehmen()     # Reste eines alten Zugs weg
         try:
             async for schnipsel in self.hirn.fragen(gesagt):
                 if erstes_wort is None:
@@ -1444,7 +1445,8 @@ class Sarvis:
             teil = "".join(ganze_antwort).strip()
             if teil:
                 self._eintragen("sarvis", "text", teil,
-                                {"unterbrochen": True}, geraet="")
+                                {**anzeige_modul.antwort_merkmale_nehmen(),
+                                 "unterbrochen": True}, geraet="")
             raise
         except Exception:
             self.hirn.denkschritt = None
@@ -1455,8 +1457,9 @@ class Sarvis:
 
         text = "".join(ganze_antwort).strip()
         self._letzte_antwort = text
+        merkmale = anzeige_modul.antwort_merkmale_nehmen()
         if text:
-            self._eintragen("sarvis", "text", text, geraet="")
+            self._eintragen("sarvis", "text", text, merkmale or None, geraet="")
         print(f"  Sarvis : {text}")
         await asyncio.to_thread(self.lautsprecher.warten)
         self.anzeige.zustand(RUHIG)

@@ -1028,7 +1028,7 @@ nur in der Wechselsekunde vor).
 |---|---|---|---|
 | `du` | `text` | was gesagt oder getippt wurde (Whisper-Ergebnis) | `{}` |
 | `du` | `datei` | Dateiname im Eingang | `datei`, `bytes` |
-| `sarvis` | `text` | die ganze Antwort, wie gesprochen | `{}`, oder `unterbrochen: true`, wenn reingeredet wurde (dann nur der Teil bis dahin) |
+| `sarvis` | `text` | die ganze Antwort, wie gesprochen | `{}`, oder `unterbrochen: true`, wenn reingeredet wurde (dann nur der Teil bis dahin). Seit 07.12.2026 optional `hinweis`: `"fotosuche_aus"` = es sind noch keine Fotos vom Handy da (→ Karte „Fotosuche einschalten?“). Unbekannte Hinweise ignorieren. |
 | `sarvis` | `meldung` | von selbst gesagt: Timer, fertiger Auftrag; Leitstand-Ampel auf Rot (seit 05.12.2026) | `{}`; beim Leitstand `{"art": "leitstand", "titel": "Server: Achtung"}` → Antippen öffnet den Leitstand; beim Anrufbeantworter (seit 05.12.2026) `{"art": "anruf", "titel": "Anruf: Mama (0170 1234567)", "nummer": "+491701234567" oder "" bei unterdrückt, "dringend": bool}` → Rückruf über `tel:` anbieten |
 | `sarvis` | `blatt` (Überblick, seit 06.12.2026) | „Dein Morgen-Überblick“ / „Dein Abend-Überblick“ — vom Zeitplan **und** (seit 07.12.2026) auf Zuruf („Gib mir meinen Überblick“) | alle Felder eines `html`-Blatts, dazu `"art": "ueberblick"`, `"ueberblick": "morgens"`·`"abends"` und `"sprechtext"` (≈ 30 s, für „Vorlesen“). Vom Zeitplan wird er **nicht** von selbst gesprochen. Auf Zuruf trägt auch die `blatt`-Nachricht `ueberblick` und `sprechtext` (ohne `art` — das ist dort die Nachrichtenart). |
 | `sarvis` | `frage` | die Rückfrage vor einer Handlung | `offen`, `werkzeug`; geschlossen zusätzlich `entscheidung` (`ja`·`nein`·`anders`·`abgebrochen`) und `antwort` (Wortlaut) |

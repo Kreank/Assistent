@@ -229,6 +229,23 @@ def mitschreiben(rueckruf) -> None:
     _mitschrift = rueckruf
 
 
+# Kennzeichen fuer den naechsten Antwort-Eintrag von Sarvis (07.12.2026).
+# Ein Werkzeug setzt es im Zug, main.py haengt es an daten des
+# sarvis/text-Eintrags. So erkennt die App einen Fall am Kennzeichen statt am
+# Wortlaut, den das Modell frei formuliert (z. B. "hinweis": "fotosuche_aus").
+_antwort_merkmale: dict = {}
+
+
+def antwort_merkmal(**felder) -> None:
+    _antwort_merkmale.update(felder)
+
+
+def antwort_merkmale_nehmen() -> dict:
+    d = dict(_antwort_merkmale)
+    _antwort_merkmale.clear()
+    return d
+
+
 def _mitschreiben(art: str, felder: dict) -> None:
     if _mitschrift is None:
         return

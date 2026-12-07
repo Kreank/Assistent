@@ -25,6 +25,13 @@ UMKREIS_ADRESSE_M = 250
 UMKREIS_MIN_M = 300
 
 
+def _fotosuche_aus() -> None:
+    """Noch keine Fotos da: Die App zeigt zur Antwort die Karte
+    "Fotosuche einschalten?" -- am Kennzeichen, nicht am Wortlaut."""
+    from .. import anzeige
+    anzeige.antwort_merkmal(hinweis="fotosuche_aus")
+
+
 def _ok(text: str) -> dict:
     return {"content": [{"type": "text", "text": text}]}
 
@@ -182,6 +189,7 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
                 return _fehler(f"Den Ort „{args['ort']}“ finde ich nicht. Frag nach, wo genau.")
         s = await asyncio.to_thread(ft.stand)
         if not s["gesamt"]:
+            _fotosuche_aus()
             return _ok(ft.stand_satz(s))
         try:
             e = await asyncio.to_thread(ft.suchen, was, von, bis, bereich,
@@ -301,7 +309,10 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
     )
     async def fotos_stand(args):
         leuchte()
-        return _ok(ft.stand_satz(await asyncio.to_thread(ft.stand)))
+        s = await asyncio.to_thread(ft.stand)
+        if not s["gesamt"]:
+            _fotosuche_aus()
+        return _ok(ft.stand_satz(s))
 
     @tool(
         "fotos_vergessen",
