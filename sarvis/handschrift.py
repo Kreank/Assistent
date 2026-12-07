@@ -203,6 +203,7 @@ def _aussen(z: dict) -> dict:
         "notiz": {"schluessel": z["schluessel"], "titel": notiz.get("titel") or "",
                   "ordner": notiz.get("ordner") or ""},
         "seite": int(z["seite"]),
+        "erstellt": float(z["erstellt"]),
         "vorschlaege": [{"id": v["id"], "art": v["art"], "text": v["text"],
                          "haken": bool(v.get("haken"))} for v in e.get("vorschlaege") or []],
         "unsicher": list(e.get("unsicher") or []),
