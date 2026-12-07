@@ -1315,6 +1315,8 @@ WERKZEUG_STUFEN = {
     # Loeschen fragt (wie vergessen/faden_loeschen), Zurueckholen nicht.
     "werkstueck_loeschen": "fragen",
     "werkstueck_wiederherstellen": "still",
+    "werkstueck_ablegen": "still",        # umkehrbar, nichts geht verloren
+    "werkstueck_zurueckholen": "still",
     "werkstueck_holen":   "still",
     # Raumscan (29.11.2026): rechnet nur Saschas eigene Zeichnung nach.
     "raum_referenzmass":  "still",

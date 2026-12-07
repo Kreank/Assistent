@@ -52,7 +52,7 @@ from . import config, gespraeche
 log = logging.getLogger("sarvis.ablage")
 
 HAUPTORDNER = ("Privat", "Arbeit", "Projekte", "Finanzen", "Gesundheit")
-SORTEN = ("markdown", "html", "datei", "formular", "notiz")
+SORTEN = ("markdown", "html", "datei", "formular", "notiz", "werkstueck")
 # Nur diese Sorten sortiert der Einsortierer selbst ein. Weitere Sorten
 # (geplant: werkstueck, Schluessel ws-<id>) kommen in SORTEN dazu, aber
 # nicht hierher -- sie bleiben, wo sie hingelegt wurden.
@@ -392,7 +392,7 @@ def ordner_loeschen(pfad) -> str:
 
 _FELDER = ("a.schluessel, a.sorte, a.titel, a.datei, a.bytes, a.pfad, a.faden,"
            " a.eintrag, a.seit, a.geaendert, a.ordner, a.von, a.geloescht,"
-           " f.titel AS faden_titel")
+           " a.typ, f.titel AS faden_titel")
 
 
 def _auszug(text: str, worte: list[str]) -> str:
@@ -456,8 +456,12 @@ def liste(ordner: str | None = None, tief: bool = False, unsortiert: bool = Fals
     for z in zeilen:
         d = dict(z)
         pfad = d.pop("pfad") or ""
+        typ = d.pop("typ", "") or ""
+        if d["sorte"] == "werkstueck":
+            d["werkstueck_id"] = d["schluessel"][3:]
+            d["vorlage"] = typ
         inhalt = d.pop("inhalt", "") or ""
-        d["vorhanden"] = True if d["sorte"] in ("markdown", "formular", "notiz") else (
+        d["vorhanden"] = True if d["sorte"] in ("markdown", "formular", "notiz", "werkstueck") else (
             bool(pfad) and Path(pfad).is_file())
         d["faden_titel"] = d.get("faden_titel") or ""
         if worte:
@@ -537,6 +541,35 @@ def wiederherstellen(schluessel) -> None:
             v.execute("UPDATE ablage SET geloescht = NULL WHERE schluessel = ?",
                       (z["schluessel"],))
     _geaendert()
+
+
+# --- Werkstuecke (07.12.2026) -----------------------------------------------------------
+# Ein Werkstueck aus dem Werkraum, das Sascha in einen Ordner gelegt hat.
+# Nur auf Ansage (nie vom Einsortierer, siehe EINSORTIERBAR). Die Wahrheit
+# ueber das Stueck bleibt im Werkraum; hier steht nur, WO es liegt.
+
+def werkstueck_ablegen(sid: str, titel: str, vorlage: str, ordner, von: str = "sascha") -> dict:
+    sid = str(sid or "")
+    if not sid or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", sid):
+        raise AblageFehler("Ungültige Werkstück-Kennung.")
+    if not str(ordner or "").strip().strip("/"):
+        raise AblageFehler("In welchen Ordner soll das Werkstück?")
+    schl = f"ws-{sid}"
+    gespraeche.ablegen(schl, "werkstueck", str(titel or "Werkstück")[:TITEL_MAX],
+                       typ=str(vorlage or "")[:40])
+    with gespraeche._sperre, _verbindung() as v:
+        v.execute("UPDATE ablage SET geloescht = NULL WHERE schluessel = ?", (schl,))
+    p = verschieben(schl, ordner, von=von)
+    return {"schluessel": schl, "ordner": p}
+
+
+def werkstueck_entfernen(sid: str) -> bool:
+    """Zurueck in den Werkraum: der Ablage-Eintrag verschwindet ganz."""
+    with gespraeche._sperre, _verbindung() as v:
+        n = v.execute("DELETE FROM ablage WHERE schluessel = ?", (f"ws-{sid}",)).rowcount
+    if n:
+        _geaendert()
+    return bool(n)
 
 
 # --- Notizen --------------------------------------------------------------------------

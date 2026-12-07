@@ -152,12 +152,39 @@ def _kaputt(e: Exception) -> dict:
                    "Sag Sascha das ehrlich, statt es selbst zu bauen.")
 
 
+async def ablegen(sid: str, ordner: str) -> dict:
+    """Werkstueck in einen Ablage-Ordner legen: Werkraum-Liste blendet es aus,
+    die Ablage fuehrt es (07.12.2026). Gibt schluessel + ordner."""
+    from .. import ablage
+    if not str(ordner or "").strip().strip("/"):
+        raise ablage.AblageFehler("In welchen Ordner soll das Werkstück?")
+    d = await rufen("GET", f"/api/stueck/{sid}", zeit=15) or {}
+    if not d or d.get("geloescht"):
+        raise ablage.AblageFehler("Dieses Werkstück gibt es nicht.", 404)
+    erg = await asyncio.to_thread(ablage.werkstueck_ablegen, sid, d.get("titel") or "",
+                                  d.get("vorlage") or "", ordner)
+    try:
+        await rufen("POST", f"/api/stueck/{sid}/ablegen", {"ordner": erg["ordner"]}, zeit=15)
+    except Exception:
+        await asyncio.to_thread(ablage.werkstueck_entfernen, sid)   # nichts halb
+        raise
+    return erg
+
+
+async def zurueckholen(sid: str) -> None:
+    """Zurueck in die Werkraum-Liste, der Ablage-Eintrag verschwindet."""
+    from .. import ablage
+    await rufen("POST", f"/api/stueck/{sid}/ablegen", {"ordner": ""}, zeit=15)
+    await asyncio.to_thread(ablage.werkstueck_entfernen, sid)
+
+
 async def _welches(angabe: str) -> tuple[str, str]:
     """(id, titel) aus einer Angabe (Titelwort oder Kennung) -- leer: das letzte."""
     angabe = str(angabe or "").strip()
     if not angabe and _zuletzt["id"]:
         return _zuletzt["id"], _zuletzt["titel"]
-    liste = await rufen("GET", "/api/stuecke")
+    # auch in die Ablage gelegte Stuecke (07.12.2026) -- Sascha nennt sie beim Namen
+    liste = await rufen("GET", "/api/stuecke?abgelegt=1")
     if not liste:
         return "", ""
     if not angabe:
@@ -653,6 +680,54 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
         vermerken(f"werkstueck_wiederherstellen: {treffer[0].get('titel')}")
         return _ok(f"„{treffer[0].get('titel')}“ ist wieder da.")
 
+    @tool(
+        "werkstueck_ablegen",
+        "Legt ein Werkstück (Tabelle, Diagramm, Präsentation, Whiteboard …) in "
+        "einen Ordner der Ablage, damit die Werkraum-Liste aufgeräumt bleibt "
+        "('leg die Tabelle nach Finanzen/Steuer 2026', 'pack die Präsentation "
+        "in einen Ordner Vaykor unter Projekte'). Fehlende Ordner entstehen mit. "
+        "Hauptordner: Privat, Arbeit, Projekte, Finanzen, Gesundheit. Nur auf "
+        "Saschas Wunsch, nie von selbst. Das Stück bleibt voll benutzbar und "
+        "lässt sich weiter bearbeiten.",
+        {"type": "object", "properties": {
+            "werkstueck": {"type": "string", "description": "Titel oder Titelwort, leer = das letzte"},
+            "ordner": {"type": "string", "description": "Ordnerpfad, z. B. 'Finanzen/Steuer 2026'"},
+        }, "required": ["ordner"]},
+    )
+    async def werkstueck_ablegen(args):
+        from .. import ablage
+        try:
+            sid, titel = await _welches(args.get("werkstueck"))
+            if not sid:
+                return _fehler("Ich finde kein passendes Werkstück.")
+            erg = await ablegen(sid, str(args.get("ordner") or ""))
+        except ablage.AblageFehler as f:
+            return _fehler(f.text)
+        except Exception as e:
+            return _kaputt(e)
+        vermerken(f"werkstueck_ablegen: {titel} -> {erg['ordner']}")
+        return _ok(f"„{titel}“ liegt jetzt in der Ablage unter {erg['ordner'].replace('/', ' › ')} "
+                   "und steht nicht mehr in der Werkraum-Liste.")
+
+    @tool(
+        "werkstueck_zurueckholen",
+        "Holt ein in die Ablage gelegtes Werkstück zurück in die Werkraum-Liste "
+        "('hol die Tabelle wieder in den Werkraum').",
+        {"type": "object", "properties": {
+            "werkstueck": {"type": "string", "description": "Titel oder Titelwort"},
+        }, "required": ["werkstueck"]},
+    )
+    async def werkstueck_zurueckholen(args):
+        try:
+            sid, titel = await _welches(args.get("werkstueck"))
+            if not sid:
+                return _fehler("Ich finde kein passendes Werkstück.")
+            await zurueckholen(sid)
+        except Exception as e:
+            return _kaputt(e)
+        vermerken(f"werkstueck_zurueckholen: {titel}")
+        return _ok(f"„{titel}“ steht wieder in der Werkraum-Liste.")
+
     global _starter
     _starter = werkmeister_auftrag.handler
 
@@ -686,5 +761,6 @@ def werkzeuge(protokoll=None, leuchten=None, sagen=None, melden=None) -> list:
         except Exception as e:
             return _kaputt(e)
 
-    return [werkstueck_loeschen, werkstueck_wiederherstellen, werkmeister_auftrag, werkmeister_sagen, werkstueck_ansehen,
+    return [werkstueck_ablegen, werkstueck_zurueckholen,
+            werkstueck_loeschen, werkstueck_wiederherstellen, werkmeister_auftrag, werkmeister_sagen, werkstueck_ansehen,
             werkstueck_oeffnen, werkraum_oeffnen, werkstueck_holen, im_werkraum_weiterbauen]

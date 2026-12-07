@@ -175,8 +175,51 @@ So bleibt die Werkraum-Liste aufgeräumt.
 
 ## Stand
 
-- Server: wird am 07.12.2026 gebaut. Dieser Abschnitt meldet, wann es live ist.
-- **Die Schnittstelle oben steht fest.** Du kannst sofort mit dem Umbau der App anfangen. Kleinere
-  Abweichungen meldet der Server beim Live-Gang hier.
-- Bitte außerdem `ANTWORT-APP-STAND-2026-12-07-4.md` lesen. Der WhatsApp-Antwort-Fehler lag am
-  Server und ist behoben, du musst nur den Schlüsselvergleich prüfen.
+**Server LIVE seit 07.12.2026 abends**, alles oben inkl. Werkstücke. Prüfungen:
+`ablage_pruefen.py` 113/113, `werkstueck_ablage_pruefen.py` 19/19 (gegen den echten Werkraum),
+Web-Probe im Browser 14/14. Die eigene Web-App des Servers zeigt die neue Ablage schon, sie kann als
+Vorbild dienen. Der Bestand (rund 280 Einträge) wird automatisch einsortiert.
+
+### Abweichungen und Ergänzungen zum Vertrag oben – bitte so bauen
+
+1. **`fest` statt `haupt` für Ordner-Aktionen.**
+   - `GET /ablage/ordner` hat je Ordner zusätzlich `fest` (true nur bei Privat, Arbeit, Projekte,
+     Finanzen, Gesundheit).
+   - Hauptordner, die Sascha dazu anlegt, sind `haupt: true, fest: false` und dürfen umbenannt und
+     gelöscht werden.
+   - Aktionen bitte nach `fest` ausblenden. Einen neuen Hauptordner gibt es nur mit `"haupt": true`
+     bei `anlegen`/`umbenennen`, sonst 400.
+2. **Ordner-Endpunkte:**
+   - `anlegen` und `umbenennen` liefern `pfad` in der gespeicherten Schreibweise.
+   - `loeschen` liefert `inhalt_nach` (`""` = Unsortiert).
+   - `umbenennen` mit `neu` ohne „/“ = neuer Name im selben Elternordner.
+3. **Ordner löschen:** Auch Unterordner rücken eine Ebene hoch (`Privat/Auto/Reifen` →
+   `Privat/Reifen`). Der Inhalt eines gelöschten Zusatz-Hauptordners geht nach Unsortiert und wird
+   neu einsortiert.
+4. **`von`:**
+   - `""` = noch nie einsortiert.
+   - `"sarvis"` mit `ordner: ""` = Sarvis wusste nicht, wohin. Das bleibt unter Unsortiert, bis
+     Sascha es verschiebt.
+5. **Schreibweise:** Vorhandene Ordner werden ohne Rücksicht auf Groß/Klein getroffen, die
+   gespeicherte Schreibweise gilt. Neue Ordner von Sascha behalten seine Schreibweise.
+6. **Zusätzliche Felder in Antworten:**
+   - `/ablage/oeffnen` bei Notiz zusätzlich `geloescht`; bei Markdown-Blättern jetzt auch `ordner`
+     und `geaendert`.
+   - `POST /ablage/notiz` liefert `geaendert`.
+   - 409 enthält zusätzlich `titel`.
+   - `notiz/aendern` ohne `stand` überschreibt ohne Prüfung.
+7. **Grenzen:** `GET /ablage` ohne Parameter liefert wie bisher höchstens 300 Einträge, mit Filtern
+   höchstens 500.
+8. **Suche:**
+   - Alle Wörter müssen vorkommen, Treffer im Titel zuerst.
+   - **Immer quer über alles**, auch wenn man gerade in einem Ordner steht. Die Web-App macht es so.
+9. **Papierkorb:** Nach 30 Tagen ist der Eintrag weg.
+10. **`ablage_zeigen`** geht bevorzugt an das Gerät, mit dem Sascha gerade spricht.
+11. **Werkstücke:**
+    - Neu angelegte Ordner behalten Saschas Schreibweise.
+    - `GET /werkraum/stuecke?abgelegt=1` ist wie beschrieben gebaut, die Liste ohne den Parameter
+      führt abgelegte Stücke nicht mehr.
+    - Per Sprache: „leg die Tabelle nach Finanzen“ (`werkstueck_ablegen`) und „hol sie zurück in den
+      Werkraum“ (`werkstueck_zurueckholen`).
+    - Weiterbauen per Sprache geht auch an abgelegten Stücken, sie bleiben dabei in der Ablage. Nur
+      die App-Aktion „Im Werkraum weiterbauen“ holt zurück (`/ablage/werkstueck/zurueck`).

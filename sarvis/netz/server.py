@@ -429,7 +429,7 @@ class Endpunkt:
         sorte = q.get("sorte", "")
         if sorte and sorte not in ablage.SORTEN:
             return self._json({"fehler": "sorte: markdown, html, datei, "
-                                         "formular oder notiz"}, 400)
+                                         "formular, notiz oder werkstueck"}, 400)
         # Ordner, Suche, Papierkorb (07.12.2026). Ohne diese Angaben kommt
         # dasselbe wie vorher -- plus ordner/von/geloescht, ohne Papierkorb.
         ja = lambda k: q.get(k, "") in ("1", "true", "ja")  # noqa: E731
@@ -511,7 +511,7 @@ class Endpunkt:
     # einsatz/AENDERUNG-WERKRAUM-STOERUNG-2026-12-06.md
 
     _WR_FELDER = ("id", "titel", "zustand", "grund", "seit", "geaendert",
-                  "laeuft", "hat_seite", "werk_adresse", "vorlage")
+                  "laeuft", "hat_seite", "werk_adresse", "vorlage", "abgelegt")
 
     @staticmethod
     def _wr_sid(anfrage: web.Request) -> str:
@@ -529,7 +529,8 @@ class Endpunkt:
             return self._kein_zugang()
         from ..werkzeuge import werkraum
         try:
-            liste = await werkraum.rufen("GET", "/api/stuecke", zeit=15) or []
+            pfad = "/api/stuecke?abgelegt=1" if anfrage.query.get("abgelegt") == "1" else "/api/stuecke"
+            liste = await werkraum.rufen("GET", pfad, zeit=15) or []
         except Exception as e:
             return self._wr_fehler(e)
         stuecke = [{k: s.get(k) for k in self._WR_FELDER if k in s}
@@ -757,11 +758,54 @@ class Endpunkt:
             "titel": ablage.umbenennen(self._schl(k), k.get("titel"))})
 
     async def _ablage_loeschen(self, anfrage: web.Request) -> web.Response:
-        return await self._ablage_tun(anfrage, lambda k: ablage.loeschen(self._schl(k)))
+        return await self._ablage_ws_mit(anfrage, "loeschen", ablage.loeschen)
 
     async def _ablage_wiederherstellen(self, anfrage: web.Request) -> web.Response:
-        return await self._ablage_tun(
-            anfrage, lambda k: ablage.wiederherstellen(self._schl(k)))
+        return await self._ablage_ws_mit(anfrage, "wiederherstellen", ablage.wiederherstellen)
+
+    async def _ablage_ws_mit(self, anfrage, tun: str, arbeit) -> web.Response:
+        """Loeschen/Wiederherstellen; ein Werkstueck (ws-) geht dabei auch in
+        den Papierkorb des Werkraums bzw. kommt von dort zurueck (07.12.2026)."""
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        k = await self._json_koerper(anfrage)
+        schl = str(k.get("schluessel") or "")
+        if schl.startswith("ws-"):
+            from ..werkzeuge import werkraum
+            try:
+                await werkraum.rufen("POST", f"/api/stueck/{schl[3:]}/{tun}", {}, zeit=15)
+            except Exception as e:
+                return self._wr_fehler(e)
+        # aiohttp haelt den gelesenen Koerper vor -- _ablage_tun liest ihn erneut.
+        return await self._ablage_tun(anfrage, lambda k: arbeit(self._schl(k)))
+
+    async def _ablage_werkstueck(self, anfrage: web.Request) -> web.Response:
+        """Ein Werkstueck in einen Ablage-Ordner legen (07.12.2026)."""
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        k = await self._json_koerper(anfrage)
+        sid = str(k.get("id") or "")
+        from ..werkzeuge import werkraum
+        try:
+            ergebnis = await werkraum.ablegen(sid, k.get("ordner") or "")
+        except ablage.AblageFehler as f:
+            return self._json({"fehler": f.text}, f.status)
+        except Exception as e:
+            return self._wr_fehler(e)
+        return self._json({"gut": True, **ergebnis})
+
+    async def _ablage_werkstueck_zurueck(self, anfrage: web.Request) -> web.Response:
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        k = await self._json_koerper(anfrage)
+        from ..werkzeuge import werkraum
+        try:
+            await werkraum.zurueckholen(str(k.get("id") or ""))
+        except ablage.AblageFehler as f:
+            return self._json({"fehler": f.text}, f.status)
+        except Exception as e:
+            return self._wr_fehler(e)
+        return self._json({"gut": True})
 
     async def _ablage_notiz(self, anfrage: web.Request) -> web.Response:
         def arbeit(k):
@@ -807,6 +851,10 @@ class Endpunkt:
                                "ordner": zeile.get("ordner") or "",
                                "geaendert": zeile["geaendert"],
                                "geloescht": zeile.get("geloescht")})
+        if zeile["sorte"] == "werkstueck":
+            return self._json({"sorte": "werkstueck", "id": schl[3:],
+                               "titel": zeile["titel"], "vorlage": zeile.get("typ") or "",
+                               "ordner": zeile.get("ordner") or ""})
         if zeile["sorte"] == "formular":
             e = await asyncio.to_thread(gespraeche.eintrag, zeile["eintrag"])
             if not e:
@@ -1278,6 +1326,8 @@ class Endpunkt:
         app.router.add_post("/ablage/umbenennen", self._ablage_umbenennen)
         app.router.add_post("/ablage/loeschen", self._ablage_loeschen)
         app.router.add_post("/ablage/wiederherstellen", self._ablage_wiederherstellen)
+        app.router.add_post("/ablage/werkstueck", self._ablage_werkstueck)
+        app.router.add_post("/ablage/werkstueck/zurueck", self._ablage_werkstueck_zurueck)
         app.router.add_post("/ablage/notiz", self._ablage_notiz)
         app.router.add_post("/ablage/notiz/aendern", self._ablage_notiz_aendern)
         app.router.add_post("/werkraum/eintritt", self._werkraum_eintritt)
