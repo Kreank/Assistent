@@ -670,6 +670,27 @@ def _an_tinte_ausrichten(bild, kasten: tuple, schritt: int = 4) -> tuple:
     grenze = min(w - 1, x1 + dx)
     while x1 + schritt <= grenze and tinte(grau[y0:y1, x1 - 1]):
         x1 += schritt
+    # Beim Wachsen kommen leicht Schriftzeilen darüber/darunter mit. Die
+    # Skizze ist das größte zusammenhängende Stück zwischen leeren Streifen.
+    zeilen = (grau[y0:y1, x0:x1] < 110).sum(axis=1)
+    stuecke, anfang, leer = [], None, 0
+    for i, n in enumerate(list(zeilen) + [0] * 10):
+        if n > 0:
+            if anfang is None:
+                anfang = i
+            leer = 0
+        elif anfang is not None:
+            leer += 1
+            if leer >= 10:
+                stuecke.append((anfang, i - leer + 1))
+                anfang, leer = None, 0
+    if len(stuecke) > 1:
+        a, b = max(stuecke, key=lambda t: int(zeilen[t[0]:t[1]].sum()))
+        y0, y1 = y0 + a, y0 + b
+        spalten = (grau[y0:y1, x0:x1] < 110).sum(axis=0)
+        da = [i for i, n in enumerate(spalten) if n > 0]
+        if da:
+            x0, x1 = x0 + da[0], x0 + da[-1] + 1
     rand = 12
     return (max(0, x0 - rand), max(0, y0 - rand), min(w, x1 + rand), min(h, y1 + rand))
 
