@@ -733,6 +733,99 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
   #ablage,#ziehfeld{grid-column:1 / 2}
   #kopf{padding-left:16px}
 }
+/* Am 28.11.2026 beim Entfernen der Kacheln versehentlich mit geloescht,
+   am 07.12.2026 aus Commit 9c39a8f zurueckgeholt. */
+/* Was gerade gesprochen wird -- bis der Eintrag vom Server kommt. */
+#live{max-width:760px;margin:14px auto 0}
+#live .blase{display:block;color:var(--schrift2);font-size:16px;line-height:1.6;padding:0 2px}
+#live .punkte{display:flex;gap:6px;padding:8px 2px}
+#live .punkte span{display:block;width:8px;height:8px;border-radius:50%;
+  background:var(--primaer);animation:pulsen 1s infinite}
+#live .punkte span:nth-child(2){animation-delay:.15s}
+#live .punkte span:nth-child(3){animation-delay:.3s}
+@keyframes pulsen{0%,100%{opacity:.25}50%{opacity:1}}
+
+/* Leerer Faden: ein Gruß und ein paar Einstiege, die einen Satz
+   einsetzen -- keine Menüs. */
+#vorschlaege{max-width:760px;margin:8vh auto 0;padding:0 4px}
+#vorschlaege .gruss{margin:0;font:500 clamp(28px,6vw,40px)/1.2 var(--schrift-titel);
+  background:linear-gradient(74deg,#4285f4 0,#9b72cb 30%,#d96570 60%,#d96570 80%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;width:max-content;max-width:100%}
+#vorschlaege .unter{margin:6px 0 28px;font:400 clamp(20px,4.5vw,30px)/1.25 var(--schrift-titel);
+  color:var(--schrift3)}
+#vorschlaege .knoepfe{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+#vorschlaege button{display:flex;flex-direction:column;gap:6px;min-height:96px;padding:14px 16px;
+  border:0;border-radius:16px;background:var(--flaeche1);color:var(--schrift);
+  font:14px/1.4 var(--schrift-familie);text-align:left;transition:background .15s}
+#vorschlaege button:hover{background:var(--flaeche2)}
+#vorschlaege button b{font-size:12px;font-weight:500;color:var(--schrift3)}
+
+/* Laufende Aufträge: ein Hinweis über der Eingabe. */
+#hgleiste{flex:0 0 auto;align-self:center;max-width:min(760px,calc(100% - 32px));
+  margin:0 16px 6px;padding:6px 14px;border-radius:16px;font-size:13px;
+  background:var(--flaeche1);color:var(--warn);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hgleiste.fertig{color:var(--gut)}
+
+/* =====================================================================
+   Die Eingabe -- wie das Feld in Gemini
+   ===================================================================== */
+#bedienung{padding:4px 16px calc(12px + env(safe-area-inset-bottom));min-width:0}
+.eingabe{max-width:760px;margin:0 auto;border-radius:28px;background:var(--flaeche1);
+  padding:6px 8px 8px;transition:background .15s}
+.eingabe:focus-within{background:var(--flaeche2)}
+#tippen{display:flex}
+#zeile{flex:1;min-width:0;height:44px;border:0;background:transparent;padding:0 12px;
+  font-size:16px;color:var(--schrift)}
+#zeile::placeholder{color:var(--schrift3)}
+#zeile:focus{outline:none}
+.eingabe .leiste{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.eingabe .luft{flex:1 1 auto}
+.chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 10px;
+  border-radius:18px;border:0;background:transparent;color:var(--schrift2);font-size:14px;
+  font-weight:500;cursor:pointer;user-select:none;white-space:nowrap;position:relative;
+  transition:background .15s,color .15s}
+.chip:hover{background:color-mix(in srgb,var(--schrift) 8%,transparent)}
+.chip svg{width:20px;height:20px}
+/* Der Schalter fürs Mithören. Am Rechner sinnvoll, am Handy nicht (rund
+   260 MB am Tag und das Mikrofon dauerhaft offen) -- deshalb ein Schalter
+   und keine Vorgabe, und er merkt sich seine Stellung (sarvis.js). */
+#mithoeren input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+#mithoeren:has(input:checked){background:var(--primaer-c);color:var(--auf-primaer-c)}
+#mithoeren:has(input:focus-visible){outline:2px solid var(--primaer);outline-offset:2px}
+#mithoeren.laeuft svg{color:var(--sarvis)}
+/* Nur am Rechner (siehe unten): Fernsicht in Sarvis' Browser. Das Symbol
+   kommt aus CSS, weil sarvis.js die Beschriftung austauscht. */
+#fernsicht::before{content:"";width:20px;height:20px;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z'/%3E%3C/svg%3E") center/contain no-repeat}
+#fernsicht.an{background:var(--primaer-c);color:var(--auf-primaer-c)}
+#fernsicht:disabled{opacity:.38;cursor:default}
+/* Das Mikrofon zu wählen ist normalerweise unnötig -- der Browser nimmt
+   das Standardgerät. Es steht hier, weil es einmal NICHT stimmte (60
+   Sekunden Aufnahme kamen als Stille an). Erscheint nur bei mehr als
+   einem Gerät. */
+#mikro{display:none;height:36px;max-width:170px;border-radius:18px;border:0;
+  background:transparent;color:var(--schrift2);padding:0 10px;font-size:13px;
+  text-overflow:ellipsis;cursor:pointer}
+#mikro:hover{background:color-mix(in srgb,var(--schrift) 8%,transparent)}
+#mikro.zeigen{display:block}
+#mikro option{background:var(--flaeche1);color:var(--schrift)}
+/* Senden erscheint erst, wenn etwas dasteht -- vorher ist das Mikrofon
+   die einzige Hauptaktion. */
+.eingabe:has(#zeile:placeholder-shown) #schicken{display:none}
+#schicken{color:var(--primaer)}
+/* Halten zum Reden. Die wichtigste Fläche der App: groß, rund, gefüllt. */
+#reden{flex:0 0 auto;width:48px;height:48px;border-radius:50%;border:0;
+  display:inline-flex;align-items:center;justify-content:center;padding:0;
+  background:var(--primaer);color:var(--auf-primaer);touch-action:none;user-select:none;
+  -webkit-user-select:none;-webkit-touch-callout:none;
+  transition:transform .08s,background .15s,box-shadow .15s}
+#reden svg{width:26px;height:26px;pointer-events:none}
+#reden:disabled{background:var(--flaeche3);color:var(--schrift3);cursor:default}
+#reden.haelt{transform:scale(1.08);background:var(--sarvis);color:#002025;
+  box-shadow:0 0 0 8px color-mix(in srgb,var(--sarvis) 22%,transparent)}
+
+.hilfe{max-width:760px;margin:8px auto 0;text-align:center;font-size:12px;color:var(--schrift3)}
 @media (min-width:1000px) and (max-width:1199px){ #kopf{padding-left:8px} }
 /* Die Gesprächsliste: ab 1200 fest, darunter eine Schublade. */
 @media (min-width:1200px){
