@@ -458,7 +458,7 @@ const ZIEL_OK = /^(https?:\/\/|mailto:|tel:)/i;
 /* Das Bild VOR dem Link, sonst frisst der Link die Klammern und das
  * Ausrufezeichen bleibt einzeln stehen. Bilder werden nicht geladen,
  * sondern benannt -- siehe markdown_lesen.py, dieselbe Begruendung. */
-const INLINE = /(`[^`\n]+`)|(!\[[^\]\n]*\]\([^)\s]+\))|(\[[^\]\n]+\]\([^)\s]+\))|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(~~[^~\n]+~~)|(\*[^*\n]+\*|_[^_\n]+_)/g;
+const INLINE = /(`[^`\n]+`)|(!\[[^\]\n]*\]\([^)\s]+\))|(\[[^\]\n]+\]\([^)\s]+\))|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(~~[^~\n]+~~)|(\*[^*\n]+\*|_[^_\n]+_)|(==[^=\n]+==)/g;
 
 function mdInline(zeile) {
   let aus = '', zuletzt = 0, t;
@@ -471,7 +471,13 @@ function mdInline(zeile) {
     } else if (t[2]) {
       const schnitt = roh.indexOf('](');
       const bez = roh.slice(2, schnitt).trim();
-      aus += `<em>${sicher('[' + (bez || 'Bild') + ']')}</em>`;
+      const ziel = roh.slice(schnitt + 2, -1);
+      // Skizzen aus Handschrift-Notizen (07.12.2026): eigenes Bild des
+      // Servers, wird mit dem Schlüssel nachgeladen (bilderLaden).
+      const skizze = /^sarvis-bild:([A-Za-z0-9_-]{1,80})$/.exec(ziel);
+      aus += skizze
+        ? `<img class="skizze" data-sarvis-bild="${attr(skizze[1])}" alt="${attr(bez || 'Skizze')}">`
+        : `<em>${sicher('[' + (bez || 'Bild') + ']')}</em>`;
     } else if (t[3]) {
       const schnitt = roh.indexOf('](');
       const text = roh.slice(1, schnitt), ziel = roh.slice(schnitt + 2, -1);
@@ -484,8 +490,11 @@ function mdInline(zeile) {
       aus += `<strong>${sicher(roh.slice(2, -2))}</strong>`;
     } else if (t[5]) {
       aus += `<s>${sicher(roh.slice(2, -2))}</s>`;
-    } else {
+    } else if (t[6]) {
       aus += `<em>${sicher(roh.slice(1, -1))}</em>`;
+    } else {
+      // ==Wort== = unsicher gelesen (Handschrift), gelb markiert.
+      aus += `<mark title="Unsicher gelesen">${sicher(roh.slice(2, -2))}</mark>`;
     }
     zuletzt = t.index + roh.length;
   }
@@ -946,11 +955,14 @@ function empfangen(m) {
       geteiltAbholen();
       blattAusAdresse();
       pushStand();
+      hsNachVerbinden();
       break;
     case 'faeden':   faedenZeigen(m); break;
     case 'eintrag':  eintragZeigen(m); break;
     // Ablage mit Ordnern (07.12.2026): neu holen bzw. Sarvis führt hin.
     case 'ablage_geaendert': ablageGeaendert(); break;
+    // Handschrift (07.12.2026): Karte mit Vorschlägen.
+    case 'handschrift': hsKarte(m); break;
     case 'befehl':
       if (m.befehl === 'ablage_zeigen') ablageZeigen(m);
       break;
@@ -2214,7 +2226,8 @@ function ablageMalen() {
     leiste.innerHTML = tun;
   } else {
   if (A.ort === '' || A.ort.startsWith('o:') || A.ort === 'unsortiert')
-    tun += `<button type="button" class="pille primaer" data-tun="notiz">${sym('stift')}Neue Notiz</button>`;
+    tun += `<button type="button" class="pille primaer" data-tun="notiz">${sym('stift')}Neue Notiz</button>`
+      + `<button type="button" class="pille" data-tun="handschrift">${sym('stift')}Handschrift</button>`;
   if (A.ort.startsWith('o:')) {
     const k = baumKnoten(ordnerPfad());
     if (ordnerPfad().split('/').length < 3)
@@ -2317,11 +2330,14 @@ function notizMalen() {
       + `<div class="klein">${sicher(ortName(n.ordner))} · geändert ${zeitDeutsch(n.geaendert)}</div></div>`
       + `<div class="text">${markdown(n.inhalt)}</div>`
       + `<div class="ntun"><button type="button" class="pille primaer" data-n="bearbeiten">${sym('stift')}Bearbeiten</button>`
+      + (n.handschrift ? `<button type="button" class="pille" data-n="original">Original${n.handschrift > 1 ? ' (' + n.handschrift + ' Seiten)' : ''}</button>`
+        + `<button type="button" class="pille" data-n="weiterschreiben">Weiterschreiben</button>` : '')
       + `<button type="button" class="pille" data-n="verschieben">Verschieben</button>`
       + `<button type="button" class="pille" data-n="loeschen">Löschen</button>`
       + `<button type="button" class="pille" data-n="zu">Zurück</button></div></div>`;
   }
   ablageListe.innerHTML = h;
+  bilderLaden(ablageListe);
   if (!n.bearbeiten) {
     ablageListe.querySelectorAll('.text .haken').forEach((el, i) => {
       el.dataset.nr = String(i); el.classList.add('tippbar');
@@ -2346,7 +2362,8 @@ async function notizOeffnen(schl) {
   if (!r.ok) { hinweis(r.a.fehler || 'Diese Notiz gibt es nicht mehr.'); return; }
   try { localStorage.setItem('sarvis-ablage-notiz:' + schl, JSON.stringify(r.a)); } catch { /* egal */ }
   A.notiz = { schluessel: schl, titel: r.a.titel, inhalt: r.a.inhalt || '', ordner: r.a.ordner || '',
-              geaendert: r.a.geaendert, neu: false, bearbeiten: false };
+              geaendert: r.a.geaendert, neu: false, bearbeiten: false,
+              handschrift: Number(r.a.handschrift) || 0 };
   ablageMalen();
 }
 
@@ -2554,6 +2571,7 @@ async function wahlTun(was) {
 async function ordnerTun(was) {
   if (was === 'auswaehlen' || was.startsWith('w-')) { wahlTun(was); return; }
   const p = ordnerPfad();
+  if (was === 'handschrift') { schreibblattAuf({ ordner: p }); return; }
   if (was === 'notiz') {
     A.notiz = { schluessel: '', titel: '', inhalt: '', ordner: p, geaendert: 0, neu: true, bearbeiten: true };
     ablageMalen();
@@ -2682,6 +2700,8 @@ ablageListe.addEventListener('click', e => {
       if (A.notiz.neu) A.notiz = null; else A.notiz.bearbeiten = false;
       ablageMalen();
     } else if (was === 'speichern') notizSpeichern();
+    else if (was === 'original') originaleZeigen(A.notiz.schluessel, A.notiz.handschrift);
+    else if (was === 'weiterschreiben') schreibblattAuf({ notiz: A.notiz.schluessel });
     else if (was === 'verschieben' || was === 'loeschen') eintragTun(was, A.notiz.schluessel);
     return;
   }
@@ -2714,6 +2734,361 @@ ablageListe.addEventListener('click', e => {
   if (b && b.dataset.lang) { delete b.dataset.lang; e.stopImmediatePropagation(); }
   else if (!b && A.wahl) { /* Klick ins Leere: Auswahl bleibt */ }
 }, true);
+
+// =====================================================================
+// Handschrift (seit 07.12.2026): Schreibblatt, Karte, Original.
+// Vertrag: einsatz/AENDERUNG-APP-HANDSCHRIFT-2026-12-07.md. Die App baut
+// das Blatt nativ (S-Pen); das hier ist dieselbe Schnittstelle im
+// Browser -- zum Benutzen ohne App und zum Prüfen.
+// =====================================================================
+
+/* Skizzen in Notizen: Bilder des Servers mit Schlüssel nachladen. */
+const bildUrls = new Map();
+async function bilderLaden(wurzel) {
+  for (const img of wurzel.querySelectorAll('img[data-sarvis-bild]:not([src])')) {
+    const name = img.dataset.sarvisBild;
+    try {
+      if (!bildUrls.has(name)) {
+        const r = await fetch('/ablage/bild/' + encodeURIComponent(name), { headers: mitSchluessel() });
+        if (!r.ok) throw new Error(r.status);
+        bildUrls.set(name, URL.createObjectURL(await r.blob()));
+      }
+      img.src = bildUrls.get(name);
+    } catch { img.replaceWith(Object.assign(document.createElement('em'), { textContent: '[Skizze – siehe Original]' })); }
+  }
+}
+
+/* --- Originalseiten ansehen ------------------------------------------- */
+const origEl = document.getElementById('originale');
+async function originaleZeigen(schl, seiten) {
+  const flaeche = origEl.querySelector('.flaeche');
+  flaeche.innerHTML = '';
+  origEl.querySelector('.wo').textContent = seiten > 1 ? `Original · ${seiten} Seiten` : 'Original';
+  origEl.hidden = false;
+  for (let i = 1; i <= Math.max(1, seiten); i++) {
+    const img = document.createElement('img');
+    img.alt = `Seite ${i}`;
+    flaeche.appendChild(img);
+    try {
+      const r = await fetch(`/ablage/handschrift/${encodeURIComponent(schl)}?seite=${i}`, { headers: mitSchluessel() });
+      if (!r.ok) throw new Error(r.status);
+      img.src = URL.createObjectURL(await r.blob());
+    } catch { img.replaceWith(Object.assign(document.createElement('div'), { className: 'leer', textContent: `Seite ${i} ist gerade nicht erreichbar.` })); }
+  }
+}
+origEl.addEventListener('click', e => {
+  if (e.target.closest('button[data-o="zu"]')) {
+    origEl.hidden = true;
+    origEl.querySelectorAll('img').forEach(i => i.src && URL.revokeObjectURL(i.src));
+    origEl.querySelector('.flaeche').innerHTML = '';
+    return;
+  }
+  const img = e.target.closest('img');
+  if (img) img.classList.toggle('gross');            // Zoom: volle Größe ↔ eingepasst
+});
+
+/* --- Das Schreibblatt --------------------------------------------------- */
+const sbEl = document.getElementById('schreibblatt');
+const sbCanvas = sbEl.querySelector('canvas');
+const sbCtx = sbCanvas.getContext('2d');
+const SB_BREITE = 1200, SB_ZEILE = 64, SB_START = 1600, SB_MEHR = 600;
+const SB_FARBEN = { '#1f1f23': 'tinte', '#1a4fd0': 'blau', '#d93025': 'rot' };
+const SB = { striche: [], vorher: [], nachher: [], farbe: '#1f1f23', werkzeug: 'stift',
+             hg: 'liniert', ordner: '', notiz: '', aktiv: null, stiftGesehen: false };
+
+function schreibblattAuf(o) {
+  Object.assign(SB, { striche: [], vorher: [], nachher: [], aktiv: null,
+                      ordner: (o && o.ordner) || '', notiz: (o && o.notiz) || '' });
+  sbCanvas.width = SB_BREITE; sbCanvas.height = SB_START;
+  sbEl.querySelector('.wo').textContent = SB.notiz ? 'Neue Seite für diese Notiz'
+    : SB.ordner ? 'Kommt nach ' + ortName(SB.ordner) : 'Sarvis sortiert es ein';
+  sbEl.hidden = false;
+  sbMalen();
+}
+
+function sbPapier(ctx, w, h, hg) {
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#cfdcee'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (hg === 'liniert') {
+    for (let y = 96; y < h; y += SB_ZEILE) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  } else if (hg === 'kariert') {
+    ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = 0; y < h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  }
+  ctx.stroke();
+}
+
+function strichZeichnen(ctx, s) {
+  const p = s.punkte;
+  if (!p.length) return;
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (s.marker) { ctx.globalAlpha = 0.35; ctx.strokeStyle = '#ffd400'; }
+  else ctx.strokeStyle = s.farbe;
+  if (p.length === 1) {
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath(); ctx.arc(p[0].x, p[0].y, s.staerke / 2, 0, 7); ctx.fill();
+  }
+  for (let i = 1; i < p.length; i++) {
+    ctx.lineWidth = s.marker ? s.staerke : s.staerke * (0.55 + 0.9 * (p[i].d || 0.5));
+    ctx.beginPath(); ctx.moveTo(p[i - 1].x, p[i - 1].y); ctx.lineTo(p[i].x, p[i].y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function sbMalen() {
+  sbPapier(sbCtx, sbCanvas.width, sbCanvas.height, SB.hg);
+  SB.striche.forEach(s => strichZeichnen(sbCtx, s));
+  if (SB.aktiv) strichZeichnen(sbCtx, SB.aktiv);
+  sbEl.querySelector('[data-s="hintergrund"]').textContent =
+    { liniert: 'Liniert', kariert: 'Kariert', blanko: 'Blanko' }[SB.hg];
+  sbEl.querySelector('[data-s="zurueck"]').disabled = !SB.vorher.length;
+  sbEl.querySelector('[data-s="vor"]').disabled = !SB.nachher.length;
+  sbEl.querySelectorAll('.farbe').forEach(b => b.classList.toggle('an',
+    SB.werkzeug === 'stift' && b.dataset.farbe === SB.farbe));
+  sbEl.querySelector('[data-s="marker"]').classList.toggle('an', SB.werkzeug === 'marker');
+  sbEl.querySelector('[data-s="radierer"]').classList.toggle('an', SB.werkzeug === 'radierer');
+}
+
+function sbMerken() { SB.vorher.push(SB.striche.slice()); SB.nachher = []; if (SB.vorher.length > 100) SB.vorher.shift(); }
+
+function sbPunkt(e) {
+  const r = sbCanvas.getBoundingClientRect();
+  const f = sbCanvas.width / r.width;
+  return { x: Math.round((e.clientX - r.left) * f * 10) / 10, y: Math.round((e.clientY - r.top) * f * 10) / 10,
+           d: e.pressure && e.pointerType !== 'mouse' ? Math.round(e.pressure * 100) / 100 : 0.5 };
+}
+
+function sbLaenger(bis) {
+  if (bis < sbCanvas.height - 220) return;
+  const neu = sbCanvas.height + SB_MEHR;
+  sbCanvas.height = neu;   // leert die Fläche -- also alles neu malen
+  sbMalen();
+}
+
+function sbRadieren(p) {
+  const weg = SB.striche.filter(s => s.punkte.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 16));
+  if (!weg.length) return;
+  if (!SB.radiertGemerkt) { sbMerken(); SB.radiertGemerkt = true; }
+  SB.striche = SB.striche.filter(s => !weg.includes(s));
+  sbMalen();
+}
+
+sbCanvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'pen') SB.stiftGesehen = true;
+  // Handballen: Wer einmal mit dem Stift geschrieben hat, malt nicht mit dem Finger.
+  if (e.pointerType === 'touch' && SB.stiftGesehen) return;
+  if (e.button > 0 && e.pointerType === 'mouse') return;
+  e.preventDefault();
+  sbCanvas.setPointerCapture(e.pointerId);
+  const p = sbPunkt(e);
+  if (SB.werkzeug === 'radierer') { SB.radiertGemerkt = false; SB.aktiv = { radierer: true, punkte: [] }; sbRadieren(p); return; }
+  SB.aktiv = { farbe: SB.farbe, staerke: SB.werkzeug === 'marker' ? 26 : 4, marker: SB.werkzeug === 'marker', punkte: [p] };
+  sbMalen();
+});
+sbCanvas.addEventListener('pointermove', e => {
+  if (!SB.aktiv) return;
+  const ereignisse = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for (const ev of (ereignisse.length ? ereignisse : [e])) {
+    const p = sbPunkt(ev);
+    if (SB.aktiv.radierer) { sbRadieren(p); continue; }
+    const vor = SB.aktiv.punkte[SB.aktiv.punkte.length - 1];
+    if (Math.hypot(p.x - vor.x, p.y - vor.y) < 1.2) continue;
+    SB.aktiv.punkte.push(p);
+    strichZeichnen(sbCtx, { ...SB.aktiv, punkte: [vor, p] });
+  }
+});
+function sbLoslassen() {
+  const s = SB.aktiv;
+  SB.aktiv = null;
+  if (!s || s.radierer) return;
+  sbMerken();
+  SB.striche.push(s);
+  sbLaenger(Math.max(...s.punkte.map(q => q.y)));
+  sbMalen();
+}
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(a => sbCanvas.addEventListener(a, sbLoslassen));
+
+/* Ganze beschriebene Fläche als EINE PNG: dunkel auf Weiß, Linien hell. */
+function sbBild() {
+  const unten = Math.max(600, ...SB.striche.flatMap(s => s.punkte.map(q => q.y + 80)));
+  const h = Math.min(sbCanvas.height, Math.ceil(unten));
+  const c = document.createElement('canvas');
+  c.width = SB_BREITE; c.height = h;
+  const ctx = c.getContext('2d');
+  sbPapier(ctx, c.width, h, SB.hg);
+  SB.striche.forEach(s => strichZeichnen(ctx, s));
+  return c.toDataURL('image/png').split(',')[1];
+}
+
+function sbStriche() {
+  return { version: 1, elemente: SB.striche.map((s, i) => ({
+    id: 's' + (i + 1), typ: 'stift', farbe: s.marker ? '#ffd400' : (SB_FARBEN[s.farbe] || s.farbe),
+    staerke: s.staerke, ...(s.marker ? { textmarker: true } : {}), punkte: s.punkte })) };
+}
+
+const HS_WARTET = 'sarvis-handschrift-wartet';
+function neueKennung() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function hsSchicken(k) {
+  const r = await fetch('/handschrift', { method: 'POST', cache: 'no-store',
+    headers: mitSchluessel({ 'Content-Type': 'application/json' }), body: JSON.stringify(k) });
+  let a = {};
+  try { a = await r.json(); } catch { /* leer */ }
+  return { status: r.status, a };
+}
+
+async function sbFertig() {
+  if (!SB.striche.length) { sbEl.hidden = true; return; }
+  const k = { kennung: neueKennung(), bild: sbBild(), striche: sbStriche(), hintergrund: SB.hg,
+              erstellt: Date.now() / 1000 };
+  if (SB.ordner) k.ordner = SB.ordner;
+  if (SB.notiz) k.notiz = SB.notiz;
+  sbEl.hidden = true;
+  hsKarte({ kennung: k.kennung, zustand: 'liest', vorschlaege: [] });
+  try {
+    const r = await hsSchicken(k);
+    if (r.status >= 400 && r.status < 500) { hsKarte({ kennung: k.kennung, zustand: 'fehler', vorschlaege: [], hinweis: r.a.fehler || 'Das Blatt wurde nicht angenommen.' }); return; }
+    if (r.status >= 500) throw new Error(r.status);
+    hsKarte(r.a);
+  } catch {
+    // Kein Netz: aufheben und später schicken -- die kennung macht es sicher.
+    const liste = JSON.parse(localStorage.getItem(HS_WARTET) || '[]');
+    liste.push(k);
+    try { localStorage.setItem(HS_WARTET, JSON.stringify(liste)); }
+    catch { hinweis('Kein Netz und kein Platz zum Aufheben – das Blatt ging verloren.'); return; }
+    hsKarte({ kennung: k.kennung, zustand: 'liest', vorschlaege: [], hinweis: 'Kein Netz – geht von selbst raus, sobald Sarvis wieder erreichbar ist.' });
+  }
+}
+
+async function hsWarteschlange() {
+  let liste = JSON.parse(localStorage.getItem(HS_WARTET) || '[]');
+  if (!liste.length) return;
+  const rest = [];
+  for (const k of liste) {
+    try {
+      const r = await hsSchicken(k);
+      if (r.status >= 500) { rest.push(k); continue; }
+      if (r.a && r.a.kennung) hsKarte(r.a);
+    } catch { rest.push(k); }
+  }
+  localStorage.setItem(HS_WARTET, JSON.stringify(rest));
+}
+
+sbEl.querySelector('.sleiste').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.farbe) { SB.farbe = b.dataset.farbe; SB.werkzeug = 'stift'; sbMalen(); return; }
+  const was = b.dataset.s;
+  if (was === 'verwerfen') {
+    if (SB.striche.length && !confirm('Das Blatt verwerfen?')) return;
+    sbEl.hidden = true;
+  } else if (was === 'zurueck' && SB.vorher.length) {
+    SB.nachher.push(SB.striche); SB.striche = SB.vorher.pop(); sbMalen();
+  } else if (was === 'vor' && SB.nachher.length) {
+    SB.vorher.push(SB.striche); SB.striche = SB.nachher.pop(); sbMalen();
+  } else if (was === 'marker' || was === 'radierer') {
+    SB.werkzeug = SB.werkzeug === was ? 'stift' : was; sbMalen();
+  } else if (was === 'hintergrund') {
+    SB.hg = { liniert: 'kariert', kariert: 'blanko', blanko: 'liniert' }[SB.hg]; sbMalen();
+  } else if (was === 'laenger') {
+    sbCanvas.height += SB_MEHR; sbMalen();
+  } else if (was === 'fertig') sbFertig();
+});
+document.getElementById('handschriftknopf').addEventListener('click', () => schreibblattAuf({}));
+
+/* --- Die Karte im Gespräch ---------------------------------------------- */
+const hsEl = document.getElementById('hskarten');
+const HS_ART = { termin: 'Termin', erinnerung: 'Erinnerung', aufgabe: 'Aufgabe',
+                 nachricht: 'Nachrichtenentwurf', frage: 'Frage' };
+const HS_ZEICHEN = '<svg class="sym" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+const hsStand = new Map();
+
+function hsKarte(m) {
+  if (!m || !m.kennung) return;
+  hsStand.set(m.kennung, m);
+  let el = hsEl.querySelector(`[data-kennung="${CSS.escape(m.kennung)}"]`);
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'hskarte';
+    el.dataset.kennung = m.kennung;
+    hsEl.appendChild(el);
+  }
+  const n = m.notiz || {};
+  const wo = `Notiz liegt in ${sicher(ortName(n.ordner || ''))}`;
+  const oeffnen = n.schluessel ? `<button type="button" class="nein" data-hs="oeffnen">Notiz öffnen</button>` : '';
+  let h = '';
+  if (m.zustand === 'liest') {
+    h = `<div class="kopf">${HS_ZEICHEN}Sarvis liest deine Notiz …<span class="welle" aria-hidden="true"><i></i><i></i><i></i></span></div>`
+      + (m.hinweis ? `<div class="hinweis">${sicher(m.hinweis)}</div>` : '');
+  } else if (m.zustand === 'fertig') {
+    const v = m.vorschlaege || [];
+    h = `<div class="kopf">${HS_ZEICHEN}${sicher(n.titel || 'Handschrift')}</div><div class="unter">${wo}</div>`
+      + v.map(x => `<label><input type="checkbox" data-id="${attr(x.id)}"${x.haken ? ' checked' : ''}>`
+        + `<span>${HS_ART[x.art] ? `<span class="art">${HS_ART[x.art]}</span>` : ''}${sicher(x.text)}</span></label>`).join('')
+      + (m.hinweis ? `<div class="hinweis">${sicher(m.hinweis)}</div>` : '')
+      + `<div class="knoepfe">`
+      + (v.length ? `<button type="button" data-hs="ok">OK</button><button type="button" class="nein" data-hs="nichts">Nichts davon</button>`
+        : `<button type="button" data-hs="nichts">OK</button>`)
+      + oeffnen + `</div>`;
+  } else if (m.zustand === 'fehler') {
+    h = `<div class="kopf">${HS_ZEICHEN}Konnte deine Notiz nicht lesen</div>`
+      + `<div class="hinweis">${sicher(m.hinweis || 'Das Original liegt in der Ablage.')}</div>`
+      + `<div class="knoepfe"><button type="button" data-hs="nichts">OK</button>${oeffnen}</div>`;
+  } else if (m.zustand === 'ausgefuehrt') {
+    const erg = m.ergebnisse || [];
+    if (!erg.length) { el.remove(); hsStand.delete(m.kennung); return; }
+    h = `<div class="kopf">${HS_ZEICHEN}${sicher(n.titel || 'Handschrift')}</div><div class="unter">${wo}</div>`
+      + erg.map(r => `<div class="erg${r.gut ? '' : ' schlecht'}">${r.gut ? '✓' : '✗'} ${sicher(r.text)}</div>`).join('')
+      + `<div class="knoepfe"><button type="button" class="nein" data-hs="zu">Schließen</button>${oeffnen}</div>`;
+  } else {
+    h = `<div class="kopf">${HS_ZEICHEN}${sicher(n.titel || 'Handschrift')}</div>`;
+  }
+  el.innerHTML = h;
+  if (typeof istUnten === 'function' && istUnten()) nachUnten();
+}
+
+async function hsAusfuehren(kennung, ja) {
+  const el = hsEl.querySelector(`[data-kennung="${CSS.escape(kennung)}"]`);
+  el && el.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  let r;
+  try { r = await ablagePost(`/handschrift/${encodeURIComponent(kennung)}/ausfuehren`, { ja }); }
+  catch { hinweis('Keine Verbindung – nichts ausgeführt.'); el && el.querySelectorAll('button').forEach(b => { b.disabled = false; }); return; }
+  if (r.status === 200 || (r.status === 409 && r.a.ergebnisse)) {
+    hsKarte({ ...(hsStand.get(kennung) || { kennung }), zustand: 'ausgefuehrt', ergebnisse: r.a.ergebnisse || [] });
+  } else {
+    hinweis(r.a.fehler || `Fehler ${r.status}`);
+    el && el.querySelectorAll('button').forEach(b => { b.disabled = false; });
+  }
+}
+
+hsEl.addEventListener('click', e => {
+  const b = e.target.closest('button[data-hs]');
+  if (!b) return;
+  const karte = b.closest('.hskarte');
+  const kennung = karte.dataset.kennung;
+  const m = hsStand.get(kennung) || {};
+  if (b.dataset.hs === 'ok') {
+    hsAusfuehren(kennung, [...karte.querySelectorAll('input[data-id]:checked')].map(i => i.dataset.id));
+  } else if (b.dataset.hs === 'nichts') hsAusfuehren(kennung, []);
+  else if (b.dataset.hs === 'zu') { karte.remove(); hsStand.delete(kennung); }
+  else if (b.dataset.hs === 'oeffnen' && m.notiz) ablageZeigen({ ordner: m.notiz.ordner, schluessel: m.notiz.schluessel });
+});
+
+/* Nach dem (Wieder-)Verbinden: Wartendes schicken, offene Karten holen. */
+async function hsNachVerbinden() {
+  await hsWarteschlange();
+  try {
+    const r = await fetch('/handschrift?offen=1', { headers: mitSchluessel(), cache: 'no-store' });
+    if (r.ok) ((await r.json()).eintraege || []).forEach(hsKarte);
+  } catch { /* egal */ }
+}
+window.addEventListener('online', () => { if (schluessel) hsWarteschlange(); });
 
 // =====================================================================
 // Gesprächsfäden und Verlauf (seit 11.11.2026)
