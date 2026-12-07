@@ -153,6 +153,11 @@ def bauen(sagen, leuchten=None, melden=None, ohren=None):
     from .. import fotos as fotos_kern
     fotos_kern.einrichten()
     alle += fotos_werkzeuge.werkzeuge(protokoll, leuchten)
+    # Ablage mit Ordnern und Notizen (07.12.2026): "notier dir …" wird eine
+    # lesbare Notiz; Suchen, Hinfuehren, Verschieben, Ordner. Den Takt des
+    # Einsortierers startet main.laufen() (ablage.starten).
+    from . import notizen
+    alle += notizen.werkzeuge(protokoll, leuchten)
     alle += auftrag.werkzeuge(werkstatt, protokoll, leuchten)
     # Morgen- und Abend-Ueberblick (06.12.2026): sofort und Zeitplan.
     # Den Takt selbst startet main.laufen() (ueberblick.zeitplan).

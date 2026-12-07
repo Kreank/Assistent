@@ -61,6 +61,8 @@ EINGABE = {
     "start": "2026-12-01", "bereich": "A1:B2", "werte": ["1", "2"],
     "werkzeuge": ["termin_anlegen", "mail_verschieben"],
     "element": {"art": "knopf", "text": "Weiter", "im_formular": True},
+    # Ablage (07.12.2026): Ordner und Eintrag in Saschas Worten.
+    "ordner": "Privat/Auto", "was": "Reifenwechsel",
 }
 
 VERBOTEN = [

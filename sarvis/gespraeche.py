@@ -113,6 +113,26 @@ CREATE TABLE IF NOT EXISTS stand (
 """
 
 
+# Ordner der Ablage (07.12.2026). Nur Unterordner und Hauptordner, die
+# Sascha ausdruecklich dazu wollte (haupt=1); die fuenf festen
+# Hauptordner stehen in ablage.HAUPTORDNER und brauchen keine Zeile.
+# ablage_weg merkt sich endgueltig Geloeschtes, damit _formulare_nachtragen
+# und _blaetter_uebernehmen es beim naechsten Start nicht zurueckholen.
+_SCHEMA_ORDNER = """
+CREATE TABLE IF NOT EXISTS ordner (
+    pfad   TEXT PRIMARY KEY,
+    seit   REAL NOT NULL,
+    haupt  INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS ablage_weg (
+    schluessel  TEXT PRIMARY KEY,
+    zeit        REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ablage_ordner ON ablage (ordner);
+CREATE INDEX IF NOT EXISTS ablage_von ON ablage (von);
+"""
+
+
 def oeffnen() -> None:
     """Schema anlegen (nur dazu, nie weg) und die Blätter übernehmen.
 
@@ -131,6 +151,21 @@ def oeffnen() -> None:
             if "geloescht" not in spalten:
                 v.execute("ALTER TABLE faeden ADD COLUMN"
                           " geloescht REAL NOT NULL DEFAULT 0")
+            # Ablage mit Ordnern (07.12.2026, AENDERUNG-APP-ABLAGE-ORDNER):
+            # ordner ('' = unsortiert), von ('' = noch nie einsortiert,
+            # 'sarvis', 'sascha') und geloescht (Papierkorb, NULL = nein).
+            # Der Bestand bekommt ordner='' und von='' -- der Einsortierer
+            # (ablage.py) nimmt ihn danach in Buendeln von selbst durch.
+            spalten = {z[1] for z in v.execute("PRAGMA table_info(ablage)")}
+            if "ordner" not in spalten:
+                v.execute("ALTER TABLE ablage ADD COLUMN"
+                          " ordner TEXT NOT NULL DEFAULT ''")
+            if "von" not in spalten:
+                v.execute("ALTER TABLE ablage ADD COLUMN"
+                          " von TEXT NOT NULL DEFAULT ''")
+            if "geloescht" not in spalten:
+                v.execute("ALTER TABLE ablage ADD COLUMN geloescht REAL")
+            v.executescript(_SCHEMA_ORDNER)
         try:
             DATEI.chmod(0o600)
         except OSError:
@@ -568,9 +603,9 @@ def ablage(sorte: str = "", anzahl: int = 300) -> list[dict]:
     reicht der Titel; geholt wird der Text beim Öffnen.
     """
     _sicher_offen()
-    bedingung, werte = "", []
+    bedingung, werte = "WHERE a.geloescht IS NULL", []
     if sorte:
-        bedingung, werte = "WHERE a.sorte = ?", [sorte]
+        bedingung, werte = bedingung + " AND a.sorte = ?", [sorte]
     with _sperre, _verbindung() as v:
         zeilen = v.execute(
             "SELECT a.schluessel, a.sorte, a.titel, a.datei, a.bytes, a.pfad,"
@@ -586,7 +621,7 @@ def ablage(sorte: str = "", anzahl: int = 300) -> list[dict]:
         # bericht._aufraeumen nach einer Weile weg. Ein Eintrag, der
         # beim Antippen "gibt es nicht mehr" sagt, ist ehrlicher als einer,
         # der fehlt -- aber er soll es vorher schon zeigen.
-        d["vorhanden"] = True if d["sorte"] in ("markdown", "formular") else (
+        d["vorhanden"] = True if d["sorte"] in ("markdown", "formular", "notiz") else (
             bool(pfad) and Path(pfad).is_file())
         d["faden_titel"] = d.get("faden_titel") or ""
         raus.append(d)
@@ -604,7 +639,8 @@ def _formulare_nachtragen() -> None:
             "INSERT OR IGNORE INTO ablage (schluessel, sorte, titel, faden,"
             " eintrag, seit, geaendert)"
             " SELECT 'fm-' || id, 'formular', text, faden, id, zeit, zeit"
-            " FROM eintraege WHERE sorte = 'formular'")
+            " FROM eintraege WHERE sorte = 'formular'"
+            " AND 'fm-' || id NOT IN (SELECT schluessel FROM ablage_weg)")
 
 
 def blatt_finden(stichwort: str = "") -> dict | None:
@@ -620,9 +656,17 @@ def blatt_finden(stichwort: str = "") -> dict | None:
     with _sperre, _verbindung() as v:
         z = v.execute(
             "SELECT schluessel, titel, inhalt, eintrag, seit, geaendert"
-            " FROM ablage WHERE sorte = 'markdown' AND titel LIKE ?"
+            " FROM ablage WHERE sorte = 'markdown' AND geloescht IS NULL"
+            " AND titel LIKE ?"
             " ESCAPE '\\' ORDER BY seit DESC LIMIT 1", (muster,)).fetchone()
     return dict(z) if z else None
+
+
+def _endgueltig_weg(schluessel: str) -> bool:
+    """Lag es im Papierkorb und ist nach 30 Tagen verfallen? (ablage.py)"""
+    with _sperre, _verbindung() as v:
+        return v.execute("SELECT 1 FROM ablage_weg WHERE schluessel = ?",
+                         (schluessel,)).fetchone() is not None
 
 
 def _blaetter_uebernehmen() -> None:
@@ -638,7 +682,8 @@ def _blaetter_uebernehmen() -> None:
     except Exception:
         return
     for kennung, e in alle.items():
-        if not isinstance(e, dict) or e.get("eltern") or abgelegt(kennung):
+        if (not isinstance(e, dict) or e.get("eltern") or abgelegt(kennung)
+                or _endgueltig_weg(kennung)):
             # Unterblaetter (PDF-Fassung, Vorschau) gehoeren zu ihrem
             # Dokument und sind kein eigenes Stueck der Ablage.
             continue

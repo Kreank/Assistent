@@ -357,6 +357,10 @@ App läuft. Vom Handy aus „mach Musik an" zu sagen, ging vorher gar nicht.
 
 Wer `kann_rechner` nicht meldet, bekommt diese Art nie zu sehen.
 
+Seit 07.12.2026 gibt es außerdem `ablage_zeigen` (Fähigkeit
+`kann_ablage_zeigen`, Abschnitt „Ablage“ → „Ordner, Notizen, Papierkorb“).
+Wer eine `befehl`-Art nicht kennt, ignoriert sie.
+
 ### `web_bild` — zusehen, was Sarvis im Browser tut
 
 Sarvis hat einen eigenen Browser auf dem Server. Damit liest er Seiten,
@@ -1190,7 +1194,7 @@ Dateien —, mit dem Faden, in dem es entstand. Was schon vor dem
 unverändert für Apps, die es schon nutzen.
 
 ```
-GET /ablage                 (optional ?sorte=markdown|html|datei)
+GET /ablage                 (optional ?sorte=…; Ordner, Suche, Papierkorb: siehe unten)
 → { "eintraege": [ { "schluessel": "…", "sorte": "markdown|html|datei",
                      "titel": "…", "datei": "…", "bytes": 48211,
                      "faden": "f-…", "faden_titel": "…", "eintrag": 812,
@@ -1218,6 +1222,94 @@ POST /ablage/oeffnen        { "schluessel": "…" }
   antippbar machen.
 - `schluessel` ist bei `html`/`datei` die geheime Blatt-Kennung, bei
   Markdown `md-<eintrag>`. Die Liste ist also vertraulich wie `/dateien`.
+
+### Ordner, Notizen, Papierkorb (seit 07.12.2026)
+
+Vertrag: `einsatz/AENDERUNG-APP-ABLAGE-ORDNER-2026-12-07.md`. Logik:
+`sarvis/ablage.py`, Werkzeuge: `sarvis/werkzeuge/notizen.py`, Prüfung:
+`einsatz/ablage_pruefen.py` (+ `ablage_web_probe.py` für die Web-App).
+Alles mit `X-Sarvis-Schluessel`, sonst 401.
+
+**Ordnerpfade:** `"Privat/Auto"`, höchstens 3 Ebenen, ein Teil 1–60 Zeichen
+ohne `/`. Groß/klein bleibt; verglichen wird ohne (auch Umlaute). Der Server
+speichert immer die zuerst benutzte Schreibweise (`privat/auto` → `Privat/Auto`).
+Feste Hauptordner: Privat, Arbeit, Projekte, Finanzen, Gesundheit (`fest: true`,
+nie löschen/umbenennen). Weitere Hauptordner nur mit `"haupt": true` beim
+Anlegen (Saschas ausdrücklicher Wunsch); sie sind `haupt: true, fest: false`
+und lassen sich wieder umbenennen/löschen. „Unsortiert“ ist `ordner: ""`.
+
+```
+GET /ablage/ordner
+→ { "ordner": [ { "pfad": "Privat", "name": "Privat", "haupt": true, "fest": true,
+                  "anzahl": 12, "gesamt": 31, "unter": [ … ] } ],
+    "unsortiert": 3, "papierkorb": 1 }
+
+POST /ablage/ordner { "tun": "anlegen",    "pfad": "Privat/Wohnung" [, "haupt": true] }
+                    → { "gut": true, "pfad": "Privat/Wohnung" }
+POST /ablage/ordner { "tun": "umbenennen", "pfad": "Privat/Wohnung", "neu": "Privat/Haus" }
+                    → { "gut": true, "pfad": "Privat/Haus" }     ("neu" ohne "/" = gleicher Elternordner)
+POST /ablage/ordner { "tun": "loeschen",   "pfad": "Privat/Haus" }
+                    → { "gut": true, "inhalt_nach": "Privat" }   ("" = Unsortiert)
+→ 400 { "fehler": "<Satz für Menschen>" } · 404 unbekannter Ordner
+```
+
+- anlegen: fehlende Eltern entstehen mit; neuer Hauptordner nur mit `haupt`.
+- umbenennen: Inhalt und Unterordner ziehen mit; auch in einen anderen
+  Hauptordner. Nur Groß/klein ändern geht.
+- loeschen: Inhalt **und Unterordner** rücken eine Ebene höher
+  (`Privat/Auto/Reifen` → `Privat/Reifen`). Ein zusätzlicher Hauptordner gibt
+  seinen Inhalt nach Unsortiert ab, und Sarvis sortiert ihn neu ein.
+
+```
+GET /ablage                               wie bisher (höchstens 300), ohne Papierkorb
+GET /ablage?ordner=Privat/Auto[&tief=1]   ein Ordner (tief: samt Unterordnern)
+GET /ablage?unsortiert=1 · ?papierkorb=1 · ?suche=reifen
+   kombinierbar mit sorte=markdown|html|datei|formular|notiz
+→ jeder Eintrag zusätzlich: "ordner": "Privat/Auto", "von": ""|"sarvis"|"sascha",
+  "geloescht": null|<Zeit>, bei suche "auszug" (≤ 160 Zeichen)
+
+POST /ablage/verschieben      { "schluessel", "ordner" }   → { "gut": true, "ordner": "…" }
+POST /ablage/umbenennen       { "schluessel", "titel" }    → { "gut": true, "titel": "…" }
+POST /ablage/loeschen         { "schluessel" }             → { "gut": true }  (Papierkorb)
+POST /ablage/wiederherstellen { "schluessel" }             → { "gut": true }
+→ 400 ungültig · 404 unbekannt
+
+POST /ablage/notiz          { "titel", "inhalt", "ordner"? } → { "gut": true, "schluessel": "nz-…", "ordner", "geaendert" }
+POST /ablage/notiz/aendern  { "schluessel", "titel"?, "inhalt"?, "stand"? }
+   → { "gut": true, "geaendert" } · 409 { "fehler": "inzwischen geändert", "titel", "inhalt", "geaendert" }
+POST /ablage/oeffnen        { "schluessel": "nz-…" }
+   → { "sorte": "notiz", "titel", "inhalt", "ordner", "geaendert", "geloescht" }
+```
+
+- `von`: `""` = noch nie einsortiert, `sarvis` = Sarvis hat entschieden (auch
+  „weiß nicht“ → bleibt unter Unsortiert), `sascha` = selbst hingelegt.
+  **Verschieben über die App setzt immer `sascha`** — Sarvis fasst den
+  Eintrag danach nie wieder an.
+- Suche: alle Wörter müssen vorkommen (in Titel, Ordnerpfad, Dateiname oder
+  Text von Notiz/Markdown-Blatt); Titeltreffer zuerst, dann neueste.
+- `stand` ist das `geaendert` vom Öffnen. Ohne `stand` wird überschrieben.
+- Markdown-Blätter liefern bei `/ablage/oeffnen` jetzt auch `ordner` und `geaendert`.
+- **Papierkorb:** 30 Tage nach dem Löschen endgültig weg (Eintrag; Dateien auf
+  der Platte bleiben liegen).
+- **Einsortieren:** Neue Einträge (`von: ""`, älter als 15 s) sortiert Sarvis
+  im Hintergrund in Bündeln bis 25 mit dem kleinen Modell ein, nie während er
+  gerade antwortet. Neue Unterordner legt er selbst an (höchstens 2 Ebenen),
+  nie neue Hauptordner.
+
+**Draht:**
+
+```
+Server → { "art": "ablage_geaendert" }       nach JEDER Änderung an Ordnern/Einträgen
+Server → { "art": "befehl", "befehl": "ablage_zeigen",
+           "ordner": "Privat/Auto", "schluessel": "nz-…" | "" }
+```
+
+`ablage_geaendert`: Wer die Ablage gerade zeigt, holt die angezeigte Liste
+neu (eine offene, gerade bearbeitete Notiz nicht unter den Fingern
+wegziehen). `ablage_zeigen` kommt nur an Oberflächen, die
+`kann_ablage_zeigen` melden (bevorzugt an das Gerät, mit dem Sascha gerade
+spricht): Ablage öffnen, in den Ordner springen, ist `schluessel` gesetzt,
+diesen Eintrag öffnen.
 
 ### Formulare in der Ablage (seit 13.11.2026)
 

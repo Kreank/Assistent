@@ -605,6 +605,79 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
 #ablage .datei.neu .name{font-weight:600}
 #ablage .datei.weg{opacity:.45;cursor:default}
 #ablage .leer{font-size:14px;color:var(--schrift3);padding:12px}
+/* Ablage mit Ordnern (07.12.2026) */
+#ablage{position:relative}
+#ablage .suchfeld{flex:0 0 auto;display:flex;align-items:center;gap:10px;margin:0 16px 8px;padding:0 14px;
+  height:44px;border-radius:22px;background:var(--flaeche2)}
+#ablage .suchfeld svg{position:static;transform:none;width:20px;height:20px;color:var(--schrift3);flex:0 0 auto}
+#ablage .suchfeld input{flex:1 1 auto;min-width:0;height:auto;padding:0;border:0;outline:0;background:transparent;font-size:15px}
+#ablage .filter{display:flex;flex:0 0 auto;gap:8px;overflow-x:auto;padding:0 16px 4px;scrollbar-width:none}
+#ablage .filter button{flex:0 0 auto;height:32px;padding:0 14px;border-radius:8px;
+  border:1px solid var(--linie);background:transparent;font-size:14px;color:var(--schrift2)}
+#ablage .krumen{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:8px 16px 0;
+  font-size:14px;color:var(--schrift3)}
+#ablage .krumen[hidden]{display:none}
+#ablage .krumen button{border:0;background:transparent;padding:4px 6px;border-radius:8px;color:var(--primaer)}
+#ablage .krumen button:last-child{color:var(--schrift);font-weight:500}
+#ablage .krumen button:hover{background:var(--flaeche2)}
+#ablage .ordnertun{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px 0}
+#ablage .ordnertun:empty{display:none}
+#ablage .pille{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;
+  border-radius:18px;border:0;background:var(--flaeche2);color:var(--primaer);font-size:14px;font-weight:500}
+#ablage .pille:hover{background:var(--flaeche3)}
+#ablage .pille.primaer{background:var(--primaer);color:var(--auf-primaer)}
+#ablage .pille svg{width:18px;height:18px}
+#ablage .kacheln{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:8px 4px}
+#ablage .kacheln.klein{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+#ablage .kachel{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:96px;
+  padding:14px;border-radius:16px;border:1px solid var(--linie2);background:var(--flaeche1);
+  text-align:left;transition:background .15s,transform .15s}
+#ablage .kachel:hover{background:var(--flaeche2);transform:translateY(-1px)}
+#ablage .kachel svg{width:26px;height:26px;color:var(--primaer)}
+#ablage .kachel.still svg{color:var(--schrift3)}
+#ablage .kachel .kname{font-size:15px;font-weight:500;color:var(--schrift);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#ablage .kachel .kzahl{font-size:12px;color:var(--schrift3)}
+#ablage .eintrag{position:relative;display:flex;align-items:center}
+#ablage .eintrag .datei{flex:1 1 auto;min-width:0}
+#ablage .eintrag.weg .datei{opacity:.45}
+#ablage .eintrag .mehr{flex:0 0 auto;opacity:.7}
+#ablage .eintrag .pille{flex:0 0 auto}
+#ablage .datei .art.s-notiz{background:var(--seite-c);color:var(--auf-seite-c)}
+#ablage .datei .art.s-formular{background:var(--flaeche3);color:var(--schrift2)}
+#ablage .menue{position:absolute;right:8px;top:48px;z-index:5;display:flex;flex-direction:column;
+  min-width:190px;padding:6px 0;border-radius:12px;background:var(--flaeche2);box-shadow:var(--schatten-hoch)}
+#ablage .menue button{border:0;background:transparent;text-align:left;padding:10px 16px;font-size:14px}
+#ablage .menue button:hover{background:var(--flaeche3)}
+#ablage .notiz{padding:8px 8px 16px}
+#ablage .notiz .ntitelzeile{font:500 20px/1.3 var(--schrift-titel);color:var(--schrift)}
+#ablage .notiz .klein,#ablage .ntun .klein{font-size:13px;color:var(--schrift3)}
+#ablage .notiz .text{margin:14px 0;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+#ablage .notiz .haken{color:var(--primaer);margin-right:2px}
+#ablage .notiz .haken.tippbar{cursor:pointer;font-size:1.15em}
+#ablage .ntun{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+#ablage .notiz input.ntitel,#ablage .notiz textarea{width:100%;box-sizing:border-box;padding:12px 14px;
+  border-radius:12px;border:1px solid var(--linie);background:var(--flaeche1);font-size:15px}
+#ablage .notiz input.ntitel{font-weight:500;margin-bottom:10px}
+#ablage .notiz textarea{min-height:40vh;resize:vertical;line-height:1.5;font-family:inherit}
+#ablage .waehler{position:absolute;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;
+  background:var(--saum);padding:16px}
+#ablage .wkarte{width:min(420px,100%);max-height:80%;display:flex;flex-direction:column;padding:16px;
+  border-radius:20px;background:var(--flaeche1);box-shadow:var(--schatten-hoch)}
+#ablage .wtitel{font-weight:500;margin-bottom:8px;overflow-wrap:anywhere}
+#ablage .wliste{overflow-y:auto;display:flex;flex-direction:column}
+#ablage .wliste button{display:flex;align-items:center;gap:10px;border:0;background:transparent;
+  text-align:left;padding:10px 12px;border-radius:10px;font-size:15px}
+#ablage .wliste button:hover{background:var(--flaeche2)}
+#ablage .wliste svg{width:20px;height:20px;color:var(--primaer);flex:0 0 auto}
+#ablage .rueck{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:7;display:flex;
+  align-items:center;gap:16px;padding:10px 12px 10px 18px;border-radius:12px;background:var(--schrift);
+  color:var(--grund);font-size:14px;box-shadow:var(--schatten-hoch);max-width:90%}
+#ablage .rueck[hidden]{display:none}
+#ablage .rueck button{border:0;background:transparent;color:var(--primaer-c);font-weight:600;filter:invert(1)}
+#einstellungen .technik{font-size:12px;color:var(--schrift3);text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+#serverdateien{align-self:flex-start;height:36px;padding:0 16px;border-radius:18px;border:0;
+  background:var(--flaeche2);color:var(--primaer);font-size:14px}
 
 #ziehfeld{display:flex;align-items:center;justify-content:center;margin:8px;
   border:2px dashed var(--primaer);border-radius:24px;
@@ -746,6 +819,8 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
           <option value="hell">Hell</option>
           <option value="system">Wie das Gerät</option>
         </select></label>
+      <div class="technik">Technik</div>
+      <button id="serverdateien" type="button" title="Sarvis' Ordner auf dem Server ansehen (GET /ordner)">Server-Dateien</button>
       <div class="geraetzeile">Dieses Gerät: <span id="geraet"></span></div>
     </div>
   </details>
@@ -887,25 +962,34 @@ svg.sym{width:24px;height:24px;fill:currentColor;flex:0 0 auto;display:block}
     </div>
   </div>
   </section>
-  <!-- Die Ablage: alles, was Sarvis geschickt hat, und alles, was du
-       ihm geschickt hast. Kommt vom Server (GET /dateien) -- ein Blatt
-       geht nur an verbundene Oberflaechen, die Liste holt nach, was
-       kam, waehrend die App zu war. -->
+  <!-- Die Ablage (seit 07.12.2026 mit Ordnern): ein Ort für alles, was
+       Sarvis erzeugt hat und was du ihm geschickt hast. Kommt vom Server
+       (GET /ablage, /ablage/ordner); Vertrag:
+       einsatz/AENDERUNG-APP-ABLAGE-ORDNER-2026-12-07.md. -->
   <div id="ablage" hidden>
     <div class="leiste">
       <button id="ablagezu" class="symbolknopf" type="button" title="Schließen" aria-label="Schließen">
         <svg class="sym" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
       <div class="was"><div class="titel">Ablage</div>
-        <div class="dazu">Was Sarvis erzeugt hat — und was du ihm geschickt hast</div></div>
+        <div class="dazu" id="ablagewo">Notizen, Blätter, Berichte, Dateien — in Ordnern</div></div>
+    </div>
+    <div class="suchfeld">
+      <svg class="sym" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.22-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+      <input id="ablagesuche" type="search" placeholder="Ablage durchsuchen" autocomplete="off" aria-label="Ablage durchsuchen">
     </div>
     <div class="filter" role="tablist">
-      <button type="button" data-sorte="" class="an">Alles</button>
+      <button type="button" data-sorte="" class="an">Alle</button>
+      <button type="button" data-sorte="notiz">Notizen</button>
       <button type="button" data-sorte="markdown">Blätter</button>
       <button type="button" data-sorte="html">Berichte</button>
       <button type="button" data-sorte="datei">Dateien</button>
+      <button type="button" data-sorte="formular">Formulare</button>
       <button type="button" data-sorte="dir">Von dir</button>
     </div>
+    <nav class="krumen" aria-label="Ordnerpfad" hidden></nav>
+    <div class="ordnertun"></div>
     <div class="platz"><div class="liste"></div></div>
+    <div class="rueck" hidden></div>
   </div>
   <div id="ziehfeld" hidden>Loslassen — geht an Sarvis</div>
 

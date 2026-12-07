@@ -1936,6 +1936,13 @@ class Sarvis:
         # und Web Push -- gesprochen wird erst, wenn Sascha danach fragt.
         from .werkzeuge import ueberblick
         ueberblick_takt = asyncio.create_task(ueberblick.zeitplan())
+        # Ablage mit Ordnern (07.12.2026): der Einsortierer nimmt sich, was
+        # noch nie einsortiert wurde (neue Blaetter, Notizen ohne Ordner,
+        # nach dem ersten Start der ganze Bestand) -- in Buendeln, nie
+        # waehrend Sarvis gerade antwortet.
+        from . import ablage
+        einsortierer_takt = ablage.starten(
+            beschaeftigt=lambda: bool(self.arbeitet or self.aufgabe is not None))
         try:
             while True:
                 befehl = await self.schlange.get()
@@ -2018,6 +2025,7 @@ class Sarvis:
             stimme.cancel()
             zugangswache.cancel()
             ueberblick_takt.cancel()
+            einsortierer_takt.cancel()
             self.horcher.stopp()
             # schliessen() gab es, aufgerufen hat es nie jemand -- die
             # Telegram-Verbindung blieb beim Beenden offen stehen.

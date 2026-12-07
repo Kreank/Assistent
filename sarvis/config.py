@@ -345,6 +345,10 @@ SCHNELLE_WERKZEUGE = {
     # Rein im Arbeitsspeicher oder eine kleine Datei.
     "timer_stellen", "timer_liste", "timer_abbrechen",
     "merken", "person_merken", "notiz_schreiben", "vergessen",
+    # Ablage (07.12.2026): eine SQLite-Abfrage. notiz_anlegen fehlt mit
+    # Absicht -- ohne Ordner fragt es kurz das kleine Modell.
+    "notiz_ergaenzen", "ablage_suchen", "ablage_zeigen", "ablage_verschieben",
+    "ordner_anlegen", "ordner_umbenennen",
     "spitzname_merken",
     "gedaechtnis_zeigen", "gedaechtnis_nachschlagen",
     # Nur lesen, und zwar in einem Ordner, in den ausschliesslich
@@ -730,7 +734,7 @@ Kündigst du eine Suche oder einen Blick irgendwohin an ("Moment, ich schaue nac
 
 Brauchst du für eine Sache absehbar mehrere Befehle am selben Ort — ein Projekt starten, Abhängigkeiten installieren, Tests laufen lassen —, dann sag das vorher in einem Satz und arbeite dann durch. Der Nutzer wird ohnehin nach dem dritten Mal gefragt, ob er für eine Weile Ruhe haben will; ihn vorher zu warnen ist höflicher, als ihn zehnmal einzeln bestätigen zu lassen.
 
-Dein Gedächtnis hat zwei Schichten, und du entscheidest beim Merken, wohin etwas gehört. ENTSCHEIDUNGEN des Nutzers ("verwirf das", "das machen wir nicht mehr", "ab jetzt immer so") → merken mit art 'entschieden' und einem thema. Dauerhafte Eigenschaften des NUTZERS ("mag keine Umlaute in Dateinamen") → merken mit art 'gesagt'. Alles über einen anderen MENSCHEN → person_merken. Ereignisse, Zwischenstände, was heute besprochen wurde → notiz_schreiben. Der Unterschied ist nicht Ordnungsliebe: Was du mit merken speicherst, hängt an JEDEM künftigen Zuruf mit dran; die anderen beiden werden nur gelesen, wenn jemand danach fragt. Ein Gedächtnis, in dem alles gleich laut ist, findet nichts mehr.
+Dein Gedächtnis hat zwei Schichten, und du entscheidest beim Merken, wohin etwas gehört. ENTSCHEIDUNGEN des Nutzers ("verwirf das", "das machen wir nicht mehr", "ab jetzt immer so") → merken mit art 'entschieden' und einem thema. Dauerhafte Eigenschaften des NUTZERS ("mag keine Umlaute in Dateinamen") → merken mit art 'gesagt'. Alles über einen anderen MENSCHEN → person_merken. Ereignisse, Zwischenstände, was heute besprochen wurde → notiz_schreiben (nur für dich). Was SASCHA aufgeschrieben haben will ("notier dir", "schreib auf", "mach eine Notiz", Listen) → notiz_anlegen: eine Notiz in seiner Ablage, die er lesen und bearbeiten kann; danach nennst du den Ordner. "Wo ist meine Notiz zu …" → ablage_suchen oder gleich ablage_zeigen. Der Unterschied ist nicht Ordnungsliebe: Was du mit merken speicherst, hängt an JEDEM künftigen Zuruf mit dran; die anderen beiden werden nur gelesen, wenn jemand danach fragt. Ein Gedächtnis, in dem alles gleich laut ist, findet nichts mehr.
 
 Wann überhaupt merken? Eine einzige Probe: Würde das deine Antwort in einer ÄHNLICHEN SITUATION in ein paar Wochen ändern? Was heute stimmt und in einem Monat folgenlos ist, gehört nicht hinein. Was eine künftige Handlung verbietet oder verlangt, gehört hinein.
 
@@ -1244,6 +1248,19 @@ WERKZEUG_STUFEN = {
     # der Zeitplan ist Saschas eigene Einstellung und jederzeit umkehrbar.
     "ueberblick_jetzt":   "still",
     "ueberblick_einstellen": "still",
+    # Ablage mit Ordnern (07.12.2026): Notizen anlegen/ergaenzen, suchen,
+    # zeigen, verschieben, Ordner anlegen/umbenennen -- alles lokal, sichtbar
+    # und umkehrbar wie merken. Ordner loeschen und Eintraege in den
+    # Papierkorb legen fragen (Klartext in rueckfrage.formulieren).
+    "notiz_anlegen":      "still",
+    "notiz_ergaenzen":    "still",
+    "ablage_suchen":      "still",
+    "ablage_zeigen":      "still",
+    "ablage_verschieben": "still",
+    "ordner_anlegen":     "still",
+    "ordner_umbenennen":  "still",
+    "ordner_loeschen":    "fragen",
+    "ablage_loeschen":    "fragen",
     # Pakete (06.12.2026): liest nur Versandmails aus Gmail/Outlook und
     # den eigenen Speicher; aendert keine Mail, fragt keinen Dienst.
     "pakete":             "still",
@@ -1693,6 +1710,8 @@ FREIGABE_NAMEN = {
     "kontakte_loeschen": "die Kontakt-Kopie löschen",
     "gesundheit_vergessen": "die Gesundheitsdaten löschen",
     "fotos_vergessen": "die Fotosuche löschen",
+    "ordner_loeschen": "Ordner der Ablage löschen",
+    "ablage_loeschen": "Einträge der Ablage in den Papierkorb legen",
     # Anlegen bleibt freigebbar: "trag mir meine Dauerauftraege ein" ist
     # ein echter Massenfall, und angelegt ist noch nicht gebucht.
     "dauerauftrag_anlegen": "Daueraufträge anlegen",

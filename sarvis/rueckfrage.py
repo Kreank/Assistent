@@ -721,6 +721,11 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
         return ("Soll ich alle deine Gesundheitsdaten auf dem Server löschen – Schlaf, "
                 "Schritte, Puls und Gewicht? Auf dem Handy und in Samsung Health bleiben sie, "
                 "der Abgleich wird ausgeschaltet.")
+    # Ablage (07.12.2026): Ordner in Saschas Worten ("Privat › Auto"), der
+    # Eintrag mit seinem Titel -- nie ein Schluessel.
+    if werkzeug in ("ordner_loeschen", "ablage_loeschen"):
+        from .werkzeuge import notizen
+        return notizen.ziel_fuer_rueckfrage(werkzeug, e)
     if werkzeug == "fotos_vergessen":
         return ("Soll ich die Fotosuche auf dem Server löschen – alle Vorschaubilder und "
                 "Beschreibungen? Die Fotos auf dem Handy bleiben.")

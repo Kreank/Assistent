@@ -51,7 +51,7 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
-from .. import config, gespraeche
+from .. import ablage, config, gespraeche
 from ..werkzeuge import eingang
 from . import blaetter, geraete
 from .fernsicht import Fernsicht
@@ -425,11 +425,23 @@ class Endpunkt:
         """Was Sarvis erzeugt hat -- und was du ihm geschickt hast."""
         if await self._wer(anfrage) is None:
             return self._kein_zugang()
-        sorte = anfrage.query.get("sorte", "")
-        if sorte and sorte not in ("markdown", "html", "datei", "formular"):
-            return self._json({"fehler": "sorte: markdown, html, datei "
-                                         "oder formular"}, 400)
-        liste = await asyncio.to_thread(gespraeche.ablage, sorte)
+        q = anfrage.query
+        sorte = q.get("sorte", "")
+        if sorte and sorte not in ablage.SORTEN:
+            return self._json({"fehler": "sorte: markdown, html, datei, "
+                                         "formular oder notiz"}, 400)
+        # Ordner, Suche, Papierkorb (07.12.2026). Ohne diese Angaben kommt
+        # dasselbe wie vorher -- plus ordner/von/geloescht, ohne Papierkorb.
+        ja = lambda k: q.get(k, "") in ("1", "true", "ja")  # noqa: E731
+        suche = q.get("suche", "").strip()
+        try:
+            liste = await asyncio.to_thread(
+                ablage.liste, q.get("ordner") if "ordner" in q else None,
+                ja("tief"), ja("unsortiert"), suche, ja("papierkorb"), sorte,
+                300 if not (suche or "ordner" in q or ja("unsortiert")
+                             or ja("papierkorb")) else 500)
+        except ablage.AblageFehler as f:
+            return self._json({"fehler": f.text}, f.status)
 
         def formulare_ergaenzen():
             # Formulare: ob noch offen und wie viele Fragen -- aus dem
@@ -441,7 +453,8 @@ class Endpunkt:
                 daten = e.get("daten") or {}
                 d["offen"] = bool(daten.get("offen"))
                 d["fragen"] = len(daten.get("fragen") or [])
-            liste.sort(key=lambda d: not d.get("offen", False))
+            if not suche:
+                liste.sort(key=lambda d: not d.get("offen", False))
 
         await asyncio.to_thread(formulare_ergaenzen)
 
@@ -681,6 +694,91 @@ class Endpunkt:
             "Content-Disposition": f'attachment; filename="{schlicht}"; '
                                    f"filename*=UTF-8''{quote(name)}"})
 
+    # --- Ablage mit Ordnern (07.12.2026) ----------------------------------
+    #
+    # Vertrag: einsatz/AENDERUNG-APP-ABLAGE-ORDNER-2026-12-07.md. Die Logik
+    # steht in sarvis/ablage.py; hier nur Zugang, JSON und Fehlerform.
+    # Jede Aenderung schickt ablage.py selbst als "ablage_geaendert" an
+    # alle Oberflaechen. Handlungen des Menschen in seiner App -- ohne
+    # Rueckfrage, wie /geplant/loeschen.
+
+    async def _ablage_tun(self, anfrage, arbeit) -> web.Response:
+        wer = await self._wer(anfrage)
+        if wer is None:
+            return self._kein_zugang()
+        k = await self._json_koerper(anfrage)
+        try:
+            antwort = await asyncio.to_thread(arbeit, k)
+        except ablage.Veraltet as f:
+            z = f.zeile
+            return self._json({"fehler": f.text, "titel": z["titel"],
+                               "inhalt": z["inhalt"], "geaendert": z["geaendert"]}, 409)
+        except ablage.AblageFehler as f:
+            return self._json({"fehler": f.text}, f.status)
+        log.info("ablage %s von %s", anfrage.path, wer)
+        return self._json({"gut": True, **(antwort or {})})
+
+    @staticmethod
+    def _schl(k: dict) -> str:
+        s = str(k.get("schluessel") or "")
+        if not s:
+            raise ablage.AblageFehler("schluessel fehlt")
+        return s
+
+    async def _ablage_ordner_liste(self, anfrage: web.Request) -> web.Response:
+        if await self._wer(anfrage) is None:
+            return self._kein_zugang()
+        return self._json(await asyncio.to_thread(ablage.baum))
+
+    async def _ablage_ordner(self, anfrage: web.Request) -> web.Response:
+        def arbeit(k):
+            tun = str(k.get("tun") or "")
+            pfad = k.get("pfad")
+            haupt = bool(k.get("haupt"))
+            if tun == "anlegen":
+                return {"pfad": ablage.ordner_anlegen(pfad, haupt)}
+            if tun == "umbenennen":
+                return {"pfad": ablage.ordner_umbenennen(pfad, k.get("neu"), haupt)}
+            if tun == "loeschen":
+                return {"inhalt_nach": ablage.ordner_loeschen(pfad)}
+            raise ablage.AblageFehler("tun: anlegen, umbenennen oder loeschen")
+        return await self._ablage_tun(anfrage, arbeit)
+
+    async def _ablage_verschieben(self, anfrage: web.Request) -> web.Response:
+        def arbeit(k):
+            if "ordner" not in k:
+                raise ablage.AblageFehler("ordner fehlt ('' = Unsortiert)")
+            return {"ordner": ablage.verschieben(self._schl(k), k.get("ordner") or "",
+                                                 von="sascha")}
+        return await self._ablage_tun(anfrage, arbeit)
+
+    async def _ablage_umbenennen(self, anfrage: web.Request) -> web.Response:
+        return await self._ablage_tun(anfrage, lambda k: {
+            "titel": ablage.umbenennen(self._schl(k), k.get("titel"))})
+
+    async def _ablage_loeschen(self, anfrage: web.Request) -> web.Response:
+        return await self._ablage_tun(anfrage, lambda k: ablage.loeschen(self._schl(k)))
+
+    async def _ablage_wiederherstellen(self, anfrage: web.Request) -> web.Response:
+        return await self._ablage_tun(
+            anfrage, lambda k: ablage.wiederherstellen(self._schl(k)))
+
+    async def _ablage_notiz(self, anfrage: web.Request) -> web.Response:
+        def arbeit(k):
+            n = ablage.notiz_anlegen(k.get("titel"), k.get("inhalt") or "",
+                                     k.get("ordner") or "", von="sascha")
+            return {"schluessel": n["schluessel"], "ordner": n["ordner"],
+                    "geaendert": n["geaendert"]}
+        return await self._ablage_tun(anfrage, arbeit)
+
+    async def _ablage_notiz_aendern(self, anfrage: web.Request) -> web.Response:
+        def arbeit(k):
+            stand = ablage.notiz_aendern(
+                self._schl(k), k.get("titel") if "titel" in k else None,
+                k.get("inhalt") if "inhalt" in k else None, k.get("stand"))
+            return {"geaendert": stand}
+        return await self._ablage_tun(anfrage, arbeit)
+
     async def _ablage_oeffnen(self, anfrage: web.Request) -> web.Response:
         """Ein Stueck aus der Ablage holen -- und seine Adresse erneuern.
 
@@ -700,7 +798,15 @@ class Endpunkt:
             return self._json({"fehler": "gibt es nicht"}, 404)
         if zeile["sorte"] == "markdown":
             return self._json({"sorte": "markdown", "titel": zeile["titel"],
-                               "inhalt": zeile["inhalt"]})
+                               "inhalt": zeile["inhalt"],
+                               "ordner": zeile.get("ordner") or "",
+                               "geaendert": zeile["geaendert"]})
+        if zeile["sorte"] == "notiz":
+            return self._json({"sorte": "notiz", "titel": zeile["titel"],
+                               "inhalt": zeile["inhalt"],
+                               "ordner": zeile.get("ordner") or "",
+                               "geaendert": zeile["geaendert"],
+                               "geloescht": zeile.get("geloescht")})
         if zeile["sorte"] == "formular":
             e = await asyncio.to_thread(gespraeche.eintrag, zeile["eintrag"])
             if not e:
@@ -1166,6 +1272,14 @@ class Endpunkt:
         app.router.add_get("/gedaechtnis", self._gedaechtnis)
         app.router.add_post("/gedaechtnis/vergessen", self._gedaechtnis_vergessen)
         app.router.add_post("/ablage/oeffnen", self._ablage_oeffnen)
+        app.router.add_get("/ablage/ordner", self._ablage_ordner_liste)
+        app.router.add_post("/ablage/ordner", self._ablage_ordner)
+        app.router.add_post("/ablage/verschieben", self._ablage_verschieben)
+        app.router.add_post("/ablage/umbenennen", self._ablage_umbenennen)
+        app.router.add_post("/ablage/loeschen", self._ablage_loeschen)
+        app.router.add_post("/ablage/wiederherstellen", self._ablage_wiederherstellen)
+        app.router.add_post("/ablage/notiz", self._ablage_notiz)
+        app.router.add_post("/ablage/notiz/aendern", self._ablage_notiz_aendern)
         app.router.add_post("/werkraum/eintritt", self._werkraum_eintritt)
         app.router.add_get("/werkraum/stuecke", self._werkraum_stuecke)
         app.router.add_get("/werkraum/stueck/{sid}", self._werkraum_stueck)

@@ -905,7 +905,7 @@ function verbinden() {
     // fehlt hier mit Absicht -- ein Browser darf keine Programme starten.
     // Ein Audio-Element für einen Radiostream hat er sehr wohl, und
     // Sarvis fragt danach, bevor er einen Sender losschickt.
-    kann: ['kann_radio'],
+    kann: ['kann_radio', 'kann_ablage_zeigen'],
   }));
 
   draht.onmessage = e => {
@@ -949,6 +949,11 @@ function empfangen(m) {
       break;
     case 'faeden':   faedenZeigen(m); break;
     case 'eintrag':  eintragZeigen(m); break;
+    // Ablage mit Ordnern (07.12.2026): neu holen bzw. Sarvis führt hin.
+    case 'ablage_geaendert': ablageGeaendert(); break;
+    case 'befehl':
+      if (m.befehl === 'ablage_zeigen') ablageZeigen(m);
+      break;
     case 'zustand':
       if (m.strom) break;            // gehört einem Vorgang, nicht dem Ring
       liveZustand(m.zustand);
@@ -2002,7 +2007,6 @@ async function dateienLaden() {
     .filter(d => d.sorte !== 'markdown' && d.seit > gesehen).length;
   const marke = document.getElementById('dateienneu');
   marke.textContent = neu; marke.hidden = !neu;
-  if (!document.getElementById('ablage').hidden) ablageMalen();
 }
 
 /* Symbole im Material-Stil (24er Raster), als Inline-SVG -- keine
@@ -2024,83 +2028,618 @@ const SYM_PFADE = {
   schild: 'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z',
 };
 const sym = name => `<svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><path d="${SYM_PFADE[name]}"/></svg>`;
-const ABLAGE_ZEICHEN = { markdown: sym('blatt'), html: sym('bericht'), datei: sym('datei') };
+/* =====================================================================
+ * Die Ablage mit Ordnern (seit 07.12.2026) -- ein Ort für alles.
+ * Vertrag: einsatz/AENDERUNG-APP-ABLAGE-ORDNER-2026-12-07.md.
+ *   Start:    Hauptordner als Karten, Unsortiert/Papierkorb (nur > 0),
+ *             darunter „Zuletzt“ (10 neueste)
+ *   Ordner:   Brotkrumen, Unterordner zuerst, dann Einträge (neueste zuerst)
+ *   Suche und Filter quer über alles, Notizen lesen/bearbeiten/neu.
+ * Fremdtext geht nur durch sicher()/attr() bzw. den eigenen Markdown-
+ * Wandler -- nie roh in innerHTML.
+ * ===================================================================== */
+const ABLAGE_ZEICHEN = { markdown: sym('blatt'), html: sym('bericht'), datei: sym('datei'),
+  notiz: sym('stift'), formular: sym('verlauf') };
+const SORTE_NAME = { notiz: 'Notiz', markdown: 'Blatt', html: 'Bericht', datei: 'Datei',
+  formular: 'Formular' };
+const ORDNER_SYM = '<svg class="sym" viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>';
+const A = {
+  ort: '',            // '' Start · 'o:<pfad>' Ordner · 'unsortiert' · 'papierkorb' · 's:<pfad>' Server-Dateien
+  suche: '', filter: '', baum: null, liste: [], vonDir: [], server: null,
+  notiz: null,        // {schluessel, titel, inhalt, ordner, geaendert, neu, bearbeiten}
+  formular: null, laedt: false,
+};
+const ablageEl = document.getElementById('ablage');
+const ablageListe = ablageEl.querySelector('.liste');
+
+/* GET mit Rückfall auf den letzten Stand (offline lesbar halten). */
+async function ablageGet(pfad) {
+  const merk = 'sarvis-ablage:' + pfad;
+  try {
+    const r = await fetch(pfad, { headers: mitSchluessel(), cache: 'no-store' });
+    const a = await r.json();
+    if (!r.ok) throw Object.assign(new Error(a.fehler || r.status), { status: r.status });
+    try { localStorage.setItem(merk, JSON.stringify(a)); } catch { /* voll: egal */ }
+    return a;
+  } catch (f) {
+    if (f.status) throw f;
+    const alt = localStorage.getItem(merk);
+    if (alt) { A.offline = true; return JSON.parse(alt); }
+    throw f;
+  }
+}
+
+async function ablagePost(pfad, koerper) {
+  const r = await fetch(pfad, { method: 'POST', cache: 'no-store',
+    headers: mitSchluessel({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(koerper) });
+  let a = {};
+  try { a = await r.json(); } catch { /* leer */ }
+  return { status: r.status, ok: r.ok, a };
+}
+
+const ortName = p => p ? p.split('/').join(' › ') : 'Unsortiert';
+const ordnerPfad = () => A.ort.startsWith('o:') ? A.ort.slice(2) : '';
+
+function baumKnoten(pfad) {
+  let ebene = (A.baum && A.baum.ordner) || [], gefunden = null;
+  const teile = pfad.split('/');
+  for (let i = 0; i < teile.length; i++) {
+    const p = teile.slice(0, i + 1).join('/');
+    gefunden = ebene.find(k => k.pfad.toLowerCase() === p.toLowerCase());
+    if (!gefunden) return null;
+    ebene = gefunden.unter;
+  }
+  return gefunden;
+}
+
+function alleOrdner() {
+  const raus = [];
+  const gehen = l => l.forEach(k => { raus.push(k); gehen(k.unter || []); });
+  gehen((A.baum && A.baum.ordner) || []);
+  return raus;
+}
+
+/* Laden, was der aktuelle Ort braucht -- dann malen. */
+async function ablageLaden() {
+  if (!schluessel) return;
+  A.laedt = true; A.offline = false;
+  try {
+    if (A.ort.startsWith('s:')) {
+      const p = A.ort.slice(2);
+      A.server = await ablageGet('/ordner' + (p ? '?pfad=' + encodeURIComponent(p) : ''));
+    } else {
+      A.baum = await ablageGet('/ablage/ordner');
+      const q = new URLSearchParams();
+      if (A.filter && A.filter !== 'dir') q.set('sorte', A.filter);
+      if (A.suche) q.set('suche', A.suche);
+      // Suchen geht quer über alles (Vertrag) -- egal, in welchem Ordner man steht.
+      if (A.suche) { /* kein Ort */ }
+      else if (A.ort.startsWith('o:')) q.set('ordner', ordnerPfad());
+      else if (A.ort === 'unsortiert') q.set('unsortiert', '1');
+      else if (A.ort === 'papierkorb') q.set('papierkorb', '1');
+      const a = await ablageGet('/ablage' + (q.toString() ? '?' + q : ''));
+      A.liste = a.eintraege || [];
+      A.vonDir = a.von_dir || [];
+    }
+  } catch (f) {
+    A.fehler = f.status === 400 ? (f.message || 'Ungültig') : 'Die Ablage ist gerade nicht erreichbar.';
+  }
+  A.laedt = false;
+  ablageMalen();
+  A.fehler = '';
+}
+
+function eintragZeile(d) {
+  const name = sicher(d.titel || d.datei || 'Ohne Titel');
+  const art = d.sorte === 'html' ? 'html' : d.sorte === 'markdown' ? 'markdown'
+    : d.sorte === 'notiz' ? 'notiz' : d.sorte === 'formular' ? 'formular' : 'datei';
+  const unter = [];
+  if (d.auszug && d.auszug !== d.titel) unter.push(sicher(d.auszug));
+  else if (!A.ort.startsWith('o:') || A.suche) unter.push(sicher(ortName(d.ordner)));
+  if (d.faden_titel && !d.auszug) unter.push(`aus „${sicher(d.faden_titel)}“`);
+  const groesse = ['html', 'datei'].includes(d.sorte) && d.bytes ? menge(d.bytes) + '<br>' : '';
+  const korb = d.geloescht != null;
+  return `<div class="eintrag${d.vorhanden ? '' : ' weg'}">`
+    + `<button type="button" class="datei" data-schluessel="${attr(d.schluessel)}" data-sorte="${attr(d.sorte)}"`
+    + `${d.vorhanden && !korb ? '' : ' disabled'}>`
+    + `<span class="art s-${art}">${ABLAGE_ZEICHEN[d.sorte] || ABLAGE_ZEICHEN.datei}</span>`
+    + `<span class="name">${name}<small>${SORTE_NAME[d.sorte] || ''}${unter.length ? ' · ' + unter.join(' · ') : ''}</small></span>`
+    + `<span class="neben">${d.vorhanden ? groesse : 'nicht mehr da<br>'}${zeitDeutsch(korb ? d.geloescht : d.seit)}</span>`
+    + `</button>`
+    + (korb ? `<button type="button" class="pille" data-wieder="${attr(d.schluessel)}">Wiederherstellen</button>`
+      : `<button type="button" class="symbolknopf mehr" data-menue="${attr(d.schluessel)}" title="Aktionen" aria-label="Aktionen">`
+        + `<svg class="sym" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg></button>`)
+    + `</div>`;
+}
+
+function krumenMalen() {
+  const k = ablageEl.querySelector('.krumen');
+  let h = `<button type="button" data-ort="">Ablage</button>`;
+  if (A.ort.startsWith('o:')) {
+    const teile = ordnerPfad().split('/');
+    teile.forEach((t, i) => {
+      h += ` › <button type="button" data-ort="o:${attr(teile.slice(0, i + 1).join('/'))}">${sicher(t)}</button>`;
+    });
+  } else if (A.ort === 'unsortiert') h += ' › <span>Unsortiert</span>';
+  else if (A.ort === 'papierkorb') h += ' › <span>Papierkorb</span>';
+  else if (A.ort.startsWith('s:')) h = '<span>Server-Dateien</span>';
+  k.innerHTML = h;
+  k.hidden = !A.ort;
+}
 
 function ablageMalen() {
-  const gesehen = Number(localStorage.getItem('sarvis-dateien-gesehen') || 0);
-  const alle = (ablageDaten.eintraege || []).filter(d => !ablageFilter || d.sorte === ablageFilter);
-  const hin = ablageDaten.von_dir || [];
-  let html = '';
-  if (ablageFilter !== 'dir') {
-    html += alle.length ? alle.map(d => {
-      const name = sicher(d.titel || d.datei || 'Ohne Titel');
-      const unter = d.faden_titel ? `<small>aus „${sicher(d.faden_titel)}“</small>`
-        : (d.datei && d.datei !== d.titel ? `<small>${sicher(d.datei)}</small>` : '');
-      const groesse = d.sorte !== 'markdown' && d.bytes ? menge(d.bytes) + '<br>' : '';
-      const neu = d.sorte !== 'markdown' && d.seit > gesehen ? ' neu' : '';
-      return `<button type="button" class="datei${d.vorhanden ? '' : ' weg'}${neu}" `
-        + `data-schluessel="${attr(d.schluessel)}"${d.vorhanden ? '' : ' disabled'}>`
-        + `<span class="art s-${d.sorte === 'html' ? 'html' : d.sorte === 'markdown' ? 'markdown' : 'datei'}">${ABLAGE_ZEICHEN[d.sorte] || ABLAGE_ZEICHEN.datei}</span>`
-        + `<span class="name">${name}${unter}</span>`
-        + `<span class="neben">${d.vorhanden ? groesse : 'nicht mehr da<br>'}${zeitDeutsch(d.seit)}</span>`
-        + `</button>`;
-    }).join('') : '<div class="leer">Hier liegt noch nichts. Sag einfach „schick mir …“ '
-      + 'oder „zeig mir das als Blatt“.</div>';
+  if (ablageEl.hidden) return;
+  krumenMalen();
+  const leiste = ablageEl.querySelector('.ordnertun');
+  const suchen = ablageEl.querySelector('.suchfeld');
+  const filter = ablageEl.querySelector('.filter');
+  const server = A.ort.startsWith('s:');
+  suchen.hidden = server || !!A.notiz || !!A.formular;
+  filter.hidden = server || !!A.notiz || !!A.formular || A.ort === 'papierkorb';
+  document.getElementById('ablagewo').textContent = A.offline ? 'Offline — letzter Stand'
+    : server ? 'Was auf dem Server liegt (nur ansehen)'
+    : 'Notizen, Blätter, Berichte, Dateien — in Ordnern';
+  if (A.notiz) { leiste.innerHTML = ''; notizMalen(); return; }
+  if (A.formular) { leiste.innerHTML = ''; formularMalen(); return; }
+  if (server) { leiste.innerHTML = ''; serverMalen(); return; }
+
+  // Aktionen am Ort
+  let tun = '';
+  if (A.ort === '' || A.ort.startsWith('o:') || A.ort === 'unsortiert')
+    tun += `<button type="button" class="pille primaer" data-tun="notiz">${sym('stift')}Neue Notiz</button>`;
+  if (A.ort.startsWith('o:')) {
+    const k = baumKnoten(ordnerPfad());
+    if (ordnerPfad().split('/').length < 3)
+      tun += `<button type="button" class="pille" data-tun="unterordner">Neuer Unterordner</button>`;
+    if (k && !k.haupt) {
+      tun += `<button type="button" class="pille" data-tun="umbenennen">Umbenennen</button>`
+        + `<button type="button" class="pille" data-tun="loeschen">Ordner löschen</button>`;
+    }
   }
-  if (!ablageFilter || ablageFilter === 'dir') {
+  leiste.innerHTML = tun;
+
+  let html = A.fehler ? `<div class="leer">${sicher(A.fehler)}</div>` : '';
+  const liste = A.liste;
+  if (A.filter === 'dir') {
+    const hin = A.vonDir || [];
     html += '<h3>Von dir geschickt</h3>' + (hin.length ? hin.map(d =>
       `<div class="datei"><span class="art s-dir">${sym('anhang')}</span><span class="name">${sicher(d.datei)}</span>`
       + `<span class="neben">${menge(d.bytes)}<br>${zeitDeutsch(d.seit)}</span></div>`).join('')
       : '<div class="leer">Noch nichts — Büroklammer im Eingabefeld, Einfügen oder Teilen.</div>');
+  } else if (A.suche) {
+    html += `<h3>Treffer für „${sicher(A.suche)}“</h3>`
+      + (liste.length ? liste.map(eintragZeile).join('') : '<div class="leer">Nichts gefunden.</div>');
+  } else if (A.ort === '') {
+    const b = A.baum || { ordner: [], unsortiert: 0, papierkorb: 0 };
+    if (!A.filter) {
+      html += '<div class="kacheln">' + b.ordner.map(k =>
+        `<button type="button" class="kachel" data-ort="o:${attr(k.pfad)}">${ORDNER_SYM}`
+        + `<span class="kname">${sicher(k.name)}</span><span class="kzahl">${k.gesamt}</span></button>`).join('')
+        + (b.unsortiert ? `<button type="button" class="kachel still" data-ort="unsortiert">${ORDNER_SYM}`
+          + `<span class="kname">Unsortiert</span><span class="kzahl">${b.unsortiert}</span></button>` : '')
+        + (b.papierkorb ? `<button type="button" class="kachel still" data-ort="papierkorb">${sym('archiv')}`
+          + `<span class="kname">Papierkorb</span><span class="kzahl">${b.papierkorb}</span></button>` : '')
+        + '</div>';
+      html += '<h3>Zuletzt</h3>' + (liste.length ? liste.slice(0, 10).map(eintragZeile).join('')
+        : '<div class="leer">Hier liegt noch nichts. Sag einfach „notier dir …“ oder „zeig mir das als Blatt“.</div>');
+    } else {
+      html += liste.length ? liste.map(eintragZeile).join('') : '<div class="leer">Davon gibt es noch nichts.</div>';
+    }
+  } else {
+    const k = A.ort.startsWith('o:') ? baumKnoten(ordnerPfad()) : null;
+    if (k && k.unter.length && !A.filter) {
+      html += '<div class="kacheln klein">' + k.unter.map(u =>
+        `<button type="button" class="kachel" data-ort="o:${attr(u.pfad)}">${ORDNER_SYM}`
+        + `<span class="kname">${sicher(u.name)}</span><span class="kzahl">${u.gesamt}</span></button>`).join('') + '</div>';
+    }
+    if (A.ort === 'papierkorb') html += '<div class="leer">Gelöschtes liegt hier 30 Tage, dann ist es weg.</div>';
+    html += liste.length ? liste.map(eintragZeile).join('')
+      : (k && k.unter.length ? '' : '<div class="leer">Dieser Ordner ist leer.</div>');
   }
-  document.querySelector('#ablage .liste').innerHTML = html;
+  ablageListe.innerHTML = html;
 }
 
+function serverMalen() {
+  const s = A.server || {};
+  let h = A.fehler ? `<div class="leer">${sicher(A.fehler)}</div>` : '';
+  if (s.wurzeln) {
+    h += s.wurzeln.map(w => `<button type="button" class="datei" data-server="${attr(w.pfad)}">`
+      + `<span class="art s-dir">${ORDNER_SYM}</span><span class="name">${sicher(w.name)}<small>${sicher(w.pfad)}</small></span></button>`).join('');
+  } else if (s.eintraege) {
+    h += `<h3>${sicher(s.pfad || '')}</h3>`;
+    if (s.oben) h += `<button type="button" class="datei" data-server="${attr(s.oben)}"><span class="art s-dir">${sym('zurueck')}</span><span class="name">Eine Ebene höher</span></button>`;
+    else h += `<button type="button" class="datei" data-server=""><span class="art s-dir">${sym('zurueck')}</span><span class="name">Alle Orte</span></button>`;
+    h += s.eintraege.map(d => d.ordner && !d.geschuetzt
+      ? `<button type="button" class="datei" data-server="${attr(d.pfad)}"><span class="art s-dir">${ORDNER_SYM}</span><span class="name">${sicher(d.name)}</span></button>`
+      : `<div class="datei${d.geschuetzt ? ' weg' : ''}"><span class="art s-dir">${d.ordner ? ORDNER_SYM : sym('datei')}</span>`
+        + `<span class="name">${sicher(d.name)}</span><span class="neben">${d.ordner ? '' : menge(d.bytes) + '<br>'}${d.geaendert ? zeitDeutsch(d.geaendert) : ''}</span></div>`).join('');
+    if (s.mehr) h += '<div class="leer">… und weitere.</div>';
+  }
+  ablageListe.innerHTML = h;
+}
+
+// --- Notiz: lesen, bearbeiten, neu -----------------------------------------
+const HAKEN_ZEILE = /^\s*(?:[-*+]|\d{1,3}[.)])\s+\[([ xX])\]\s/;
+
+function hakenZeilen(text) {
+  // Welche Zeile gehört zum n-ten Kästchen? Wie markdown(): nicht in Codezäunen.
+  const raus = []; let zaun = false;
+  String(text || '').split('\n').forEach((z, i) => {
+    if (MD_ZAUN.test(z)) { zaun = !zaun; return; }
+    if (!zaun && HAKEN_ZEILE.test(z)) raus.push(i);
+  });
+  return raus;
+}
+
+function notizMalen() {
+  const n = A.notiz;
+  let h = '';
+  if (n.bearbeiten) {
+    h = `<div class="notiz bearbeiten">`
+      + `<input class="ntitel" type="text" maxlength="200" placeholder="Titel" value="${attr(n.titel)}">`
+      + `<textarea class="ninhalt" rows="14" placeholder="Text — Markdown geht: - Punkt, - [ ] zum Abhaken, # Überschrift">${sicher(n.inhalt)}</textarea>`
+      + `<div class="ntun"><button type="button" class="pille primaer" data-n="speichern">Speichern</button>`
+      + `<button type="button" class="pille" data-n="abbrechen">Abbrechen</button>`
+      + `<span class="klein">${n.neu ? 'Neue Notiz in ' + sicher(ortName(n.ordner)) + (n.ordner ? '' : ' — Sarvis sortiert sie gleich ein') : ''}</span></div></div>`;
+  } else {
+    h = `<div class="notiz">`
+      + `<div class="nkopf"><div class="ntitelzeile">${sicher(n.titel)}</div>`
+      + `<div class="klein">${sicher(ortName(n.ordner))} · geändert ${zeitDeutsch(n.geaendert)}</div></div>`
+      + `<div class="text">${markdown(n.inhalt)}</div>`
+      + `<div class="ntun"><button type="button" class="pille primaer" data-n="bearbeiten">${sym('stift')}Bearbeiten</button>`
+      + `<button type="button" class="pille" data-n="verschieben">Verschieben</button>`
+      + `<button type="button" class="pille" data-n="loeschen">Löschen</button>`
+      + `<button type="button" class="pille" data-n="zu">Zurück</button></div></div>`;
+  }
+  ablageListe.innerHTML = h;
+  if (!n.bearbeiten) {
+    ablageListe.querySelectorAll('.text .haken').forEach((el, i) => {
+      el.dataset.nr = String(i); el.classList.add('tippbar');
+      el.setAttribute('role', 'checkbox'); el.tabIndex = 0;
+    });
+  } else {
+    const f = ablageListe.querySelector(n.neu ? '.ntitel' : '.ninhalt');
+    if (f) f.focus();
+  }
+}
+
+async function notizOeffnen(schl) {
+  let r;
+  try {
+    r = await ablagePost('/ablage/oeffnen', { schluessel: schl });
+  } catch {
+    const alt = localStorage.getItem('sarvis-ablage-notiz:' + schl);
+    if (!alt) { hinweis('Die Ablage ist gerade nicht erreichbar.'); return; }
+    r = { ok: true, a: JSON.parse(alt) };
+    A.offline = true;
+  }
+  if (!r.ok) { hinweis(r.a.fehler || 'Diese Notiz gibt es nicht mehr.'); return; }
+  try { localStorage.setItem('sarvis-ablage-notiz:' + schl, JSON.stringify(r.a)); } catch { /* egal */ }
+  A.notiz = { schluessel: schl, titel: r.a.titel, inhalt: r.a.inhalt || '', ordner: r.a.ordner || '',
+              geaendert: r.a.geaendert, neu: false, bearbeiten: false };
+  ablageMalen();
+}
+
+async function notizSpeichern(erzwingen) {
+  const n = A.notiz;
+  const titel = (ablageListe.querySelector('.ntitel') || {}).value;
+  const inhalt = (ablageListe.querySelector('.ninhalt') || {}).value;
+  if (titel != null) { n.titel = titel; n.inhalt = inhalt; }
+  if (!String(n.titel || '').trim()) { hinweis('Die Notiz braucht einen Titel.'); return; }
+  let r;
+  try {
+    r = n.neu
+      ? await ablagePost('/ablage/notiz', { titel: n.titel, inhalt: n.inhalt, ordner: n.ordner })
+      : await ablagePost('/ablage/notiz/aendern', { schluessel: n.schluessel, titel: n.titel,
+          inhalt: n.inhalt, stand: erzwingen != null ? erzwingen : n.geaendert });
+  } catch { hinweis('Nicht gespeichert — keine Verbindung.'); return; }
+  if (r.status === 409) {
+    // Inzwischen geändert (z. B. hat Sarvis etwas angehängt): fragen, was gilt.
+    const meine = confirm('Die Notiz wurde inzwischen geändert.\n\nJetzt steht drin:\n'
+      + String(r.a.inhalt || '').slice(0, 600)
+      + '\n\nOK = deine Fassung speichern · Abbrechen = den neuen Stand übernehmen');
+    if (meine) { await notizSpeichern(r.a.geaendert); return; }
+    Object.assign(n, { titel: r.a.titel || n.titel, inhalt: r.a.inhalt || '', geaendert: r.a.geaendert,
+                       bearbeiten: false });
+    ablageMalen();
+    return;
+  }
+  if (!r.ok) { hinweis(r.a.fehler || `Fehler ${r.status}`); return; }
+  if (n.neu) { n.schluessel = r.a.schluessel; n.ordner = r.a.ordner; n.neu = false; }
+  n.geaendert = r.a.geaendert || n.geaendert;
+  n.bearbeiten = false;
+  ablageMalen();
+}
+
+async function hakenUmschalten(nr) {
+  const n = A.notiz;
+  const zeilen = n.inhalt.split('\n');
+  const i = hakenZeilen(n.inhalt)[nr];
+  if (i == null) return;
+  zeilen[i] = zeilen[i].replace(/\[([ xX])\]/, (_, x) => x.trim() ? '[ ]' : '[x]');
+  const vorher = n.inhalt;
+  n.inhalt = zeilen.join('\n');
+  ablageMalen();
+  let r;
+  try {
+    r = await ablagePost('/ablage/notiz/aendern', { schluessel: n.schluessel, inhalt: n.inhalt,
+                                                   stand: n.geaendert });
+  } catch { n.inhalt = vorher; ablageMalen(); hinweis('Nicht gespeichert — keine Verbindung.'); return; }
+  if (r.status === 409) {
+    Object.assign(n, { inhalt: r.a.inhalt || '', titel: r.a.titel || n.titel, geaendert: r.a.geaendert });
+    ablageMalen();
+    hinweis('Die Notiz hatte sich geändert — hier ist der neue Stand. Bitte noch einmal tippen.');
+    return;
+  }
+  if (r.ok) n.geaendert = r.a.geaendert;
+}
+
+// --- Formular aus der Ablage: zum Nachlesen ---------------------------------
+function formularMalen() {
+  const e = A.formular;
+  const d = e.daten || {};
+  ablageListe.innerHTML = `<div class="notiz">`
+    + (d.offen ? '<div class="leer">Noch offen — beantworte es im Gespräch, in dem es kam.</div>' : '')
+    + formularKarte(Object.assign({}, e, { daten: Object.assign({}, d, { offen: false }) }))
+    + `<div class="ntun"><button type="button" class="pille" data-n="zu">Zurück</button></div></div>`;
+}
+
+// --- Einträge öffnen ----------------------------------------------------------
 /* Ein Stück aus der Ablage holen. Die Adresse unter /blatt/ läuft nach
  * 7 bzw. 30 Tagen ab -- mit Schlüssel bekommt sie hier eine neue Frist. */
-async function ablageHolen(schl) {
-  let a, r;
-  try {
-    r = await fetch('/ablage/oeffnen', { method: 'POST', cache: 'no-store',
-      headers: mitSchluessel({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ schluessel: schl }) });
-    a = await r.json();
-  } catch { hinweis('Die Ablage ist gerade nicht erreichbar.'); return; }
+async function ablageHolen(schl, sorte) {
+  if (sorte === 'notiz' || String(schl).startsWith('nz-')) { notizOeffnen(schl); return; }
+  let r;
+  try { r = await ablagePost('/ablage/oeffnen', { schluessel: schl }); }
+  catch { hinweis('Die Ablage ist gerade nicht erreichbar.'); return; }
+  const a = r.a;
   if (r.status === 410) { hinweis('Diese Datei liegt nicht mehr da.'); return; }
   if (!r.ok) { hinweis(a.fehler || `Fehler ${r.status}`); return; }
-  document.getElementById('ablage').hidden = true;
+  if (a.sorte === 'formular') { A.formular = a.eintrag || {}; ablageMalen(); return; }
+  ablageEl.hidden = true;
   blattZeigen({ kennung: schl, sorte: a.sorte === 'html' ? 'html'
     : a.sorte === 'markdown' ? 'markdown' : 'datei',
     titel: a.titel, adresse: a.adresse, datei: a.datei, bytes: a.bytes, inhalt: a.inhalt,
     weiterbauen: !!a.weiterbauen });
 }
 
-document.getElementById('dateienknopf').addEventListener('click', () => {
-  const el = document.getElementById('ablage');
-  el.hidden = !el.hidden;
-  if (el.hidden) return;
+// --- Ordnerwähler (Verschieben) -------------------------------------------------
+function ordnerWaehlen(titel) {
+  return new Promise(fertig => {
+    const w = document.createElement('div');
+    w.className = 'waehler';
+    const knoepfe = alleOrdner().map(k =>
+      `<button type="button" data-ziel="${attr(k.pfad)}" style="padding-left:${12 + 18 * (k.pfad.split('/').length - 1)}px">`
+      + `${ORDNER_SYM}${sicher(k.name)}</button>`).join('');
+    w.innerHTML = `<div class="wkarte"><div class="wtitel">${sicher(titel)}</div><div class="wliste">${knoepfe}`
+      + `<button type="button" data-ziel="">${sym('archiv')}Unsortiert</button></div>`
+      + `<div class="ntun"><button type="button" class="pille" data-neu="1">Neuer Ordner …</button>`
+      + `<button type="button" class="pille" data-weg="1">Abbrechen</button></div></div>`;
+    ablageEl.appendChild(w);
+    w.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b && e.target !== w) return;
+      if (b && b.dataset.neu) {
+        const p = prompt('Neuer Ordner (z. B. „Privat/Garten“):', ordnerPfad() ? ordnerPfad() + '/' : 'Privat/');
+        if (!p) return;
+        w.remove(); fertig(p.trim()); return;
+      }
+      w.remove();
+      fertig(b && b.dataset.ziel != null ? b.dataset.ziel : null);
+    });
+  });
+}
+
+let rueckgaengig = null;
+function rueckgaengigZeigen(text, tun) {
+  const el = ablageEl.querySelector('.rueck');
+  clearTimeout(rueckgaengig);
+  el.innerHTML = `<span>${sicher(text)}</span><button type="button">Rückgängig</button>`;
+  el.hidden = false;
+  el.querySelector('button').onclick = () => { el.hidden = true; clearTimeout(rueckgaengig); tun(); };
+  rueckgaengig = setTimeout(() => { el.hidden = true; }, 3000);
+}
+
+async function eintragTun(was, schl) {
+  const d = A.liste.find(x => x.schluessel === schl) || (A.notiz && A.notiz.schluessel === schl
+    ? { schluessel: schl, titel: A.notiz.titel, sorte: 'notiz' } : null);
+  if (!d) return;
+  if (was === 'oeffnen') { ablageHolen(schl, d.sorte); return; }
+  if (was === 'verschieben') {
+    const ziel = await ordnerWaehlen(`„${d.titel || d.datei}“ verschieben nach …`);
+    if (ziel == null) return;
+    const r = await ablagePost('/ablage/verschieben', { schluessel: schl, ordner: ziel });
+    if (!r.ok) { hinweis(r.a.fehler || `Fehler ${r.status}`); return; }
+    if (A.notiz && A.notiz.schluessel === schl) A.notiz.ordner = r.a.ordner;
+    hinweis(`Liegt jetzt in ${ortName(r.a.ordner)}.`);
+    ablageLaden();
+    return;
+  }
+  if (was === 'umbenennen') {
+    const t = prompt('Neuer Titel:', d.titel || '');
+    if (!t || t === d.titel) return;
+    const r = await ablagePost('/ablage/umbenennen', { schluessel: schl, titel: t });
+    if (!r.ok) hinweis(r.a.fehler || `Fehler ${r.status}`);
+    ablageLaden();
+    return;
+  }
+  if (was === 'loeschen') {
+    const r = await ablagePost('/ablage/loeschen', { schluessel: schl });
+    if (!r.ok) { hinweis(r.a.fehler || `Fehler ${r.status}`); return; }
+    if (A.notiz && A.notiz.schluessel === schl) A.notiz = null;
+    ablageLaden();
+    rueckgaengigZeigen(`„${d.titel || d.datei || 'Eintrag'}“ im Papierkorb`, async () => {
+      await ablagePost('/ablage/wiederherstellen', { schluessel: schl });
+      ablageLaden();
+    });
+  }
+}
+
+function menueZeigen(knopf, schl) {
+  ablageEl.querySelectorAll('.menue').forEach(m => m.remove());
+  const m = document.createElement('div');
+  m.className = 'menue';
+  m.innerHTML = ['oeffnen:Öffnen', 'verschieben:Verschieben …', 'umbenennen:Umbenennen …', 'loeschen:Löschen']
+    .map(x => { const [k, t] = x.split(':'); return `<button type="button" data-was="${k}">${t}</button>`; }).join('');
+  knopf.parentElement.appendChild(m);
+  m.addEventListener('click', e => {
+    const b = e.target.closest('button[data-was]');
+    m.remove();
+    if (b) eintragTun(b.dataset.was, schl);
+  });
+}
+
+async function ordnerTun(was) {
+  const p = ordnerPfad();
+  if (was === 'notiz') {
+    A.notiz = { schluessel: '', titel: '', inhalt: '', ordner: p, geaendert: 0, neu: true, bearbeiten: true };
+    ablageMalen();
+    return;
+  }
+  let r;
+  if (was === 'unterordner') {
+    const name = prompt(`Neuer Unterordner in ${ortName(p)}:`);
+    if (!name) return;
+    r = await ablagePost('/ablage/ordner', { tun: 'anlegen', pfad: p + '/' + name.trim() });
+    if (r.ok) { A.ort = 'o:' + r.a.pfad; }
+  } else if (was === 'umbenennen') {
+    const name = prompt(`Neuer Name für „${p.split('/').pop()}“ (mit „/“ auch an einen anderen Ort):`,
+                        p.split('/').pop());
+    if (!name) return;
+    r = await ablagePost('/ablage/ordner', { tun: 'umbenennen', pfad: p, neu: name.trim() });
+    if (r.ok) A.ort = 'o:' + r.a.pfad;
+  } else if (was === 'loeschen') {
+    if (!confirm(`Ordner „${ortName(p)}“ löschen?\nNichts geht verloren: Der Inhalt wandert eine Ebene höher.`)) return;
+    r = await ablagePost('/ablage/ordner', { tun: 'loeschen', pfad: p });
+    if (r.ok) A.ort = r.a.inhalt_nach ? 'o:' + r.a.inhalt_nach : 'unsortiert';
+  }
+  if (r && !r.ok) hinweis(r.a.fehler || `Fehler ${r.status}`);
+  ablageLaden();
+}
+
+function ablageGehe(ort) {
+  A.ort = ort; A.notiz = null; A.formular = null;
+  if (!ort.startsWith('o:')) { A.suche = ''; ablageEl.querySelector('#ablagesuche').value = ''; }
+  ablageEl.querySelector('.platz').scrollTop = 0;
   ablageMalen();
+  ablageLaden();
+}
+
+function ablageAuf() {
+  ablageEl.hidden = false;
+  ablageMalen();
+  ablageLaden();
   dateienLaden();
   // Ab jetzt gilt alles bis hierhin als gesehen.
   const neuestes = Math.max(0, ...(ablageDaten.eintraege || []).map(d => d.seit));
   if (neuestes) localStorage.setItem('sarvis-dateien-gesehen', String(neuestes));
   document.getElementById('dateienneu').hidden = true;
+}
+
+/* Draht: Sarvis führt hin ({"art":"befehl","befehl":"ablage_zeigen"}). */
+function ablageZeigen(m) {
+  A.ort = m.ordner ? 'o:' + m.ordner : ''; A.suche = ''; A.filter = '';
+  A.notiz = null; A.formular = null;
+  ablageEl.querySelector('#ablagesuche').value = '';
+  ablageEl.querySelectorAll('.filter button').forEach(x => x.classList.toggle('an', !x.dataset.sorte));
+  ablageAuf();
+  if (m.schluessel) ablageHolen(m.schluessel, String(m.schluessel).startsWith('nz-') ? 'notiz' : '');
+}
+
+/* Draht: {"art":"ablage_geaendert"} -- offene Ansicht neu holen (gebündelt). */
+let ablageNeuUhr = 0;
+function ablageGeaendert() {
+  dateienLaden();
+  if (ablageEl.hidden) return;
+  clearTimeout(ablageNeuUhr);
+  ablageNeuUhr = setTimeout(async () => {
+    if (A.notiz && A.notiz.bearbeiten) return;      // nichts unter den Fingern wegziehen
+    if (A.notiz && A.notiz.schluessel) { notizOeffnen(A.notiz.schluessel); return; }
+    ablageLaden();
+  }, 300);
+}
+
+document.getElementById('dateienknopf').addEventListener('click', () => {
+  if (!ablageEl.hidden) { ablageEl.hidden = true; return; }
+  ablageAuf();
 });
-document.getElementById('ablagezu').addEventListener('click', () => {
-  document.getElementById('ablage').hidden = true;
+document.getElementById('ablagezu').addEventListener('click', () => { ablageEl.hidden = true; });
+document.getElementById('serverdateien').addEventListener('click', () => {
+  A.notiz = null; A.formular = null; A.ort = 's:';
+  ablageEl.hidden = false;
+  ablageMalen(); ablageLaden();
+  if (typeof schubladeZu === 'function') schubladeZu();
 });
-document.querySelector('#ablage .filter').addEventListener('click', e => {
+ablageEl.querySelector('.filter').addEventListener('click', e => {
   const b = e.target.closest('button[data-sorte]');
   if (!b) return;
-  ablageFilter = b.dataset.sorte;
-  document.querySelectorAll('#ablage .filter button')
-    .forEach(x => x.classList.toggle('an', x === b));
-  ablageMalen();
+  A.filter = b.dataset.sorte;
+  ablageEl.querySelectorAll('.filter button').forEach(x => x.classList.toggle('an', x === b));
+  ablageLaden();
 });
-document.querySelector('#ablage .liste').addEventListener('click', e => {
+let ablageSucheUhr = 0;
+ablageEl.querySelector('#ablagesuche').addEventListener('input', e => {
+  clearTimeout(ablageSucheUhr);
+  ablageSucheUhr = setTimeout(() => { A.suche = e.target.value.trim(); ablageLaden(); }, 250);
+});
+ablageEl.querySelector('.krumen').addEventListener('click', e => {
+  const b = e.target.closest('button[data-ort]');
+  if (b) ablageGehe(b.dataset.ort);
+});
+ablageEl.querySelector('.ordnertun').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tun]');
+  if (b) ordnerTun(b.dataset.tun);
+});
+ablageListe.addEventListener('click', e => {
+  const ort = e.target.closest('button[data-ort]');
+  if (ort) { ablageGehe(ort.dataset.ort); return; }
+  const srv = e.target.closest('button[data-server]');
+  if (srv) { A.ort = 's:' + srv.dataset.server; ablageLaden(); return; }
+  const wieder = e.target.closest('button[data-wieder]');
+  if (wieder) {
+    ablagePost('/ablage/wiederherstellen', { schluessel: wieder.dataset.wieder }).then(ablageLaden);
+    return;
+  }
+  const menue = e.target.closest('button[data-menue]');
+  if (menue) { menueZeigen(menue, menue.dataset.menue); return; }
+  const haken = e.target.closest('.haken.tippbar');
+  if (haken && A.notiz) { hakenUmschalten(Number(haken.dataset.nr)); return; }
+  const n = e.target.closest('button[data-n]');
+  if (n) {
+    const was = n.dataset.n;
+    if (was === 'zu') { A.notiz = null; A.formular = null; ablageMalen(); ablageLaden(); }
+    else if (was === 'bearbeiten') { A.notiz.bearbeiten = true; ablageMalen(); }
+    else if (was === 'abbrechen') {
+      if (A.notiz.neu) A.notiz = null; else A.notiz.bearbeiten = false;
+      ablageMalen();
+    } else if (was === 'speichern') notizSpeichern();
+    else if (was === 'verschieben' || was === 'loeschen') eintragTun(was, A.notiz.schluessel);
+    return;
+  }
   const b = e.target.closest('button[data-schluessel]');
-  if (b && !b.disabled) ablageHolen(b.dataset.schluessel);
+  if (b && !b.disabled) ablageHolen(b.dataset.schluessel, b.dataset.sorte);
 });
+ablageListe.addEventListener('keydown', e => {
+  const haken = e.target.closest('.haken.tippbar');
+  if (haken && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); hakenUmschalten(Number(haken.dataset.nr)); }
+});
+// Lang drücken auf einen Eintrag = Aktionen (wie in der App).
+let langUhr = 0;
+ablageListe.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.eintrag button.datei');
+  if (!b) return;
+  langUhr = setTimeout(() => {
+    const m = b.parentElement.querySelector('button[data-menue]');
+    if (m) { menueZeigen(m, m.dataset.menue); b.dataset.lang = '1'; }
+  }, 550);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(art =>
+  ablageListe.addEventListener(art, () => clearTimeout(langUhr)));
+ablageListe.addEventListener('click', e => {
+  const b = e.target.closest('.eintrag button.datei');
+  if (b && b.dataset.lang) { delete b.dataset.lang; e.stopImmediatePropagation(); }
+}, true);
 
 // =====================================================================
 // Gesprächsfäden und Verlauf (seit 11.11.2026)

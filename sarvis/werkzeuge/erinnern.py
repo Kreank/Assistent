@@ -581,12 +581,15 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
 
     @tool(
         "notiz_schreiben",
-        "Legt eine datierte Notiz an — für Episodisches: was heute besprochen "
-        "wurde, wie ein Problem gelöst wurde, was bei einem Projekt der Stand "
-        "ist. Das gehört NICHT ins immer geladene Gedächtnis, sondern hierher: "
-        "Es ist später nachschlagbar, ohne jeden Zuruf zu belasten. "
-        "Faustregel: Dauerhafte Eigenschaften des Nutzers -> merken. "
-        "Ereignisse und Zwischenstände -> hierher.",
+        "DEIN INTERNES Gedächtnis (Schicht 2), für Sascha unsichtbar: eine "
+        "datierte Notiz für dich selbst — was heute besprochen wurde, wie ein "
+        "Problem gelöst wurde, was bei einem Projekt der Stand ist. Es ist "
+        "später nachschlagbar, ohne jeden Zuruf zu belasten. Faustregel: "
+        "Dauerhafte Eigenschaften des Nutzers -> merken. Ereignisse und "
+        "Zwischenstände für dich -> hierher.\n\n"
+        "NICHT für 'notier dir …', 'schreib auf …', 'mach eine Notiz': Was "
+        "Sascha aufgeschrieben haben will, gehört mit notiz_anlegen in seine "
+        "Ablage, wo er es lesen und bearbeiten kann.",
         {
             "type": "object",
             "properties": {
@@ -614,11 +617,13 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
 
     @tool(
         "gedaechtnis_nachschlagen",
-        "Durchsucht die Akten und Notizen — also alles, was NICHT bei jedem "
-        "Zuruf mitgeladen wird. Benutze das, wenn nach einem Menschen gefragt "
-        "wird ('was weißt du über Thomas?') oder nach etwas Vergangenem ('was "
-        "war damals mit dem Dashboard?'). Findest du hier nichts, sag das — "
-        "rate nicht.",
+        "Durchsucht die Akten und deine internen Notizen — also alles, was "
+        "NICHT bei jedem Zuruf mitgeladen wird —, dazu die Notizen in Saschas "
+        "Ablage. Benutze das, wenn nach einem Menschen gefragt wird ('was "
+        "weißt du über Thomas?') oder nach etwas Vergangenem ('was war damals "
+        "mit dem Dashboard?'). Für 'wo ist meine Notiz zu …' oder Blätter, "
+        "Berichte, Dateien nimm ablage_suchen. Findest du hier nichts, sag "
+        "das — rate nicht.",
         {
             "type": "object",
             "properties": {
@@ -632,12 +637,27 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         stichwort = str(args.get("stichwort") or "")
         treffer = nachschlagen(stichwort)
         blinken()
-        if not treffer:
+        # Seit 07.12.2026 auch Saschas Notizen in der Ablage (sarvis/ablage.py).
+        abgelegt = ""
+        try:
+            from .. import ablage
+            from .notizen import _zeile
+            notizen_ = ablage.finden(stichwort, None, "notiz", 5)
+            if notizen_:
+                abgelegt = ("Notizen in Saschas Ablage:\n"
+                            + "\n".join(f"  - {_zeile(d)}" for d in notizen_)
+                            + "\n  (ganzer Text/öffnen: ablage_suchen bzw. ablage_zeigen)")
+        except Exception as fehler:
+            print(f"  (Ablage nicht durchsucht: {fehler})")
+        if not treffer and not abgelegt:
             return {"content": [{"type": "text", "text":
-                    f"Zu {stichwort} steht nichts in den Akten oder Notizen."}]}
+                    f"Zu {stichwort} steht nichts in den Akten oder Notizen."
+                    " Blätter, Berichte und Dateien findet ablage_suchen."}]}
         teile = []
         for datei, zeilen in treffer:
             teile.append(f"{datei}:\n" + "\n".join(f"  {z}" for z in zeilen))
+        if abgelegt:
+            teile.append(abgelegt)
         return {"content": [{"type": "text", "text": "\n\n".join(teile)}]}
 
     @tool(

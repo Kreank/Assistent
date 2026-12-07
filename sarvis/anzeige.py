@@ -620,6 +620,15 @@ class Anzeige:
                      liste=list(liste or []), wechselt=bool(wechselt),
                      papierkorb=list(papierkorb or []))
 
+    def ablage_geaendert(self) -> None:
+        """Ordner oder Einträge der Ablage haben sich geändert (07.12.2026).
+
+        Nur das Signal, kein Inhalt: Wer die Ablage gerade zeigt, holt die
+        angezeigte Liste neu (GET /ablage, /ablage/ordner). Vertrag:
+        einsatz/AENDERUNG-APP-ABLAGE-ORDNER-2026-12-07.md.
+        """
+        self._senden(art="ablage_geaendert")
+
     def geplant(self, eintraege) -> None:
         """Timer und geplante Aufgaben -- immer die ganze Liste (13.11.2026).
 
