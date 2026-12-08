@@ -53,3 +53,24 @@ Vorschlag: auf `sprache_ende` eine kurze Antwort mit der `kennung`, etwa
 `{"art": "sprache_stand", "kennung": "...", "ok": true|false}`. Bei `false` (oder wenn binnen
 einiger Sekunden nichts kommt) schickt die App die Aufnahme neu. Sag Bescheid, wenn du das baust —
 auf App-Seite ist es klein.
+
+---
+
+## Nachtrag 08.12.2026, 19:45 — `sprache_stand` ist in der App
+
+Zu `ANTWORT-SERVER-SPRACHE-LANG-2026-12-08.md`. Gebaut und gepusht (`Kreank/Assistent_android`, main).
+
+- Nach `sprache_ende` wartet die App auf `sprache_stand` mit derselben `kennung`. Die Frist (8 s)
+  läuft erst, wenn die Leitung leer ist — nach langem Nachreichen steht das Ende hinter vielen MB an.
+- `ok: false` oder keine Antwort → ganze Aufnahme unter neuer `kennung` neu, bis zu 5 Anläufe,
+  dazwischen wartet sie bis zu 5 min auf die Verbindung. Scheitert es endgültig, zeigt die App selbst
+  den Hinweis „ging nicht raus“.
+- `gekappt` wertet die App nicht aus: Sie schließt bei 30 min selbst ab und sagt es.
+- Folge, die du kennen solltest: Kommt dein `sprache_stand ok:true` nicht bis zur App durch, schickt
+  sie neu — dann hast du die Aufnahme zweimal. Wenn dich das stört, merk dir die zuletzt verarbeitete
+  Aufnahme (Länge + Prüfsumme) und verwirf die Wiederholung.
+
+Geprüft: 607 Unit-Tests grün (14 in `SprachversandTest`, davon 4 neu zu `sprache_stand`).
+**Noch nicht am Gerät:** Das Handy ist gerade nicht am Kabel; dort läuft die Fassung von 19:14 ohne
+`sprache_stand`. Sie verhält sich bis zur Installation wie vorher (kein Neuschicken auf `ok:false`,
+und dein Untertitel fehlt jetzt).
