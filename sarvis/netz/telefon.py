@@ -45,7 +45,16 @@ log = logging.getLogger("sarvis.telefon")
 
 ORDNER = Path("/srv/data/sarvis/telefon")
 ANRUFE = ORDNER / "anrufe.jsonl"
-HOEREN_MAX = 16000 * 2 * 60          # eine Aeusserung hoechstens 60 s
+# Der volle Wortlaut des Anrufers, je Anruf eine Datei (seit 08.12.2026).
+# Bewusst NICHT in anrufe.jsonl: Die Notiz bleibt, der Wortlaut ist eine
+# Mitschrift und wird wie die im Telefon-Dienst nach 30 Tagen geloescht
+# (PLAN sarvis-telefon, Mitschrift Regel 5).
+WORTLAUT = ORDNER / "wortlaut"
+WORTLAUT_TAGE = 30
+# Eine Aeusserung hoechstens 180 s (vorher 60). Der Dienst schneidet
+# selbst erst bei 150 s -- hier darf nichts mit "Laenge" abgelehnt werden,
+# was er schickt; abgelehnt hiesse: der ganze Satz ist weg.
+HOEREN_MAX = 16000 * 2 * 180
 TEXT_MAX = 600
 KONTAKTE_FRISCH_S = 3600
 
@@ -162,9 +171,10 @@ async def hoeren(anfrage: web.Request) -> web.Response:
     if not daten or len(daten) > HOEREN_MAX or len(daten) % 2:
         return web.json_response({"fehler": "Laenge"}, status=400)
     proben = np.frombuffer(daten, dtype="<i2").astype("float32") / 32768.0
-    hinweise = anfrage.headers.get("X-Hinweise") or None
+    # X-Hinweise wird bewusst NICHT mehr an Whisper gegeben (08.12.2026):
+    # Hotwords liessen ganze Saetze verschwinden. Siehe config.HOTWORDS.
     try:
-        text = await asyncio.to_thread(ohren.hoeren, proben, hinweise)
+        text = await asyncio.to_thread(ohren.hoeren, proben, None)
     except Exception as e:
         log.warning("Telefon hoeren: %s", e)
         return web.json_response({"fehler": "Whisper"}, status=500)
@@ -308,7 +318,10 @@ async def kopf_frage(anfrage: web.Request) -> web.Response:
     if (nein := _intern(anfrage)) is not None:
         return nein
     d = await anfrage.json()
-    kennung, text = _kurz(d.get("id"), 40), str(d.get("text") or "")[:4000]
+    # 4000 Zeichen waren zu knapp (08.12.2026): Zum Zusammenfassen geht
+    # die GANZE Mitschrift plus Anweisung hierher, und drei Minuten Anruf
+    # sind leicht 3000 Zeichen -- das Ende des Anrufs fiel weg.
+    kennung, text = _kurz(d.get("id"), 40), str(d.get("text") or "")[:40000]
     k = _koepfe.get(kennung)
     if k is None:
         if not d.get("vorspann"):
@@ -468,7 +481,9 @@ async def anruf(anfrage: web.Request) -> web.Response:
         "nummer": nummer,
         "name": _kurz(d.get("name"), 80) or (await name_zu(nummer) if nummer else ""),
         "art": _kurz(d.get("art"), 20) or "nachricht",
-        "worum": _kurz(d.get("worum"), 500),
+        # Grosszuegig: Ging die Zusammenfassung schief, steht hier der
+        # volle Wortlaut des Anrufers -- der darf nicht gekappt werden.
+        "worum": _kurz(d.get("worum"), 4000),
         "rueckruf": bool(d.get("rueckruf")),
         "dringend": bool(d.get("dringend")),
         "dauer_s": int(d.get("dauer_s") or 0),
@@ -477,6 +492,11 @@ async def anruf(anfrage: web.Request) -> web.Response:
     if t is not None:
         t["steht"] = bool((d.get("termin") or {}).get("steht"))
         eintrag["termin"] = t
+    wortlaut = [str(x).strip() for x in (d.get("wortlaut") or [])
+                if str(x).strip()] if isinstance(d.get("wortlaut"), list) else []
+    if wortlaut and eintrag["id"] and re.fullmatch(r"[\w-]+", eintrag["id"]):
+        wortlaut_ablegen(eintrag["id"], wortlaut)
+        eintrag["wortlaut"] = True        # nur der Hinweis, dass es ihn gibt
     ORDNER.mkdir(parents=True, exist_ok=True)
     with ANRUFE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(eintrag, ensure_ascii=False) + "\n")
@@ -487,6 +507,8 @@ async def anruf(anfrage: web.Request) -> web.Response:
     else:
         titel = ("DRINGEND: " if eintrag["dringend"] else "") + f"Anruf: {wer}"
         text = eintrag["worum"] or "Keine Nachricht hinterlassen."
+        if eintrag.get("wortlaut"):
+            text += " · Wortlaut unter „Anrufe“"
         if eintrag["rueckruf"]:
             text += " (Rückruf erbeten)"
         if t is not None:
@@ -539,6 +561,36 @@ def wer_text(e: dict) -> str:
     return nummer
 
 
+def wortlaut_ablegen(kennung: str, zeilen: list[str]) -> None:
+    WORTLAUT.mkdir(parents=True, exist_ok=True)
+    (WORTLAUT / f"{kennung}.json").write_text(
+        json.dumps(zeilen, ensure_ascii=False), encoding="utf-8")
+    wortlaut_aufraeumen()
+
+
+def wortlaut(kennung: str) -> list[str]:
+    """Was der Anrufer gesagt hat, Wort fuer Wort -- leer nach 30 Tagen."""
+    if not kennung or not re.fullmatch(r"[\w-]+", kennung):
+        return []
+    d = WORTLAUT / f"{kennung}.json"
+    try:
+        return json.loads(d.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def wortlaut_aufraeumen() -> int:
+    if not WORTLAUT.is_dir():
+        return 0
+    grenze = time.time() - WORTLAUT_TAGE * 86400
+    weg = 0
+    for d in WORTLAUT.glob("*.json"):
+        if d.stat().st_mtime < grenze:
+            d.unlink(missing_ok=True)
+            weg += 1
+    return weg
+
+
 def anrufe(seit: float = 0.0, anzahl: int = 20) -> list[dict]:
     if not ANRUFE.exists():
         return []
@@ -550,6 +602,7 @@ def anrufe(seit: float = 0.0, anzahl: int = 20) -> list[dict]:
             continue
         if e.get("zeit", 0) >= seit:
             alle.append(e)
+    wortlaut_aufraeumen()
     return alle[-anzahl:][::-1]
 
 

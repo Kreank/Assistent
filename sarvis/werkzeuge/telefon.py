@@ -27,6 +27,9 @@ def _zeile(e: dict) -> str:
     s += f": {e.get('worum') or 'keine Nachricht'}"
     if e.get("rueckruf"):
         s += " (Rückruf erbeten)"
+    w = bruecke.wortlaut(e.get("id", ""))
+    if w:
+        s += "\n   Wortlaut des Anrufers: " + " / ".join(w)
     return s
 
 
@@ -49,6 +52,14 @@ def _blatt(liste: list[dict]) -> str:
         zeilen.append(f"| {bruecke.zeit_text(e['zeit'])} | {wer} | "
                       f"{worum.replace('|', '/')} | |")
     text = "\n".join(zeilen) if len(zeilen) > 2 else "Keine Nachrichten."
+    # Darunter der volle Wortlaut je Anruf (08.12.2026): Die Zusammenfassung
+    # laesst Details weg (Nummern, Namen) -- der Wortlaut nicht.
+    for e in liste:
+        w = bruecke.wortlaut(e.get("id", "")) if e.get("art") != "werbung" else []
+        if w:
+            text += (f"\n\n**Wortlaut {bruecke.zeit_text(e['zeit'])} — "
+                     f"{bruecke.wer_text(e)}:**\n\n"
+                     + "\n\n".join(f"> {z}" for z in w))
     if werbung:
         nummern = ", ".join(
             (f"[{bruecke.nummer_lesbar(e['nummer'])}](tel:+{bruecke.nummer_normal(e['nummer'])})"
@@ -66,6 +77,9 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         "worum es ging, Rückrufwunsch, Werbung). Benutze das bei 'hat "
         "jemand angerufen', 'verpasste Anrufe', 'wer wollte was'. Nenne "
         "beim Vorlesen IMMER die Nummer mit, auch bei bekannten Namen. "
+        "Zu jedem Anruf (bis 30 Tage) kommt der volle Wortlaut des "
+        "Anrufers mit -- nimm ihn bei 'was genau hat er gesagt', und gib "
+        "Nummern, Namen und Termine daraus genau wieder. "
         "Nur lesen: Den Anrufbeantworter steuerst du hiermit nicht.",
         {"type": "object", "properties": {
             "tage": {"type": "number",
