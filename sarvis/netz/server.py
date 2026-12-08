@@ -85,10 +85,21 @@ WEB = config.WURZEL / "web"
 ANMELDE_FRIST = 10.0
 
 # Groesste Nachricht, die eine Oberflaeche schicken darf. Sprache ist
-# das Groesste, was vorkommt: 30 Sekunden bei 16 kHz als int16 sind
-# 960 KB, als base64 rund 1,3 MB. Vier Megabyte lassen Luft und
-# verhindern trotzdem, dass jemand den Speicher vollaeuft.
-NACHRICHT_MAX = 4 * 1024 * 1024
+# das Groesste, was vorkommt: eine Minute bei 16 kHz als int16 sind
+# 1,9 MB, als base64 rund 2,6 MB.
+#
+# Stand bis 08.12.2026 auf 4 MB -- das sind nur rund 95 Sekunden am
+# Stueck, und eine laengere Sprachnachricht haette die ganze Verbindung
+# gekappt. 16 MB tragen gut sechs Minuten als EINE Nachricht. Wer
+# laenger spricht, schickt in Stuecken (sprache_teil, siehe unten);
+# dafuer gilt diese Grenze nur je Stueck.
+NACHRICHT_MAX = 16 * 1024 * 1024
+
+# Sprachnachricht in Stuecken: "sprache_teil" haengt an, "sprache_ende"
+# gibt die ganze Aufnahme an Whisper. Damit gibt es praktisch keine
+# Laengengrenze mehr -- nur diese Notbremse, damit ein haengengebliebener
+# Client nicht endlos RAM fuellt. 30 Minuten int16 sind 57,6 MB.
+SPRACHE_MAX_SEK = 30 * 60
 
 
 # Wie oft hoechstens ueber DIESELBE unbekannte Art gemeckert wird.
@@ -1182,6 +1193,82 @@ class Endpunkt:
         except Exception as e:
             log.warning("Senden an %s ging nicht: %s", o.name, e)
 
+    def _sprache_anhaengen(self, m: dict, o: Oberflaeche) -> None:
+        """Ein Stueck einer langen Sprachnachricht sammeln.
+
+        Felder: kennung (gleich fuer alle Stuecke einer Aufnahme), nr
+        (0, 1, 2, ...), rate, daten (base64-int16 wie bei "sprache").
+        Eine neue kennung verwirft, was noch von einer alten herumliegt.
+        Ein Stueck mit falscher Nummer heisst: unterwegs ging etwas
+        verloren -- dann lieber die ganze Aufnahme verwerfen als Whisper
+        einen Satz mit Loch zu geben.
+        """
+        kennung = str(m.get("kennung") or "")
+        rate = int(m.get("rate") or 0)
+        nr = int(m.get("nr") or 0)
+        roh = _roh_aus(m.get("daten"))
+        if not kennung or rate <= 0 or roh is None:
+            return
+        s = getattr(o, "sprachstuecke", None)
+        if s is None or s["kennung"] != kennung:
+            if nr != 0:
+                log.warning("Sprachstueck %s/%d ohne Anfang verworfen",
+                            kennung, nr)
+                o.sprachstuecke = None
+                return
+            s = o.sprachstuecke = {"kennung": kennung, "rate": rate,
+                                   "naechste": 0, "teile": [], "bytes": 0,
+                                   "kaputt": False}
+        if s["kaputt"]:
+            return
+        if nr != s["naechste"] or rate != s["rate"]:
+            log.warning("Sprachnachricht %s: Stueck %d statt %d -- verworfen",
+                        kennung, nr, s["naechste"])
+            s["kaputt"] = True
+            s["teile"] = []
+            return
+        if (s["bytes"] + len(roh)) / 2 / rate > SPRACHE_MAX_SEK:
+            # Notbremse: Was bis hier kam, bleibt; der Rest faellt weg.
+            if not s.get("gekappt"):
+                s["gekappt"] = True
+                log.warning("Sprachnachricht %s ueber %d min -- Rest "
+                            "verworfen", kennung, SPRACHE_MAX_SEK // 60)
+            s["naechste"] += 1
+            return
+        s["teile"].append(roh)
+        s["bytes"] += len(roh)
+        s["naechste"] += 1
+
+    def _sprache_abschliessen(self, m: dict, o: Oberflaeche):
+        """Die gesammelten Stuecke als eine Aufnahme -- oder None."""
+        s = getattr(o, "sprachstuecke", None)
+        o.sprachstuecke = None
+        kennung = str(m.get("kennung") or "")
+        if s is None or s["kennung"] != kennung:
+            return None
+        if s["kaputt"]:
+            o.einlegen({"art": "untertitel", "wer": "sarvis", "strom": "", "text":
+                        "Die Sprachnachricht kam unvollständig an. "
+                        "Bitte noch einmal aufnehmen."})
+            return None
+        if "stuecke" in m and int(m.get("stuecke") or 0) != s["naechste"]:
+            log.warning("Sprachnachricht %s: %s Stuecke gemeldet, %d da",
+                        kennung, m.get("stuecke"), s["naechste"])
+            o.einlegen({"art": "untertitel", "wer": "sarvis", "strom": "", "text":
+                        "Die Sprachnachricht kam unvollständig an. "
+                        "Bitte noch einmal aufnehmen."})
+            return None
+        roh = b"".join(s["teile"])
+        if not roh:
+            return None
+        import numpy as np
+        proben = np.frombuffer(roh, dtype="<i2").astype("float32") / 32768.0
+        if s["rate"] != config.ABTASTRATE:
+            log.warning("Sprachnachricht %s mit %d Hz statt %d",
+                        kennung, s["rate"], config.ABTASTRATE)
+            return None
+        return proben
+
     async def _empfangen(self, ws, o: Oberflaeche) -> None:
         async for nachricht in ws:
             if nachricht.type is not WSMsgType.TEXT:
@@ -1204,6 +1291,17 @@ class Endpunkt:
             proben = _proben_aus(m.get("daten"), int(m.get("rate") or 0))
             if proben is not None and self.sprache_an is not None:
                 await self.sprache_an(proben, o.name)
+
+        elif art == "sprache_teil":
+            self._sprache_anhaengen(m, o)
+
+        elif art == "sprache_ende":
+            proben = self._sprache_abschliessen(m, o)
+            if proben is not None and self.sprache_an is not None:
+                await self.sprache_an(proben, o.name)
+
+        elif art == "sprache_abbruch":
+            o.sprachstuecke = None
 
         elif art == "strom":
             # Der Dauerstrom fuers Weckwort. Bewusst NICHT dekodiert und
@@ -1461,6 +1559,19 @@ class Endpunkt:
         # Was stattdessen schuetzt, steht in netz/blaetter.py.
         blaetter.anmelden(app)
         return app
+
+
+def _roh_aus(daten) -> bytes | None:
+    """base64-int16 in Rohbytes -- oder None, wenn es nicht passt."""
+    if not daten:
+        return None
+    try:
+        roh = base64.b64decode(daten, validate=True)
+    except Exception:
+        return None
+    if not roh or len(roh) % 2:
+        return None
+    return roh
 
 
 def _proben_aus(daten, rate: int):

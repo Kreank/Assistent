@@ -500,6 +500,9 @@ gerade **alles** fertig geworden ist.
 |---|---|---|
 | `zuruf` | `text` | eine getippte Zeile |
 | `sprache` | `daten`, `rate` | eine fertige Aufnahme |
+| `sprache_teil` | `kennung`, `nr`, `rate`, `daten` | ein Stück einer langen Aufnahme (seit 08.12.2026). `nr` zählt ab 0, `kennung` ist je Aufnahme neu. Empfohlen: 20 s je Stück. Lücke oder falsche Reihenfolge → ganze Aufnahme verworfen |
+| `sprache_ende` | `kennung`, `stuecke` | Aufnahme fertig, ab zu Whisper. `stuecke` = Anzahl gesendeter Stücke (optional, prüft auf Verlust). Notbremse bei 30 Minuten |
+| `sprache_abbruch` | — | gesammelte Stücke verwerfen (Aufnahme abgebrochen) |
 | `antwort` | `nummer`, `inhalt` | Antwort auf eine Frage des Servers |
 | `strom` | `daten`, `rate` | ein Stück Dauerstrom fürs Weckwort |
 | `hier` | — | Lebenszeichen, optional |

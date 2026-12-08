@@ -6,6 +6,7 @@ Draht-Nachrichten. Erledigtes bitte hier abhaken (oder in einer ANTWORT-Datei me
 
 | # | Auftrag | Datei | Server |
 |---|---|---|---|
+| 0 | **DRINGEND: Sprachnachrichten ohne 60-s-Grenze**, lange Aufnahmen in Stücken (`sprache_teil`/`sprache_ende`) | `AENDERUNG-APP-SPRACHE-LANG-2026-12-08.md` | live |
 | 1 | Morgen-/Abend-Überblick: leise Mitteilung, Antippen öffnet das Blatt, „Vorlesen“ | `AENDERUNG-APP-UEBERBLICK-2026-12-06.md` | live |
 | 2 | Knopf „Im Werkraum weiterbauen“ unter Berichten | `AENDERUNG-APP-WEITERBAUEN-2026-12-06.md` | live |
 | 3 | Standort: Ort auf Anfrage, Geofences offline, Losgeh-Fenster | `AENDERUNG-APP-STANDORT-2026-12-06.md` | live |

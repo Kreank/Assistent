@@ -1204,7 +1204,20 @@ function aufnahmeStop() {
     zeigeUntertitel();
     return;
   }
-  senden({ art: 'sprache', rate: 16000, daten: alsBase64(alles.buffer) });
+  /* Lange Aufnahmen in Stücken: Eine einzelne Nachricht darf
+   * höchstens 16 MB groß sein (gut sechs Minuten). In Stücken zu je
+   * 20 Sekunden gibt es keine Grenze, die man im Alltag trifft. */
+  const STUECK = 16000 * 20;
+  if (alles.length <= STUECK) {
+    senden({ art: 'sprache', rate: 16000, daten: alsBase64(alles.buffer) });
+  } else {
+    const kennung = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    let nr = 0;
+    for (let a = 0; a < alles.length; a += STUECK, nr++)
+      senden({ art: 'sprache_teil', kennung, nr, rate: 16000,
+               daten: alsBase64(alles.slice(a, a + STUECK).buffer) });
+    senden({ art: 'sprache_ende', kennung, stuecke: nr });
+  }
   S.zustand = 'denkt';
   S.untertitel = ''; zeigeUntertitel();
 }
