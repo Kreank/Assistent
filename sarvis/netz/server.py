@@ -1246,18 +1246,15 @@ class Endpunkt:
         kennung = str(m.get("kennung") or "")
         if s is None or s["kennung"] != kennung:
             return None
+        # Kein Untertitel "bitte noch einmal aufnehmen" mehr: Die App
+        # bekommt sprache_stand ok=false und schickt selbst neu.
         if s["kaputt"]:
-            o.einlegen({"art": "untertitel", "wer": "sarvis", "strom": "", "text":
-                        "Die Sprachnachricht kam unvollständig an. "
-                        "Bitte noch einmal aufnehmen."})
             return None
         if "stuecke" in m and int(m.get("stuecke") or 0) != s["naechste"]:
             log.warning("Sprachnachricht %s: %s Stuecke gemeldet, %d da",
                         kennung, m.get("stuecke"), s["naechste"])
-            o.einlegen({"art": "untertitel", "wer": "sarvis", "strom": "", "text":
-                        "Die Sprachnachricht kam unvollständig an. "
-                        "Bitte noch einmal aufnehmen."})
             return None
+        o._sprache_gekappt = bool(s.get("gekappt"))
         roh = b"".join(s["teile"])
         if not roh:
             return None
@@ -1297,6 +1294,14 @@ class Endpunkt:
 
         elif art == "sprache_ende":
             proben = self._sprache_abschliessen(m, o)
+            # Empfangsbestaetigung (Vorschlag der App, 08.12.2026): Bei
+            # ok=false -- oder wenn nichts kommt -- schickt die App die
+            # Aufnahme unter neuer kennung noch einmal. Sie hat sie ja noch.
+            o.einlegen({"art": "sprache_stand",
+                        "kennung": str(m.get("kennung") or ""),
+                        "ok": proben is not None,
+                        "gekappt": bool(getattr(o, "_sprache_gekappt", False))})
+            o._sprache_gekappt = False
             if proben is not None and self.sprache_an is not None:
                 await self.sprache_an(proben, o.name)
 

@@ -136,7 +136,9 @@ def aus_ton() -> dict[str, set[str]]:
 # und nicht traeger.senden({...}). Ohne ihn meldete die Pruefung
 # "'schirm' steht in DRAHT.md, der Code sendet sie nicht" -- und man
 # suchte den Fehler in der Doku statt in dieser Liste.
-EINLEGER = ("netz/fernsicht.py",)
+# netz/server.py seit 08.12.2026: sprache_stand an die Oberflaeche,
+# die die Aufnahme geschickt hat.
+EINLEGER = ("netz/fernsicht.py", "netz/server.py")
 
 
 def aus_einlegern() -> dict[str, set[str]]:

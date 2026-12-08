@@ -96,6 +96,17 @@ async def main():
     await ws.send_json({"schluessel": "probe-handy", "kann": []})
     await ws.receive_json()
 
+    async def stand(kennung):
+        """Auf die Empfangsbestaetigung zu dieser kennung warten."""
+        for _ in range(50):
+            try:
+                m = await ws.receive_json(timeout=0.2)
+            except Exception:
+                continue
+            if m.get("art") == "sprache_stand" and m.get("kennung") == kennung:
+                return m
+        return None
+
     # 1) In Stuecken zu 20 s
     stueck = config.ABTASTRATE * 20
     nr = 0
@@ -105,6 +116,9 @@ async def main():
                                 int16[a:a + stueck].tobytes()).decode()})
         nr += 1
     await ws.send_json({"art": "sprache_ende", "kennung": "t1", "stuecke": nr})
+    st = await stand("t1")
+    pruef("Bestaetigung ok=true bei vollstaendiger Aufnahme",
+          st is not None and st.get("ok") is True, str(st))
     for _ in range(100):
         if angekommen: break
         await asyncio.sleep(0.05)
@@ -122,8 +136,28 @@ async def main():
                             "rate": 16000, "daten": base64.b64encode(
                                 int16[:stueck].tobytes()).decode()})
     await ws.send_json({"art": "sprache_ende", "kennung": "t2", "stuecke": 3})
-    await asyncio.sleep(0.5)
+    st = await stand("t2")
+    await asyncio.sleep(0.3)
     pruef("Aufnahme mit Luecke wird verworfen", not angekommen)
+    pruef("Bestaetigung ok=false bei Luecke", st is not None and st.get("ok") is False, str(st))
+
+    # Unbekannte Aufnahme (Verbindung war dazwischen neu): ok=false
+    await ws.send_json({"art": "sprache_ende", "kennung": "t3", "stuecke": 4})
+    st = await stand("t3")
+    pruef("Bestaetigung ok=false bei unbekannter Aufnahme",
+          st is not None and st.get("ok") is False, str(st))
+
+    # Letztes Stueck unterwegs verloren: 2 da, 3 gemeldet -> ok=false
+    for n in (0, 1):
+        await ws.send_json({"art": "sprache_teil", "kennung": "t4", "nr": n,
+                            "rate": 16000, "daten": base64.b64encode(
+                                int16[:stueck].tobytes()).decode()})
+    await ws.send_json({"art": "sprache_ende", "kennung": "t4", "stuecke": 3})
+    st = await stand("t4")
+    pruef("Bestaetigung ok=false, wenn das letzte Stueck fehlt",
+          st is not None and st.get("ok") is False, str(st))
+    await asyncio.sleep(0.3)
+    pruef("... und nichts Halbes geht an Whisper", not angekommen)
 
     # 3) Als EINE Nachricht (alter Weg, jetzt bis 16 MB)
     angekommen.clear()

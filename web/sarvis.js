@@ -984,6 +984,16 @@ function empfangen(m) {
       // und der Ring steht still, während man redet.
       if (!nimmtAuf) S.pegel = Math.max(0, Math.min(1, Number(m.pegel) || 0));
       break;
+    case 'sprache_stand':
+      // Antwort auf sprache_ende. Die Web-Oberfläche schickt lange
+      // Aufnahmen in einem Zug -- fehlt etwas, sagt sie es wenigstens.
+      if (m.ok === false) {
+        S.zustand = 'ruhig'; S.wer = 'sarvis'; S.hervor = 4;
+        S.untertitel = 'Die Sprachnachricht kam unvollständig an. '
+          + 'Bitte noch einmal aufnehmen.';
+        zeigeUntertitel();
+      }
+      break;
     case 'untertitel':
       if (m.strom) break;
       S.untertitel = m.text || ''; S.wer = m.wer || 'sarvis'; S.hervor = 4;

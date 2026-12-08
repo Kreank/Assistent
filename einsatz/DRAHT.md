@@ -140,6 +140,7 @@ Art dazu, lange bevor alle drei Oberflächen sie kennen. `radio` und
 | `zustand` | `zustand`, `strom` | ruhig · hoert · denkt · spricht · fragt |
 | `pegel` | `pegel` | Ausschlag 0–1 für den Ring, höchstens 50/s |
 | `untertitel` | `wer`, `text`, `strom` | `wer` ist "du" oder "sarvis" |
+| `sprache_stand` | `kennung`, `ok`, `gekappt` | Antwort auf `sprache_ende` (seit 08.12.2026). `ok: false` = Stücke fehlten oder die Aufnahme ist dem Server unbekannt (z. B. Verbindung dazwischen neu) → die App schickt die ganze Aufnahme unter neuer `kennung` neu. `gekappt: true` = über 30 min, der Rest fehlt |
 | `nachhoeren` | `sekunden` | so lange ist kein Weckwort nötig |
 | `hintergrund` | `zeilen`, `gesamt`, `seit`, `fertig` | was nebenher arbeitet |
 | `werkzeug` | `name`, `aktiv`, `strom` | ein Werkzeug leuchtet auf |
