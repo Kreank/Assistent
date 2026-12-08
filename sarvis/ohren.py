@@ -13,6 +13,21 @@ from . import config, vorrang
 LANG_AB_SEK = 30
 STUECK_SEK = 25
 
+# Wie Whisper Diktat hoert (gemessen 08.12.2026 an gleichfoermigem
+# Strangschema-Diktat, "Punkt 6, der Heizkoerper im Raum 6 haengt am
+# Strang 9, bitte notieren" x 10, drei Aufnahmen, bei denen es haperte):
+#   Standard (beam 1, Rueckfall bei hoher Kompression): 5/8/8 von 10 --
+#     aus "Punkt 6 ... Strang 9" wurde "Punkt 6. Punkt 7. Punkt 8."
+#   ohne Zeitmarken: genauso schlecht
+#   beam 5, Temperatur 0, KEIN Kompressions-Rueckfall: 10/10/10
+# Der Kompressions-Rueckfall haelt sich wiederholenden Text fuer einen
+# Fehler und raet mit Zufall neu -- bei Diktat ist Wiederholung aber
+# Inhalt. Endlosschleifen faengt weckwort._dreht_sich_im_kreis ab.
+# Preis: gut 1 s Whisper je Minute Sprache.
+GRUENDLICH = {"beam_size": 5, "temperature": 0.0,
+              "compression_ratio_threshold": None}
+GRUENDLICH_AB_SEK = 8
+
 
 class Ohren:
     def __init__(self):
@@ -44,13 +59,17 @@ class Ohren:
         vorrang.belegt()   # Hintergrundarbeit auf der Grafikkarte raeumt
         if len(proben) > LANG_AB_SEK * 16000:
             return self._lang(proben, hinweise)
+        # Kurze Zurufe: schnell. Ab ein paar Sekunden: gruendlich -- dort
+        # steckt Diktat, und Diktat wiederholt sich ("Raum 3 haengt am
+        # Strang 6, Raum 4 haengt am Strang 7 ...").
+        gruendlich = len(proben) > GRUENDLICH_AB_SEK * 16000
         stuecke, _ = self.modell.transcribe(
             proben,
             language=config.SPRACHE,
-            beam_size=1,          # Tempo vor letztem Prozent Genauigkeit
             vad_filter=True,      # Stille am Rand wegschneiden
             condition_on_previous_text=False,
             hotwords=hinweise or config.HOTWORDS or None,
+            **(GRUENDLICH if gruendlich else {"beam_size": 1}),
         )
         return " ".join(s.text.strip() for s in stuecke).strip()
 
@@ -88,14 +107,9 @@ class Ohren:
                 teil, _ = self.modell.transcribe(
                     stueck[b:b + 28 * rate],
                     language=config.SPRACHE,
-                    beam_size=1,
                     vad_filter=False,
                     condition_on_previous_text=False,
-                    # Ohne Zeitmarken kann der Decoder innerhalb des
-                    # Fensters nicht ueber Saetze springen -- mit ihnen
-                    # fehlten bei gleichfoermiger Rede immer wieder zwei
-                    # Absaetze am Stueck (gemessen 08.12.2026).
-                    without_timestamps=True,
+                    **GRUENDLICH,
                     hotwords=hinweise or config.HOTWORDS or None,
                 )
                 texte.append(" ".join(s.text.strip() for s in teil))

@@ -191,6 +191,26 @@ def _mitten_drin(worte: list) -> str | None:
     return None
 
 
+# Anreden, nach denen ein nur AEHNLICHER Name am Satzanfang reicht. Ohne
+# "hallo"/"ok"/"sag": "Hallo, Servus" ist ein gewoehnlicher Gruss.
+_ANREDE_LOCKER = {"hey", "hi", "hai", "he", "ey", "hej"}
+
+
+def _erkennen_anrede(text: str) -> str | None:
+    """"Hey <aehnlich wie Sarvis>" am Satzanfang -- fuer Text ohne Hinweis.
+
+    Ohne Namens-Hinweis schreibt Whisper "Hey Sarvis" als "Hey, Service"
+    (0,62) oder "Hey, Salvis". Allein waere "Service" zu wenig (Radio,
+    siehe WECKWORT_AEHNLICHKEIT) -- direkt hinter "Hey" am Satzanfang
+    ist es dieselbe Lage wie beim Klebefall: Die Form ist das Signal.
+    """
+    worte = _sauber(text).split()
+    if (len(worte) >= 2 and worte[0] in _ANREDE_LOCKER
+            and _klingt_wie_name(worte[1], config.WECKWORT_AEHNLICHKEIT_KLEBT)):
+        return " ".join(worte[2:]).strip()
+    return None
+
+
 def erkennen(text: str, mitten: bool = False) -> str | None:
     """Faengt der Satz mit dem Weckwort an? Dann kommt der Rest zurueck.
 
@@ -268,6 +288,10 @@ class Horcher:
         # Quellen um denselben Ausschlag.
         self._spricht_gerade = False
         self._diktat = False      # dieser Abschnitt laeuft als Diktat
+        # In diesem Abschnitt fiel nachweislich das Weckwort (Vorabhoeren
+        # am Deckel, siehe _angesprochen_pruefen). Dann gilt kein Laerm-
+        # Deckel mehr: Er wird angesprochen, nicht vom Radio beschallt.
+        self._angesprochen = False
         self._frage_offen = False  # er hat gefragt und wartet auf Antwort
         self._gemeckert: dict[str, float] = {}   # wann welche Stoerung zuletzt
         # Weckwort gefallen, aber der Satz war zu Ende des Stuecks noch
@@ -460,6 +484,7 @@ class Horcher:
         self._redet = False
         self._stille = 0.0
         self._diktat = False
+        self._angesprochen = False
         self._schonen(False)
         # Silero ist ein Netz mit Gedaechtnis. Ohne Ruecksetzen bleibt es
         # nach einem laengeren Abschnitt auf "Sprache" haengen und meldet
@@ -572,6 +597,15 @@ class Horcher:
             # Es redet jemand -- ab hier nichts mehr wegwerfen.
             self._schonen(True)
             if jetzt - self._begonnen > self._deckel():
+                # Erst nachsehen, ob DU das bist: "Hey Sarvis" am Anfang
+                # des Abschnitts heisst, er wird angesprochen -- dann
+                # weiter sammeln bis zur Pause, statt nach sechs Sekunden
+                # zu schneiden wie beim Radio (gemessen 08.12.2026: ein
+                # Diktat nach "Hey Sarvis" kam nur in Brocken an).
+                if (self._laerm_deckel() and not self._angesprochen
+                        and not self.im_laerm()
+                        and self._angesprochen_pruefen()):
+                    return
                 # Beim Laerm-Deckel wird nur ein Stueck herausgeschnitten
                 # und es geht weiter -- der Sprecher hoert ja nicht auf.
                 # Bei der Notbremse ist der Abschnitt wirklich zu Ende.
@@ -586,6 +620,26 @@ class Horcher:
         self._stille += BLOCK / RATE
         if self._stille >= self._stille_grenze():
             self._pruefen()
+
+    def _angesprochen_pruefen(self) -> bool:
+        """Faengt der laufende Abschnitt mit dem Weckwort an?
+
+        Nur am ANFANG (erkennen() ohne mitten): Mitten im Satz waere das
+        Radio, das zufaellig "Service" sagt. Kostet einmal Whisper ueber
+        ein paar Sekunden, und nur, wenn jemand laenger als den Laerm-
+        Deckel ohne Pause redet.
+        """
+        try:
+            text, zuruf = self._hoeren_erkennen(
+                np.concatenate(self._puffer), mitten=False)
+        except Exception:
+            return False
+        if not text or _halluziniert(text) or zuruf is None:
+            return False
+        self._angesprochen = True
+        print(f"  (Weckwort am Anfang, er redet weiter -- sammle bis zur "
+              f"Pause: {text[:50]!r})")
+        return True
 
     def _deckel(self) -> float:
         """Wie lange ein Abschnitt hoechstens dauern darf.
@@ -606,6 +660,7 @@ class Horcher:
         return (config.LAERM_STUECK_SEK if self._laerm_deckel()
                 else config.WECKWORT_MAX_ANGESPROCHEN_SEK)
 
+
     def _laerm_deckel(self) -> bool:
         """Gilt der kurze Laerm-Deckel -- oder die lange Notbremse?
 
@@ -615,6 +670,8 @@ class Horcher:
         Deckel, das Stueck wurde aber nicht als Laerm behandelt, und das
         Radio ging als Antwort im Nachhoerfenster durch. Gemessen.
         """
+        if self._angesprochen:
+            return False
         return self.im_laerm() or not self.hoert_nach(self._begonnen)
 
     def im_laerm(self) -> bool:
@@ -715,35 +772,39 @@ class Horcher:
                 else:
                     self._weiterhoeren()
 
-    def _inhalt_ohne_hinweis(self, aufnahme, text: str, zuruf: str,
-                             mitten: bool):
-        """Den Inhalt ein zweites Mal hoeren -- ohne den Namen als Hinweis.
+    def _hoeren_erkennen(self, aufnahme, mitten: bool):
+        """(text, zuruf) -- zuerst OHNE Namens-Hinweis, dann mit.
 
-        Der Hinweis "Hey Sarvis" hilft, den Namen zu finden, laesst
-        Whisper aber Saetze ueberspringen (gemessen 08.12.2026: bei acht
-        Sekunden teils 7 von 25 Woertern). Gefunden wird also mit
-        Hinweis, mitgeschrieben ohne. Kurze Zurufe bleiben beim ersten
-        Durchgang -- dort geht kaum etwas verloren, und jede Zehntel-
-        sekunde zaehlt bis zum ersten Ton.
+        Gemessen am 08.12.2026: Mit dem Hinweis "Hey Sarvis" laesst
+        Whisper Saetze weg -- und manchmal ausgerechnet das "Hey Sarvis"
+        am Anfang, als sei es schon gesagt ("Wie spaet ist es?" statt
+        "Hey, Service, wie spaet ist es?"). Ohne Hinweis steht alles da,
+        nur der Name ist oft verhoert ("Service", "Salvis", "Savis").
+        Deshalb: frei hoeren, mit Anrede am Satzanfang grosszuegig sein
+        (_erkennen_anrede), und nur wenn das nichts findet, den Hinweis
+        als zweite Meinung fragen. Der Inhalt kommt dann trotzdem aus
+        dem freien Durchgang, wenn der mehr hat.
         """
-        if len(aufnahme) < 5 * RATE:
-            return zuruf, None
-        try:
-            text2 = self.ohren.hoeren(aufnahme, hinweise=None)
-        except Exception:
-            return zuruf, None
-        zuruf2 = erkennen(text2, mitten=mitten)
-        if zuruf2 is None:
-            # Ohne Hinweis wurde der Name verhoert ("Salvis") -- dann so
-            # viele Woerter vorne abziehen, wie im ersten Durchgang vor
-            # dem Zuruf standen (das Weckwort, meist zwei).
-            kopf = max(0, len(text.split()) - len(zuruf.split()))
-            zuruf2 = " ".join(text2.split()[kopf:])
-        if len(zuruf2.split()) > len(zuruf.split()):
-            print(f"  (Zweiter Durchgang ohne Hinweis: "
-                  f"{len(zuruf.split())} -> {len(zuruf2.split())} Woerter)")
-            return zuruf2, text2
-        return zuruf, None
+        text = self.ohren.hoeren(aufnahme, hinweise=None)
+        zuruf = erkennen(text, mitten=mitten)
+        if zuruf is None:
+            zuruf = _erkennen_anrede(text)
+        if zuruf is not None:
+            return text, zuruf
+        text_h = self.ohren.hoeren(
+            aufnahme, hinweise=f"Hey {config.NAME.capitalize()}")
+        zuruf_h = erkennen(text_h, mitten=mitten)
+        if zuruf_h is None:
+            # Nichts erkannt: der freie Text gilt (Nachhoeren, Echo-
+            # Vergleich) -- ausser er ist leer und der mit Hinweis nicht.
+            return (text or text_h), None
+        kopf = max(0, len(text_h.split()) - len(zuruf_h.split()))
+        zuruf_f = " ".join(text.split()[kopf:]) if text else ""
+        if len(zuruf_f.split()) > len(zuruf_h.split()):
+            print(f"  (Inhalt aus dem Durchgang ohne Hinweis: "
+                  f"{len(zuruf_h.split())} -> {len(zuruf_f.split())} Woerter)")
+            return text_h, zuruf_f
+        return text_h, zuruf_h
 
     def _deuten(self, stueck: list, begonnen: float,
                 gekappt: bool = False) -> bool:
@@ -765,11 +826,12 @@ class Horcher:
             if uebernommen:
                 self._verwerfen()
                 return True
+        # Mitten im Satz suchen darf er in zwei Faellen: wenn das Stueck
+        # aus Dauerlaerm herausgeschnitten wurde (gemessen), oder wenn
+        # die App sagt, dass gefahren wird (gewusst). Sonst nie.
+        mitten = gekappt or self._auto
         try:
-            # Der Name als Hinweis -- hier zaehlt er am meisten.
-            text = self.ohren.hoeren(
-                aufnahme, hinweise=f"Hey {config.NAME.capitalize()}"
-            )
+            text, zuruf = self._hoeren_erkennen(aufnahme, mitten)
         except Exception as e:
             print(f"  (Weckwort: Whisper stolperte — {e})")
             return False
@@ -781,16 +843,6 @@ class Horcher:
         if self._eigen_echo(text, begonnen):
             return False
 
-        # Mitten im Satz suchen darf er in zwei Faellen: wenn das Stueck
-        # aus Dauerlaerm herausgeschnitten wurde (gemessen), oder wenn
-        # die App sagt, dass gefahren wird (gewusst). Sonst nie.
-        mitten = gekappt or self._auto
-        zuruf = erkennen(text, mitten=mitten)
-        if zuruf is not None:
-            # text bleibt der erste Durchgang: Alles Weitere unten fragt
-            # nach dem Weckwort darin, und das steht nur dort sicher.
-            zuruf, _ = self._inhalt_ohne_hinweis(aufnahme, text, zuruf,
-                                                 mitten)
         wie = "Weckwort"
         if zuruf is not None and mitten and not erkennen(text):
             wie = "Weckwort im Lärm" if gekappt else "Weckwort im Auto"
@@ -921,9 +973,15 @@ class Horcher:
             self._verwerfen()
             return False
 
-        self._nachhoeren_bis = 0.0
         print(f"\n  * {wie}: {text!r}")
-        self.pausiert = True     # bis der Durchgang durch ist
+        # Frueher: pausiert = True "bis der Durchgang durch ist". Alles,
+        # was du sagtest, waehrend er nachdachte oder sein "Ja?" vorbe-
+        # reitete, war weg -- gemessen 08.12.2026: "Hey Sarvis" [Pause]
+        # "wie spaet ist es?" verlor die Frage, eine Denkpause mitten im
+        # Diktat den Satz danach. Jetzt hoert er weiter, und das Fenster
+        # steht offen: Redest du weiter, ist das die Fortsetzung (main.py
+        # unterbricht dann und nimmt sie, das Vorige bleibt im Verlauf).
+        self._nachhoeren_bis = time.perf_counter() + config.NACHHOEREN_SEK
         # Die Laerm-Ueberlappung enthaelt das Weckwort noch einmal --
         # sonst wird derselbe Zuruf im naechsten Stueck ein zweites Mal
         # erkannt und Sarvis antwortet doppelt. Gemessen im Trockenlauf.

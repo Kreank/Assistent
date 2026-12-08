@@ -41,6 +41,7 @@ o = Ohren()
 t = o.hoeren(rede)
 n = sum(f"strang {i+3}" in t.lower() for i in range(1, 11))
 pruef("Sprachnachricht ohne Hinweis vollstaendig", n >= 10, f"{n}/10, {len(rede)/16000:.0f}s")
+if n < 10: print("  WORTLAUT:", t)
 
 ruf = np.concatenate([ton("Hey Sarvis,"), stille, rede])
 text1 = o.hoeren(ruf, hinweise="Hey Sarvis")
@@ -48,7 +49,7 @@ zuruf = weckwort.erkennen(text1)
 pruef("Weckwort mit Hinweis erkannt", zuruf is not None, repr(text1[:50]))
 if zuruf is not None:
     w = weckwort.Horcher.__new__(weckwort.Horcher); w.ohren = o
-    z2, _ = w._inhalt_ohne_hinweis(ruf, text1, zuruf, False)
+    _, z2 = w._hoeren_erkennen(ruf, False)
     n1 = sum(f"strang {i+3}" in zuruf.lower() for i in range(1, 11))
     n2 = sum(f"strang {i+3}" in z2.lower() for i in range(1, 11))
     pruef("Weckwort-Zuruf nach zweitem Durchgang vollstaendig", n2 >= 10,

@@ -288,7 +288,12 @@ WECKWORT_MAX_SEK = 90.0
 # und wer einen Gedanken zu Ende bringt, braucht mehr als eine halbe
 # Minute. Der Wert ist trotzdem endlich: Der Puffer liegt im RAM, und
 # drei Minuten bei 16 kHz sind rund elf Megabyte.
-WECKWORT_MAX_ANGESPROCHEN_SEK = 180.0
+#
+# 180 -> 1800 am 08.12.2026 (Sascha: "Muss genau so gut funktionieren,
+# wie wenn ich eine Sprachnachricht schicke!"). Dieselbe Notbremse wie
+# bei Sprachnachrichten in Stuecken (netz/server.py SPRACHE_MAX_SEK).
+# 30 Minuten float32 sind rund 115 MB -- nur in diesem Grenzfall.
+WECKWORT_MAX_ANGESPROCHEN_SEK = 1800.0
 
 # Ab wann er annimmt, dass du nicht zurufst, sondern diktierst.
 #
