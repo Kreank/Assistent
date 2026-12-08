@@ -7,6 +7,13 @@ from faster_whisper import WhisperModel
 from . import config, vorrang
 
 
+# Ab wann eine Aufnahme in eigenen Stuecken verschriftet wird (siehe
+# Ohren._lang) -- und wie lang ein Stueck hoechstens wird. Whisper sieht
+# ohnehin nur 30 s auf einmal.
+LANG_AB_SEK = 30
+STUECK_SEK = 25
+
+
 class Ohren:
     def __init__(self):
         print(f"  Whisper laedt ({config.WHISPER_MODELL} auf {config.WHISPER_GERAET}) ...")
@@ -35,6 +42,8 @@ class Ohren:
         Erkennungsschwelle, man verbessert die Erkennung.
         """
         vorrang.belegt()   # Hintergrundarbeit auf der Grafikkarte raeumt
+        if len(proben) > LANG_AB_SEK * 16000:
+            return self._lang(proben, hinweise)
         stuecke, _ = self.modell.transcribe(
             proben,
             language=config.SPRACHE,
@@ -44,6 +53,53 @@ class Ohren:
             hotwords=hinweise or config.HOTWORDS or None,
         )
         return " ".join(s.text.strip() for s in stuecke).strip()
+
+    def _lang(self, proben: np.ndarray, hinweise: str | None) -> str:
+        """Lange Aufnahmen in eigenen Stuecken an Sprechpausen.
+
+        Gemessen am 08.12.2026 an einer 3-Minuten-Rede mit 22 Absaetzen:
+        In einem Rutsch liess large-v3-turbo 11 Absaetze einfach weg
+        (das Fenster springt ueber ganze Saetze), BatchedInferencePipeline
+        noch 2. In Stuecken von hoechstens STUECK_SEK, geschnitten an
+        Pausen, kamen alle 22 an, Wort fuer Wort (550 von 550).
+        Preis: rund 15 s Whisper fuer 3 Minuten statt 11 s.
+        """
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        rate = 16000
+        rede = get_speech_timestamps(proben, VadOptions(min_silence_duration_ms=300))
+        if not rede:
+            return ""
+        grenzen, a, e = [], None, None
+        for r in rede:
+            if a is None:
+                a = r["start"]
+            elif r["end"] - a > STUECK_SEK * rate:
+                grenzen.append((a, e))
+                a = r["start"]
+            e = r["end"]
+        grenzen.append((a, e))
+        texte = []
+        rand = rate // 10
+        for a, e in grenzen:
+            stueck = proben[max(0, a - rand):e + rand]
+            # Ein einzelnes Sprechstueck ohne jede Pause, laenger als
+            # das Fenster: dann eben in festen Happen, nichts verwerfen.
+            for b in range(0, len(stueck), 28 * rate):
+                teil, _ = self.modell.transcribe(
+                    stueck[b:b + 28 * rate],
+                    language=config.SPRACHE,
+                    beam_size=1,
+                    vad_filter=False,
+                    condition_on_previous_text=False,
+                    # Ohne Zeitmarken kann der Decoder innerhalb des
+                    # Fensters nicht ueber Saetze springen -- mit ihnen
+                    # fehlten bei gleichfoermiger Rede immer wieder zwei
+                    # Absaetze am Stueck (gemessen 08.12.2026).
+                    without_timestamps=True,
+                    hotwords=hinweise or config.HOTWORDS or None,
+                )
+                texte.append(" ".join(s.text.strip() for s in teil))
+        return " ".join(t for t in texte if t).strip()
 
     def aus_datei(self, pfad, hinweise: str | None = None) -> str:
         """Eine Tondatei verschriften -- Sprachnachrichten von anderen.

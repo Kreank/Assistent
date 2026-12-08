@@ -715,6 +715,36 @@ class Horcher:
                 else:
                     self._weiterhoeren()
 
+    def _inhalt_ohne_hinweis(self, aufnahme, text: str, zuruf: str,
+                             mitten: bool):
+        """Den Inhalt ein zweites Mal hoeren -- ohne den Namen als Hinweis.
+
+        Der Hinweis "Hey Sarvis" hilft, den Namen zu finden, laesst
+        Whisper aber Saetze ueberspringen (gemessen 08.12.2026: bei acht
+        Sekunden teils 7 von 25 Woertern). Gefunden wird also mit
+        Hinweis, mitgeschrieben ohne. Kurze Zurufe bleiben beim ersten
+        Durchgang -- dort geht kaum etwas verloren, und jede Zehntel-
+        sekunde zaehlt bis zum ersten Ton.
+        """
+        if len(aufnahme) < 5 * RATE:
+            return zuruf, None
+        try:
+            text2 = self.ohren.hoeren(aufnahme, hinweise=None)
+        except Exception:
+            return zuruf, None
+        zuruf2 = erkennen(text2, mitten=mitten)
+        if zuruf2 is None:
+            # Ohne Hinweis wurde der Name verhoert ("Salvis") -- dann so
+            # viele Woerter vorne abziehen, wie im ersten Durchgang vor
+            # dem Zuruf standen (das Weckwort, meist zwei).
+            kopf = max(0, len(text.split()) - len(zuruf.split()))
+            zuruf2 = " ".join(text2.split()[kopf:])
+        if len(zuruf2.split()) > len(zuruf.split()):
+            print(f"  (Zweiter Durchgang ohne Hinweis: "
+                  f"{len(zuruf.split())} -> {len(zuruf2.split())} Woerter)")
+            return zuruf2, text2
+        return zuruf, None
+
     def _deuten(self, stueck: list, begonnen: float,
                 gekappt: bool = False) -> bool:
         """Was war das? True, wenn daraus ein Zuruf wurde.
@@ -756,6 +786,11 @@ class Horcher:
         # die App sagt, dass gefahren wird (gewusst). Sonst nie.
         mitten = gekappt or self._auto
         zuruf = erkennen(text, mitten=mitten)
+        if zuruf is not None:
+            # text bleibt der erste Durchgang: Alles Weitere unten fragt
+            # nach dem Weckwort darin, und das steht nur dort sicher.
+            zuruf, _ = self._inhalt_ohne_hinweis(aufnahme, text, zuruf,
+                                                 mitten)
         wie = "Weckwort"
         if zuruf is not None and mitten and not erkennen(text):
             wie = "Weckwort im Lärm" if gekappt else "Weckwort im Auto"

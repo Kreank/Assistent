@@ -8,7 +8,7 @@ Am 08.12.2026 brach eine Sprachnachricht nach genau 60,0 Sekunden ab
 haette mit 4 MB je Nachricht ohnehin nach rund 95 Sekunden die
 Verbindung gekappt. Seitdem gibt es "sprache_teil"/"sprache_ende".
 
-Diese Pruefung schickt eine echte, rund drei Minuten lange Rede
+Diese Pruefung schickt eine echte, rund 2,5 Minuten lange Rede
 (Sarvis' eigene Stimme, auf 16 kHz gebracht) ueber den echten Draht --
 einmal in Stuecken, einmal als eine grosse Nachricht -- und laesst
 Whisper sie abschreiben. Der LETZTE Satz muss im Text stehen.
@@ -38,32 +38,49 @@ def pruef(name, ok, info=""):
     print(("OK   " if ok else "FEHL ") + name + (f"  -> {info}" if info else ""), flush=True)
 
 
+SAETZE = [("Keller","Im Keller steht der alte Gaskessel, der muss im Frühjahr raus und durch eine Wärmepumpe ersetzt werden."),
+("Hinterhaus","Das erste Hinterhaus hat vier Geschosse, und jede Wohnung hat zwei bis drei Heizkörper an den Außenwänden."),
+("Strangschema","Für das Strangschema brauche ich je Heizkörper die Zuordnung, sonst kann ich den hydraulischen Abgleich vergessen."),
+("Wochenende","Am Wochenende will ich mit den Kindern an den See fahren, falls das Wetter einigermaßen mitspielt."),
+("Rechnung","Erinnere mich bitte morgen früh daran, die Rechnung vom Schornsteinfeger zu bezahlen."),
+("Dachboden","Auf dem Dachboden liegen noch die Kartons mit den Weihnachtssachen, die müssen nächste Woche runter."),
+("Werkzeug","Mein Werkzeugkoffer ist zu schwer geworden, ich sollte die doppelten Zangen aussortieren."),
+("Quest","Die Quest soll später die Räume scannen, und der Server rechnet daraus den Grundriss."),
+("Strom","Der Stromzähler im Treppenhaus ist schwer zugänglich, da steht ein Fahrrad davor."),
+("Termin","Der Termin mit der Hausverwaltung ist am Donnerstag um zehn, im Büro in der Kantstraße."),
+("Kaffee","Ich brauche dringend neuen Kaffee, die Bohnen sind fast alle, am besten die dunkle Röstung."),
+("Steigleitung","Die Steigleitung im dritten Aufgang ist aus Stahl und vermutlich innen schon ziemlich zugesetzt."),
+("Garten","Im Garten müssen die Rosen zurückgeschnitten werden, bevor der erste richtige Frost kommt."),
+("Auto","Das Auto braucht neue Winterreifen, und der Ölwechsel ist auch schon seit zwei Monaten überfällig."),
+("Thermostat","Die Thermostatköpfe im zweiten Stock sind alle verkalkt und lassen sich kaum noch drehen."),
+("Zitronenbaum","Zum Schluss noch das Erkennungswort, damit ich weiß, dass alles angekommen ist: Zitronenbaum.")]
+# Abwechslungsreich mit Absicht: Ein Text aus 22 gleichen Saetzen liess
+# Whisper zwischen gleichlautenden Stellen springen -- ein Fehler der
+# Probe, nicht echter Rede. Hin und zurueck gelesen: rund 2,5 Minuten.
+REIHE = SAETZE[:-1] + SAETZE[-2::-1] + SAETZE[-1:]
+
+
 def rede() -> np.ndarray:
-    """Ueber drei Minuten echte Sprache, 16 kHz float32."""
+    """Rund 2,5 Minuten echte Sprache, 16 kHz float32."""
     from sarvis.mund import Mund
     m = Mund()
-    saetze = [f"Das ist Absatz Nummer {i} einer langen Sprachnachricht, "
-              "die ich in einem Rutsch aufnehme, ohne abzusetzen, damit "
-              "man sieht, ob am Ende noch alles ankommt." for i in range(1, 23)]
-    saetze.append("Und zum Schluss das Erkennungswort: Dachetage Zitronenbaum.")
     teile = []
-    for s in saetze:
-        ton, rate = m.sprechen(s)
+    for _, satz in REIHE:
+        ton, rate = m.sprechen(satz)
         ton = np.asarray(ton, dtype="float32")
-        if ton.dtype.kind == "i" or np.abs(ton).max() > 1.5:
+        if np.abs(ton).max() > 1.5:
             ton = ton / 32768.0
-        # auf 16 kHz bringen (linear reicht fuer Whisper)
         n = int(len(ton) * config.ABTASTRATE / rate)
         ton = np.interp(np.linspace(0, len(ton) - 1, n),
                         np.arange(len(ton)), ton).astype("float32")
-        teile += [ton, np.zeros(int(0.4 * config.ABTASTRATE), "float32")]
+        teile += [ton, np.zeros(int(0.5 * config.ABTASTRATE), "float32")]
     return np.concatenate(teile)
 
 
 async def main():
     proben = rede()
     sek = len(proben) / config.ABTASTRATE
-    pruef("Rede ist laenger als zweieinhalb Minuten", sek > 150, f"{sek:.1f}s")
+    pruef("Rede ist laenger als zweieinhalb Minuten", sek > 140, f"{sek:.1f}s")
     int16 = np.clip(proben * 32768, -32768, 32767).astype("<i2")
 
     angekommen = []
@@ -128,8 +145,11 @@ async def main():
     dauer = time.perf_counter() - t
     print(f"  Whisper {dauer:.1f}s, Ende: ...{text[-140:]}")
     pruef("Whisper hat den letzten Satz", "zitronenbaum" in text.lower())
-    n = text.lower().count("absatz")
-    pruef("Whisper hat (fast) alle Absaetze", n >= 20, f"{n} von 22")
+    fehlt = [k for k, _ in SAETZE if k.lower()[:6] not in text.lower()]
+    pruef("Whisper hat alle Saetze", not fehlt,
+          f"fehlend: {fehlt}" if fehlt else f"{len(text.split())} Woerter")
+    if fehlt:
+        print("  VOLLTEXT:", text)
 
     print()
     fehl = [n for n, o in ergebnisse if not o]

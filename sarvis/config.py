@@ -453,7 +453,16 @@ SPRACHE = "de"
 # "Salvis", "Salas" oder "Service" -- gemessen am echten Mikrofon.
 # Namen aus deinem Umfeld gehoeren hier ebenfalls hinein, dann trifft er
 # sie beim Diktieren zuverlaessiger.
-HOTWORDS = "Sarvis"
+#
+# AUS seit 08.12.2026. Gemessen an einer Rede mit 22 Absaetzen: Mit dem
+# Hinweis liess large-v3-turbo ganze Saetze weg -- bei 8 Sekunden blieben
+# teils 7 von 25 Woertern, bei einer Minute 50 bis 100 von 180, bei drei
+# Minuten die Haelfte. Ohne Hinweis jedes Mal Wort fuer Wort vollstaendig
+# (einsatz/whisper_hinweis_pruefen.py). Ein falsch geschriebener Name
+# stoert das Hirn nicht; ein verschluckter Halbsatz schon.
+# Das Weckwort bekommt seinen Hinweis weiter -- dort, und nur dort,
+# zaehlt der Name (weckwort.py, mit zweitem Durchgang fuer den Inhalt).
+HOTWORDS = ""
 
 # --- Woher der Klang kommt ------------------------------------------------
 # Nur noch "netz": Sprache kommt von aussen (Web-App, App) und geht nach
