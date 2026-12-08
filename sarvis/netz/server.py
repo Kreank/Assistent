@@ -101,6 +101,10 @@ NACHRICHT_MAX = 16 * 1024 * 1024
 # Client nicht endlos RAM fuellt. 30 Minuten int16 sind 57,6 MB.
 SPRACHE_MAX_SEK = 30 * 60
 
+# Zuletzt verarbeitete Aufnahme je Geraet: (sha1, Zeit). Gegen doppelte
+# Antworten, wenn die App nach verlorenem ok neu schickt.
+_LETZTE_AUFNAHME: dict[str, tuple[str, float]] = {}
+
 
 # Wie oft hoechstens ueber DIESELBE unbekannte Art gemeckert wird.
 UNBEKANNT_PAUSE = 60.0
@@ -1245,26 +1249,41 @@ class Endpunkt:
         o.sprachstuecke = None
         kennung = str(m.get("kennung") or "")
         if s is None or s["kennung"] != kennung:
-            return None
+            return None, False
         # Kein Untertitel "bitte noch einmal aufnehmen" mehr: Die App
         # bekommt sprache_stand ok=false und schickt selbst neu.
         if s["kaputt"]:
-            return None
+            return None, False
         if "stuecke" in m and int(m.get("stuecke") or 0) != s["naechste"]:
             log.warning("Sprachnachricht %s: %s Stuecke gemeldet, %d da",
                         kennung, m.get("stuecke"), s["naechste"])
-            return None
+            return None, False
         o._sprache_gekappt = bool(s.get("gekappt"))
         roh = b"".join(s["teile"])
         if not roh:
-            return None
+            return None, False
+        # Doppelt? Kam unser ok=true nicht bei der App an, schickt sie
+        # dieselbe Aufnahme unter neuer kennung noch einmal (Hinweis der
+        # App, 08.12.2026). Dann bestaetigen, aber nicht zweimal antworten.
+        import hashlib
+        fingerabdruck = hashlib.sha1(roh).hexdigest()
+        # Je GERAET, nicht je Verbindung: Geht das ok verloren, dann
+        # meist, weil die Leitung riss -- die Wiederholung kommt auf
+        # einer neuen Verbindung.
+        letzte = _LETZTE_AUFNAHME
+        alt = letzte.get(o.name)
+        if alt and alt[0] == fingerabdruck and time.time() - alt[1] < 600:
+            log.info("Sprachnachricht %s ist eine Wiederholung -- nur bestaetigt",
+                     kennung)
+            return None, True
+        letzte[o.name] = (fingerabdruck, time.time())
         import numpy as np
         proben = np.frombuffer(roh, dtype="<i2").astype("float32") / 32768.0
         if s["rate"] != config.ABTASTRATE:
             log.warning("Sprachnachricht %s mit %d Hz statt %d",
                         kennung, s["rate"], config.ABTASTRATE)
-            return None
-        return proben
+            return None, False
+        return proben, True
 
     async def _empfangen(self, ws, o: Oberflaeche) -> None:
         async for nachricht in ws:
@@ -1293,13 +1312,13 @@ class Endpunkt:
             self._sprache_anhaengen(m, o)
 
         elif art == "sprache_ende":
-            proben = self._sprache_abschliessen(m, o)
+            proben, ok = self._sprache_abschliessen(m, o)
             # Empfangsbestaetigung (Vorschlag der App, 08.12.2026): Bei
             # ok=false -- oder wenn nichts kommt -- schickt die App die
             # Aufnahme unter neuer kennung noch einmal. Sie hat sie ja noch.
             o.einlegen({"art": "sprache_stand",
                         "kennung": str(m.get("kennung") or ""),
-                        "ok": proben is not None,
+                        "ok": ok,
                         "gekappt": bool(getattr(o, "_sprache_gekappt", False))})
             o._sprache_gekappt = False
             if proben is not None and self.sprache_an is not None:

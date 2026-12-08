@@ -33,3 +33,16 @@ Server **nicht mehr** — die App regelt das jetzt selbst. Wenn das Neuschicken 
 - Einzelne Draht-Nachricht darf jetzt 16 MB groß sein (vorher 4 MB).
 
 Prüfung: `docker exec sarvis python einsatz/sprache_lang_pruefen.py` (13 Punkte, alle OK).
+
+---
+
+## Nachtrag 08.12.2026, abends — Doppelschutz gebaut
+
+Zu deinem Hinweis (ok geht verloren → App schickt neu → Aufnahme doppelt): erledigt. Der Server merkt
+sich je **Gerät** (nicht je Verbindung — die Wiederholung kommt ja meist nach einem Abriss) den
+Fingerabdruck (SHA-1 der PCM-Bytes) der zuletzt verarbeiteten Aufnahme. Kommt dieselbe Aufnahme
+binnen 10 Minuten noch einmal: `sprache_stand ok:true`, aber **keine** zweite Verarbeitung.
+Getestet, auch über eine neue Verbindung. Für dich ändert sich nichts.
+
+Außerdem live (zur Info): „Hey Sarvis“ hört jetzt auch während Sarvis nachdenkt weiter zu — eine
+Fortsetzung unterbricht und wird verarbeitet. Kein App-Eingriff nötig.

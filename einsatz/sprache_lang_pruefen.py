@@ -129,6 +129,26 @@ async def main():
         gleich = np.array_equal((angekommen[0] * 32768).astype("<i2"), int16)
         pruef("Stuecke bitgenau in richtiger Reihenfolge", gleich)
 
+    # 1b) Dieselbe Aufnahme noch einmal (ok kam nicht an) -- auf einer
+    #     NEUEN Verbindung, wie nach einem Abriss: bestaetigen, aber
+    #     nicht ein zweites Mal an Whisper
+    await ws.close()
+    ws = await s.ws_connect(f"http://127.0.0.1:{ts.port}/draht", max_msg_size=0)
+    await ws.send_json({"schluessel": "probe-handy", "kann": []})
+    await ws.receive_json()
+    angekommen.clear()
+    nr = 0
+    for a in range(0, len(int16), stueck):
+        await ws.send_json({"art": "sprache_teil", "kennung": "t1b", "nr": nr,
+                            "rate": 16000, "daten": base64.b64encode(
+                                int16[a:a + stueck].tobytes()).decode()})
+        nr += 1
+    await ws.send_json({"art": "sprache_ende", "kennung": "t1b", "stuecke": nr})
+    st = await stand("t1b")
+    await asyncio.sleep(0.3)
+    pruef("Wiederholung: bestaetigt (ok=true), aber nicht doppelt verarbeitet",
+          st is not None and st.get("ok") is True and not angekommen, str(st))
+
     # 2) Luecke: Stueck 1 fehlt -> verwerfen, nicht Whisper mit Loch fuettern
     angekommen.clear()
     for n in (0, 2):
