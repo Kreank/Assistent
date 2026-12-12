@@ -208,7 +208,11 @@ async def _bankstand(konto_id=None) -> str | None:
         satz += f". Stand {zeit:%d.%m.} um {zeit:%H:%M} Uhr."
     except ValueError:
         satz += "."
-    if daten.get("letzter_fehler"):
+    if daten.get("freigabe_abgebrochen"):
+        satz += (" Achtung: N26 hat die Verbindung beendet, der Stand wird nicht mehr "
+                 "frisch. Du musst den Zugriff einmal neu freigeben, den Link dafür "
+                 "bekommst du in Claude Code.")
+    elif daten.get("letzter_fehler"):
         satz += " Achtung: Der letzte Bankabruf ist fehlgeschlagen, der Stand ist also nicht ganz frisch."
     tage = daten.get("freigabe_tage_uebrig")
     if isinstance(tage, int) and tage <= 14:

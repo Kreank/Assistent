@@ -264,6 +264,53 @@ def _draht_melden(titel: str, text: str) -> None:
     anzeige_modul.aktuelle().eintrag(e)
 
 
+BANK_TAKT_S = 600   # so oft nach der Bankfreigabe sehen (abgerufen wird 2x am Tag)
+BANK_TITEL = "Bankfreigabe abgebrochen"
+
+
+def bank_meldung(status: dict | None, senden=None) -> tuple[str, str] | None:
+    """Meldet einmal je Freigabe, wenn N26 die Verbindung beendet hat.
+
+    Anlass 12.12.2026: Die Freigabe starb zweimal nach ein bis zwei Tagen
+    statt nach 180 -- fuenf Tage lang gab es keine neuen Buchungen, und
+    gesagt wurde nur, der letzte Abruf habe nicht geklappt. Das klang nach
+    "wird schon wieder", half aber nichts: Es braucht eine neue Freigabe.
+    Merker ist der Zeitpunkt der Freigabe; eine neue meldet also wieder."""
+    if not status or not status.get("freigabe_abgebrochen"):
+        return None
+    freigabe = str(status.get("freigabe_seit") or "?")
+    v = _verlauf_laden()
+    if v.get("bank_gemeldet") == freigabe:
+        return None
+    stand = max((k.get("stand") or "" for k in status.get("konten") or []), default="")
+    try:
+        seit = f"{datetime.fromisoformat(stand).astimezone():%d.%m. um %H:%M Uhr}"
+    except ValueError:
+        seit = "dem letzten Abruf"
+    text = (f"N26 liefert keine neuen Daten mehr, der Kontostand ist vom {seit}. "
+            "Von allein geht das nicht wieder an: Du musst den Zugriff einmal neu "
+            "freigeben. Den Link dafür bekommst du in Claude Code.")
+    if seit == "dem letzten Abruf":
+        text = text.replace("ist vom dem letzten Abruf", "ist vom letzten Abruf")
+    if senden:
+        senden(BANK_TITEL, text, "meldung")
+    v["bank_gemeldet"] = freigabe
+    _verlauf_speichern(v)
+    return BANK_TITEL, text
+
+
+def _draht_bank(titel: str, text: str) -> None:
+    """Wie _draht_melden, aber daten.art = "finanzen": der Leitstand waere
+    beim Antippen der falsche Ort."""
+    from .. import anzeige as anzeige_modul
+    from .. import gespraeche
+    e = gespraeche.eintragen(gespraeche.aktiv(), "sarvis", "meldung",
+                             f"{titel}: {text}",
+                             {"art": "finanzen", "titel": titel}, "")
+    e.pop("erster_zuruf", None)
+    anzeige_modul.aktuelle().eintrag(e)
+
+
 WERKRAUM_FRISCH_S = 24 * 3600   # aeltere Fehler beim ersten Lauf nicht mehr melden
 WERKRAUM_ENDE = ("fertig", "wartet", "fehler")
 
@@ -348,7 +395,18 @@ def _draht_werkraum(sid: str, kopf: str, text: str) -> None:
 
 async def _schleife(app: web.Application) -> None:
     from . import push
+    bank_zuletzt = 0.0
     while True:
+        try:
+            if time.monotonic() - bank_zuletzt >= BANK_TAKT_S or not bank_zuletzt:
+                bank_zuletzt = time.monotonic()
+                from ..werkzeuge import finanzen
+                status, _ = await finanzen._holen("/bank/status")
+                tot = await asyncio.to_thread(bank_meldung, status, push.benachrichtigen)
+                if tot:
+                    _draht_bank(*tot)
+        except Exception as e:
+            log.warning("Bank-Pruefung ging nicht: %s", e)
         try:
             rot = await asyncio.to_thread(schritt, push.benachrichtigen)
             if rot:

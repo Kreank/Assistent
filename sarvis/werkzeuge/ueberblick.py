@@ -573,7 +573,12 @@ async def finanzen(lage: Lage) -> Abschnitt | None:
             a.sprechen = f"Auf deinen Konten liegen zusammen {fi._betrag(summe)}."
             if summe < 0:
                 a.sprechen = f"Deine Konten stehen zusammen {fi._betrag(summe)} im Minus."
-        if status.get("letzter_fehler"):
+        if status.get("freigabe_abgebrochen"):
+            a.zeilen.append('<span class="schlecht">N26 hat die Verbindung beendet — '
+                            'bitte einmal neu freigeben, Link in Claude Code.</span>')
+            a.sprechen += " N26 hat die Verbindung beendet, du musst sie neu freigeben."
+            a.anstehend = True
+        elif status.get("letzter_fehler"):
             a.zeilen.append('<span class="schlecht">Der letzte Abruf bei der Bank '
                             'hat nicht geklappt — der Stand ist nicht ganz frisch.</span>')
             a.sprechen += " Der letzte Bankabruf hat nicht geklappt."
