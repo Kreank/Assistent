@@ -33,8 +33,9 @@ Also Claude mit offenem Klienten, und zwar SONNET: Haiku beantwortete im
 Prüflauf eine türkische Frage, statt sie zu übersetzen, setzte im
 Polnischen „pani/pan“ mit Schrägstrich und schickte im Arabischen eine
 Vorbemerkung voraus. Sonnet machte alle drei richtig, für rund eine
-halbe Sekunde mehr. Ollama bleibt der Rückfall, falls der Kopf nicht
-antwortet (dann eben langsam, aber nicht stumm).
+halbe Sekunde mehr. Kein lokaler Rückfall (Sascha, 06./09.12.2026: Qwen
+hat mit Sarvis nichts zu tun) -- antwortet der Kopf nicht, wird er einmal
+neu verbunden und noch einmal gefragt.
 
 DATEN DRITTER
 
@@ -75,7 +76,6 @@ import re
 import threading
 import time
 import unicodedata
-import urllib.request
 
 import numpy as np
 
@@ -135,9 +135,6 @@ STILLE_S = 180.0
 # Übersetzung: Modell und Grenzen.
 MODELL = "sonnet"
 UEBERSETZ_FRIST_S = 12.0
-OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
-OLLAMA_MODELL = "qwen3.5:9b"
-OLLAMA_FRIST_S = 40.0      # kalt 16 s gemessen -- Rückfall, nicht Regel
 
 # Echo: deckt sich eine Äußerung zu so großem Teil mit dem, was Sarvis
 # gerade selbst gesagt hat, war es seine eigene Stimme.
@@ -299,7 +296,7 @@ def passt(aus: str, text: str, von: str, nach: str) -> bool:
 
 
 class Uebersetzer:
-    """Ein offener Claude-Klient je Dolmetscher-Sitzung, Ollama als Rückfall.
+    """Ein offener Claude-Klient je Dolmetscher-Sitzung, ohne lokalen Rückfall.
 
     Gehört dem Arbeiter-Task: connect und disconnect laufen im selben Task
     (anyio duldet nichts anderes)."""
@@ -320,7 +317,7 @@ class Uebersetzer:
             await asyncio.wait_for(k.connect(), 20)
             self.klient = k
         except Exception as e:
-            print(f"  (Dolmetscher: Kopf nicht verbunden -- {type(e).__name__}; Rückfall lokal)")
+            print(f"  (Dolmetscher: Kopf nicht verbunden -- {type(e).__name__})")
             self.klient = None
 
     async def schliessen(self) -> None:
@@ -341,48 +338,46 @@ class Uebersetzer:
                 aus += "".join(b.text for b in m.content if isinstance(b, TextBlock))
         return aus.strip()
 
-    def _ollama(self, text: str, von: str, nach: str) -> str:
-        body = {"model": OLLAMA_MODELL, "stream": False, "think": False, "keep_alive": "1m",
-                "options": {"temperature": 0.1, "num_predict": 300},
-                "messages": [{"role": "system", "content": _systemtext(self.fremd)},
-                             {"role": "user", "content": _auftrag(text, von, nach)}]}
-        r = urllib.request.Request(OLLAMA_URL, json.dumps(body).encode(),
-                                   {"Content-Type": "application/json"})
-        with urllib.request.urlopen(r, timeout=OLLAMA_FRIST_S) as f:
-            return (json.loads(f.read()).get("message") or {}).get("content", "").strip()
-
     async def uebersetzen(self, text: str, von: str, nach: str) -> str:
-        if self.klient is not None:
-            try:
-                aus = _saeubern(await asyncio.wait_for(self._claude(text, von, nach),
-                                                       UEBERSETZ_FRIST_S))
-                if aus and not passt(aus, text, von, nach):
-                    # Einmal nachfassen -- er hat geantwortet statt zu übersetzen,
-                    # oder die Sprache verfehlt.
-                    print(f"  (Dolmetscher: Übersetzung passte nicht, zweiter Versuch)")
-                    aus = _saeubern(await asyncio.wait_for(self._claude(
-                        "Nur übersetzen, nicht antworten. " + INS[nach].capitalize()
-                        + ", wörtlich und vollständig:\n" + text, von, nach),
-                        UEBERSETZ_FRIST_S))
-                    self.letzter_weg = "kopf2"
-                    if aus and passt(aus, text, von, nach):
-                        return aus
-                elif aus:
-                    self.letzter_weg = "kopf"
-                    return aus
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                print(f"  (Dolmetscher: Kopf antwortet nicht -- {type(e).__name__}; Rückfall lokal)")
-                await self.schliessen()
+        for versuch in (1, 2):
+            if self.klient is None:
+                await self.oeffnen()
+            if self.klient is None:
+                continue
+            aus = await self._versuch(text, von, nach)
+            if aus is not None:
+                return aus
+        print("  (Dolmetscher: keine Übersetzung)")
+        self.letzter_weg = ""
+        return ""
+
+    async def _versuch(self, text: str, von: str, nach: str) -> str | None:
+        """Übersetzung, "" wenn sie nicht passte, None wenn der Kopf ausfiel."""
         try:
-            aus = await asyncio.to_thread(self._ollama, text, von, nach)
-            self.letzter_weg = "lokal"
-            return _saeubern(aus)
-        except Exception as e:
-            print(f"  (Dolmetscher: auch lokal keine Übersetzung -- {type(e).__name__})")
-            self.letzter_weg = ""
+            aus = _saeubern(await asyncio.wait_for(self._claude(text, von, nach),
+                                                   UEBERSETZ_FRIST_S))
+            if aus and not passt(aus, text, von, nach):
+                # Einmal nachfassen -- er hat geantwortet statt zu übersetzen,
+                # oder die Sprache verfehlt.
+                print(f"  (Dolmetscher: Übersetzung passte nicht, zweiter Versuch)")
+                aus = _saeubern(await asyncio.wait_for(self._claude(
+                    "Nur übersetzen, nicht antworten. " + INS[nach].capitalize()
+                    + ", wörtlich und vollständig:\n" + text, von, nach),
+                    UEBERSETZ_FRIST_S))
+                self.letzter_weg = "kopf2"
+                if aus and passt(aus, text, von, nach):
+                    return aus
+                return ""
+            elif aus:
+                self.letzter_weg = "kopf"
+                return aus
             return ""
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            print(f"  (Dolmetscher: Kopf antwortet nicht -- {type(e).__name__}; neu verbinden)")
+            await self.schliessen()
+            return None
 
 
 def _saeubern(aus: str) -> str:
