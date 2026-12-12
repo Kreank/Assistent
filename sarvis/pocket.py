@@ -50,17 +50,21 @@ STUECK_S = 0.24
 # Aussage um (gemessen 15.11., Review 19.11.). Solche Saetze teilen wir
 # vorher an einer Wortgrenze.
 WOERTER_JE_STUECK = 22
+# Lange Wortketten ("_BA-Steglitz-Zehlendorf-545-Arbeitgeber-Service") sprengen
+# die 50 Tokens schon mit wenigen Woertern (gemessen 12.12.2026: 54).
+ZEICHEN_JE_STUECK = 130
 
 
 def _teilen(text: str) -> list[str]:
     worte = text.split()
-    if len(worte) <= WOERTER_JE_STUECK:
+    if len(worte) <= WOERTER_JE_STUECK and len(text) <= ZEICHEN_JE_STUECK:
         return [text]
     teile, aktuell = [], []
     for w in worte:
         aktuell.append(w)
         satzende = w[-1:] in ",;:.!?–—"
-        if (satzende and len(aktuell) >= 6) or len(aktuell) >= WOERTER_JE_STUECK:
+        if (satzende and len(aktuell) >= 6) or len(aktuell) >= WOERTER_JE_STUECK \
+                or len(" ".join(aktuell)) >= ZEICHEN_JE_STUECK - 20:
             teile.append(" ".join(aktuell))
             aktuell = []
     if aktuell:

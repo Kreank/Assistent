@@ -6,6 +6,7 @@ nicht.
 
 Erlaubnisstufen stehen in config.WERKZEUG_STUFEN:
   "still"   laeuft ohne Nachfrage durch
+  "umkehrbar"  laeuft ohne Nachfrage, wenn Sascha da ist (hirn.umkehrbar_stufe)
   "fragen"  Sarvis fragt laut nach und wartet auf ja oder nein
   alles Uebrige wird abgelehnt -- nicht aufgezaehlt zu sein heisst nein.
 """

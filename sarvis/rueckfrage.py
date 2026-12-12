@@ -473,15 +473,27 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
                 + f"? Der Text lautet: {_kuerzen(e.get('text'), 160)}")
 
     if werkzeug == "outlook_mail_verschieben":
-        mail = (ms.mail_benennen(e.get("nummer"))
-                or f"die Outlook-Mail {e.get('nummer')}")
-        roh = str(e.get("wohin") or "").strip()
-        wohin = {"papierkorb": "in den Papierkorb verschieben",
-                 "archiv": "archivieren",
-                 "spam": "in den Spam verschieben",
-                 "posteingang": "zurück in den Posteingang legen"}.get(
-                     roh.lower(), f"in den Ordner {_kuerzen(roh, 40)} verschieben")
-        return f"Soll ich {mail} {wohin}?"
+        # Fragt seit 12.12.2026 nur noch im Ausnahmefall (Stufe "umkehrbar").
+        teile = []
+        for roh, nummern in ms.verschiebungen(e):
+            was = (ms.mail_benennen(nummern[0]) if len(nummern) == 1
+                   else None) or (f"{len(nummern)} Outlook-Mails"
+                                  if len(nummern) > 1 else "eine Outlook-Mail")
+            wohin = {"papierkorb": "in den Papierkorb verschieben",
+                     "archiv": "archivieren",
+                     "spam": "in den Spam verschieben",
+                     "posteingang": "zurück in den Posteingang legen"}.get(
+                         roh.lower(), f"in den Ordner {_kuerzen(roh, 40)} verschieben")
+            teile.append(f"{was} {wohin}")
+        return f"Soll ich {' und '.join(teile) or 'Outlook-Mails verschieben'}?"
+
+    if werkzeug == "outlook_mails_nach_gmail":
+        nummern = e.get("nummern") or []
+        was = ((ms.mail_benennen(nummern[0]) if len(nummern) == 1 else None)
+               or f"{len(nummern) or 'die'} Outlook-Mails")
+        return (f"Soll ich {was} in dein Gmail legen"
+                + (f", Label {_kuerzen(e.get('label'), 40)}" if e.get("label") else "")
+                + "?")
 
     if werkzeug == "outlook_anhang_holen":
         name = ms.anhang_benennen(e.get("nummer"), e.get("anhang"))
@@ -558,6 +570,7 @@ def formulieren(werkzeug: str, eingabe: dict) -> str:
     if werkzeug == "mail_verschieben":
         wohin = {"papierkorb": "in den Papierkorb verschieben",
                  "archiv": "archivieren",
+                 "posteingang": "zurück in den Posteingang legen",
                  "gelesen": "auf gelesen setzen",
                  "ungelesen": "auf ungelesen setzen"}.get(
                      e.get("wohin"), "verschieben")

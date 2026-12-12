@@ -316,6 +316,59 @@ def _gezeigte_kennungen(suche, anzahl) -> list[str] | None:
     return [t["id"] for t in treffer] if treffer else None
 
 
+async def _treffer_fassen(suche, anzahl) -> tuple[list[str], str]:
+    """Die Mails einer Suche: Kennungen und, fuer das Ergebnis, ihre Namen."""
+    treffer = vorschau(suche, anzahl) or await mails_vorschau(suche, anzahl) or []
+    _vorschau.pop(_vorschau_schluessel(suche, anzahl), None)
+    return ([t["id"] for t in treffer],
+            "; ".join(f"{t['von']} „{t['betreff'][:60]}“" for t in treffer))
+
+
+class KeinLabel(Exception):
+    """Das gewuenschte Label gibt es nicht -- der Satz nennt die vorhandenen."""
+
+
+async def mail_einlegen(roh: bytes, label: str = "") -> bool:
+    """Eine fertige Mail (RFC 822) unveraendert ins Postfach legen.
+
+    Kein Versand: Absender, Datum und Anhaenge bleiben, und kein Spamfilter
+    steht dazwischen. True, wenn sie schon da war (dann nur das Label).
+    """
+    import io
+    from email import message_from_bytes, policy
+    from googleapiclient.http import MediaIoBaseUpload
+    dienst = await _hole("gmail", "v1")
+    if dienst is None:
+        raise RuntimeError("kein Zugang zu Gmail")
+    ziel = "INBOX"
+    if label.strip():
+        eigene = _eigene(await _labels_holen(dienst))
+        gefunden = _label_finden(eigene, label)
+        if gefunden is None:
+            raise KeinLabel(f"Ein Label „{label}“ gibt es im Gmail nicht. Da sind: "
+                            + (", ".join(sorted(x["name"] for x in eigene)) or "keins"))
+        ziel = gefunden["id"]
+    kennung = str(message_from_bytes(roh, policy=policy.compat32)
+                  .get("Message-ID") or "").strip().strip("<>")
+    if kennung:
+        da = await asyncio.to_thread(
+            lambda: dienst.users().messages().list(
+                userId="me", q=f"rfc822msgid:{kennung}", maxResults=1).execute())
+        if da.get("messages"):
+            await asyncio.to_thread(
+                lambda: dienst.users().messages().modify(
+                    userId="me", id=da["messages"][0]["id"],
+                    body={"addLabelIds": [ziel]}).execute())
+            return True
+    await asyncio.to_thread(
+        lambda: dienst.users().messages().insert(
+            userId="me", internalDateSource="dateHeader",
+            body={"labelIds": [ziel]},
+            media_body=MediaIoBaseUpload(io.BytesIO(roh), "message/rfc822",
+                                         resumable=len(roh) > 4_000_000)).execute())
+    return False
+
+
 def _text_aus(nutzlast: dict) -> str:
     """Den lesbaren Teil einer Mail herausholen."""
     if nutzlast.get("mimeType", "").startswith("text/plain"):
@@ -1647,8 +1700,9 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
     @tool(
         "mail_verschieben",
         "Verschiebt Mails in den Papierkorb, ins Archiv oder auf gelesen. "
-        "Aus dem Papierkorb holt Gmail sie dreißig Tage lang zurück. "
-        "Nur diese vier Wege. Zum Sortieren nach Thema gibt es "
+        "Läuft ohne Rückfrage, auch für viele auf einmal (anzahl). "
+        "'posteingang' holt zurück, auch aus dem Papierkorb (dreißig Tage, "
+        "Suche mit in:trash). Nur diese Wege. Zum Sortieren nach Thema gibt es "
         "Labels — dafür mail_einsortieren.",
         {
             "type": "object",
@@ -1657,7 +1711,8 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
                           "description": "Welche Mails, in Gmail-Schreibweise."},
                 "wohin": {
                     "type": "string",
-                    "enum": ["papierkorb", "archiv", "gelesen", "ungelesen"],
+                    "enum": ["papierkorb", "archiv", "gelesen", "ungelesen",
+                             "posteingang"],
                 },
                 "anzahl": {"type": "integer", "minimum": 1, "maximum": 25,
                            "description": "Höchstens so viele. Vorgabe 1."},
@@ -1670,13 +1725,9 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         if dienst is None:
             return _fehlt()
         anzahl = int(args.get("anzahl") or 1)
-        kennungen = _gezeigte_kennungen(args["suche"], anzahl)
-        if kennungen is None:
-            liste = await asyncio.to_thread(
-                lambda: dienst.users().messages().list(
-                    userId="me", q=args["suche"], maxResults=anzahl).execute()
-            )
-            kennungen = [m["id"] for m in liste.get("messages", [])]
+        # Ohne Rueckfrage sieht niemand vorher, was getroffen wird -- also
+        # steht es hinterher im Ergebnis, Mail fuer Mail.
+        kennungen, namen = await _treffer_fassen(args["suche"], anzahl)
         if not kennungen:
             return {"content": [{"type": "text", "text":
                     "Dazu finde ich nichts."}]}
@@ -1688,7 +1739,12 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
                     lambda k=kennung: dienst.users().messages().trash(
                         userId="me", id=k).execute())
             else:
+                if wohin == "posteingang":
+                    await asyncio.to_thread(
+                        lambda k=kennung: dienst.users().messages().untrash(
+                            userId="me", id=k).execute())
                 aenderung = {
+                    "posteingang": {"addLabelIds": ["INBOX"]},
                     "archiv": {"removeLabelIds": ["INBOX"]},
                     "gelesen": {"removeLabelIds": ["UNREAD"]},
                     "ungelesen": {"addLabelIds": ["UNREAD"]},
@@ -1700,7 +1756,7 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         blinken("E-Mail")
         vermerken(f"mail_verschieben: {len(kennungen)} Mail(s) -> {wohin}")
         return {"content": [{"type": "text", "text":
-                f"{len(kennungen)} Mail(s) nach {wohin}."}]}
+                f"{len(kennungen)} Mail(s) nach {wohin}: {namen}"}]}
 
     @tool(
         "labels_ansehen",
@@ -1770,13 +1826,7 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         # nichts trifft, ein leeres Label -- und das steht dann fuer immer in
         # der Seitenleiste.
         anzahl = int(args.get("anzahl") or 1)
-        kennungen = _gezeigte_kennungen(args["suche"], anzahl)
-        if kennungen is None:
-            liste = await asyncio.to_thread(
-                lambda: dienst.users().messages().list(
-                    userId="me", q=args["suche"], maxResults=anzahl).execute()
-            )
-            kennungen = [m["id"] for m in liste.get("messages", [])]
+        kennungen, namen = await _treffer_fassen(args["suche"], anzahl)
         if not kennungen:
             return {"content": [{"type": "text", "text":
                     "Dazu finde ich nichts."}]}
@@ -1845,6 +1895,7 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
             satz += " Aus dem Posteingang sind sie raus."
         if angelegt:
             satz = f"Label {ziel['name']} neu angelegt. " + satz
+        satz += f" Betroffen: {namen}"
         return {"content": [{"type": "text", "text": satz}]}
 
     # --- Aufgaben ---------------------------------------------------------

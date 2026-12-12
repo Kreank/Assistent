@@ -24,9 +24,9 @@ Firmen- und Schulkonten an, nicht fuer private.
 
 STUFEN (config.WERKZEUG_STUFEN)
 
-Ansehen still; Senden, Verschieben, Termine anlegen/loeschen, Hochladen
-und Anhaenge aus fremder Hand fragen nach -- wie bei Google. Senden und
-Loeschen stehen zusaetzlich in FREIGABE_NIE.
+Ansehen still. Verschieben, nach Gmail legen und Termine anlegen laufen
+seit 12.12.2026 ohne Rueckfrage ("umkehrbar"). Senden, Termine loeschen,
+Hochladen und Anhaenge aus fremder Hand fragen nach -- wie bei Google.
 """
 import asyncio
 import json
@@ -238,6 +238,22 @@ def mail_benennen(nummer) -> str | None:
     return f"die Mail von {_absender(m)}{datum}, Betreff „{betreff}“"
 
 
+def _kurz(m: dict) -> str:
+    betreff = " ".join(str(m.get("subject") or "").split()) or "ohne Betreff"
+    return f"{_absender(m)} „{betreff[:60]}“"
+
+
+def verschiebungen(e: dict) -> list[tuple[str, list]]:
+    """[(wohin, [nummern])] aus der Eingabe von outlook_mail_verschieben."""
+    e = e or {}
+    schritte = [(str(s.get("wohin") or "").strip(), list(s.get("nummern") or []))
+                for s in e.get("schritte") or [] if isinstance(s, dict)]
+    if not schritte and e.get("nummer") is not None:
+        # Die alte Form: Wieder aufgenommene Gespraeche kennen sie noch.
+        schritte = [(str(e.get("wohin") or "").strip(), [e["nummer"]])]
+    return schritte
+
+
 def anhang_benennen(nummer, anhang) -> str | None:
     m, fehler = _nummer(_mails, nummer, "Mail")
     if fehler or not m.get("_anhaenge"):
@@ -253,6 +269,37 @@ def termin_benennen(nummer) -> str | None:
     titel = t.get("subject") or "ohne Titel"
     return (f"den Termin „{titel}“ am "
             f"{_zeit_lesbar(t.get('start'), bool(t.get('isAllDay')))}")
+
+
+ZURUECK = ("Die Mail ist NICHT angekommen: Sie kam sofort als unzustellbar "
+           "zurück. Sag das so. Für Gmail-Empfänger hilft mail_senden, für "
+           "Mails in Saschas eigenes Gmail outlook_mails_nach_gmail.")
+
+
+async def _unzustellbar(seit: datetime, betreff: str) -> bool:
+    """Kam die eben verschickte Mail gleich wieder zurueck?
+
+    Am 12.12.2026 meldete Sarvis "ist raus", zwei Sekunden spaeter lag der
+    Ruecklaeufer im Postfach (Gmail sperrt Outlooks Versand zeitweise), und
+    niemand sah hin. Fuenf Sekunden Warten decken genau diesen Fall. Geht
+    das Nachsehen schief, gilt die Mail als verschickt -- das ist sie ja.
+    """
+    await asyncio.sleep(5)
+    try:
+        daten = await _graph("GET", "/me/mailFolders/inbox/messages", params={
+            "$top": 10, "$select": "subject,from,receivedDateTime",
+            "$orderby": "receivedDateTime desc"})
+    except (RuntimeError, httpx.HTTPError, KeinZugang):
+        return False
+    grenze = (seit - timedelta(seconds=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for m in daten.get("value") or []:
+        adresse = str(((m.get("from") or {}).get("emailAddress") or {})
+                      .get("address") or "").lower()
+        if (adresse.startswith(("postmaster@", "mailer-daemon@"))
+                and (m.get("receivedDateTime") or "") >= grenze
+                and betreff.strip()[:60] in str(m.get("subject") or "")):
+            return True
+    return False
 
 
 # --- Werkzeuge ------------------------------------------------------------
@@ -384,8 +431,11 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
             m, fehler = _nummer(_mails, args.get("antwort_auf"), "Mail")
             if fehler:
                 return _antwort(fehler, True)
+            seit = datetime.now(ZoneInfo("UTC"))
             await _graph("POST", f"/me/messages/{m['id']}/reply",
                          json_daten={"comment": text})
+            if await _unzustellbar(seit, str(m.get("subject") or "")):
+                return _antwort(ZURUECK, True)
             vermerken(f"outlook_mail_senden: Antwort auf „{m.get('subject')}“ verschickt")
             return _antwort(f"Antwort an {_absender(m)} ist raus.")
         an = empfaenger(args.get("an"))
@@ -396,44 +446,131 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
                      "toRecipients": an}
         if args.get("cc"):
             nachricht["ccRecipients"] = empfaenger(args.get("cc"))
+        seit = datetime.now(ZoneInfo("UTC"))
         await _graph("POST", "/me/sendMail",
                      json_daten={"message": nachricht, "saveToSentItems": True})
+        if await _unzustellbar(seit, nachricht["subject"]):
+            return _antwort(ZURUECK, True)
         vermerken(f"outlook_mail_senden: an {args.get('an')} — {args.get('betreff')}")
         return _antwort(f"Mail an {args.get('an')} ist raus.")
 
     @tool(
         "outlook_mail_verschieben",
-        "Verschiebt eine Outlook-Mail (Nummer aus der Liste): ins Archiv, "
-        "in den Papierkorb, in den Spam oder in einen Ordner mit Namen.",
+        "Verschiebt Outlook-Mails — beliebig viele in EINEM Aufruf, auch mit "
+        "verschiedenen Zielen. Läuft ohne Rückfrage. Nummern aus "
+        "outlook_mails_ansehen; sie bleiben nach dem Verschieben gültig, "
+        "zurückholen geht also mit 'posteingang'.",
         {"type": "object", "properties": {
-            "nummer": {"type": "integer"},
-            "wohin": {"type": "string",
-                      "description": "'archiv', 'papierkorb', 'spam', 'posteingang' "
-                                     "oder ein Ordnername."},
-        }, "required": ["nummer", "wohin"]},
+            "schritte": {
+                "type": "array", "minItems": 1,
+                "description": "Je Ziel ein Eintrag.",
+                "items": {"type": "object", "properties": {
+                    "wohin": {"type": "string",
+                              "description": "'archiv', 'papierkorb', 'spam', "
+                                             "'posteingang' oder ein Ordnername."},
+                    "nummern": {"type": "array", "minItems": 1,
+                                "items": {"type": "integer"}},
+                }, "required": ["wohin", "nummern"]}},
+        }, "required": ["schritte"]},
     )
     @_sicher
     async def outlook_mail_verschieben(args):
         blinken()
-        m, fehler = _nummer(_mails, args.get("nummer"), "Mail")
-        if fehler:
-            return _antwort(fehler, True)
-        wohin = str(args.get("wohin") or "").strip()
-        ziel = {"archiv": "archive", "papierkorb": "deleteditems",
-                "spam": "junkemail", "posteingang": "inbox"}.get(wohin.lower())
-        if not ziel:
-            ordner = await _graph("GET", "/me/mailFolders",
-                                  params={"$top": 100, "$select": "id,displayName"})
-            treffer = [o for o in ordner.get("value") or []
-                       if o.get("displayName", "").lower() == wohin.lower()]
-            if not treffer:
-                namen = ", ".join(o.get("displayName", "") for o in ordner.get("value") or [])
-                return _antwort(f"Einen Ordner „{wohin}“ gibt es nicht. Da sind: {namen}", True)
-            ziel = treffer[0]["id"]
-        await _graph("POST", f"/me/messages/{m['id']}/move",
-                     json_daten={"destinationId": ziel})
-        vermerken(f"outlook_mail_verschieben: „{m.get('subject')}“ → {wohin}")
-        return _antwort(f"Verschoben nach {wohin}.")
+        # Erst ALLES pruefen, dann anfassen: Ein Tippfehler im dritten
+        # Schritt soll nicht die ersten zwei halb erledigt zuruecklassen.
+        plan, gesehen, ordner = [], set(), None
+        for wohin, nummern in verschiebungen(args):
+            ziel = {"archiv": "archive", "papierkorb": "deleteditems",
+                    "spam": "junkemail", "posteingang": "inbox"}.get(wohin.lower())
+            if not ziel:
+                if ordner is None:
+                    ordner = (await _graph("GET", "/me/mailFolders", params={
+                        "$top": 100, "$select": "id,displayName"})).get("value") or []
+                treffer = [o for o in ordner
+                           if o.get("displayName", "").lower() == wohin.lower()]
+                if not treffer:
+                    namen = ", ".join(o.get("displayName", "") for o in ordner)
+                    return _antwort(f"Einen Ordner „{wohin}“ gibt es nicht. Da "
+                                    f"sind: {namen}. Noch nichts verschoben.", True)
+                ziel = treffer[0]["id"]
+            for n in nummern:
+                m, fehler = _nummer(_mails, n, "Mail")
+                if fehler:
+                    return _antwort(f"{fehler} Noch nichts verschoben.", True)
+                if id(m) in gesehen:
+                    return _antwort(f"Mail {n} steht doppelt im Auftrag. "
+                                    "Noch nichts verschoben.", True)
+                gesehen.add(id(m))
+                plan.append((m, wohin, ziel))
+        if not plan:
+            return _antwort("Welche Mails, und wohin?", True)
+        fertig, daneben = {}, []
+        for m, wohin, ziel in plan:
+            try:
+                neu = await _graph("POST", f"/me/messages/{m['id']}/move",
+                                   json_daten={"destinationId": ziel})
+            except (RuntimeError, httpx.HTTPError) as e:
+                daneben.append(f"{_kurz(m)} ({e})")
+                continue
+            # Beim Verschieben vergibt Graph eine neue Kennung. Ohne diese
+            # Zeile liesse sich die Mail nicht mehr zurueckholen.
+            m["id"] = neu.get("id") or m["id"]
+            fertig.setdefault(wohin, []).append(_kurz(m))
+            vermerken(f"outlook_mail_verschieben: „{m.get('subject')}“ → {wohin}")
+        zeilen = [f"{len(l)} nach {w}: " + "; ".join(l) for w, l in fertig.items()]
+        if daneben:
+            zeilen.append("NICHT verschoben: " + "; ".join(daneben))
+        return _antwort("\n".join(zeilen), bool(daneben))
+
+    @tool(
+        "outlook_mails_nach_gmail",
+        "Legt Outlook-Mails unverändert (mit Anhängen, Absender und Datum) in "
+        "Saschas Gmail und hängt das Label an. DER Weg für 'leite die Belege "
+        "an meine Gmail weiter' — nicht outlook_mail_senden. Mehrere auf "
+        "einmal, ohne Rückfrage. Mit Label 'Archiv' holt Paperless sie ab. "
+        "Das Original bleibt in Outlook liegen.",
+        {"type": "object", "properties": {
+            "nummern": {"type": "array", "minItems": 1,
+                        "items": {"type": "integer"}},
+            "label": {"type": "string",
+                      "description": "Vorhandenes Gmail-Label, z. B. 'Archiv'. "
+                                     "Ohne Angabe: Posteingang."},
+        }, "required": ["nummern"]},
+    )
+    @_sicher
+    async def outlook_mails_nach_gmail(args):
+        from . import google
+        blinken()
+        mails = []
+        for n in args.get("nummern") or []:
+            m, fehler = _nummer(_mails, n, "Mail")
+            if fehler:
+                return _antwort(f"{fehler} Noch nichts übertragen.", True)
+            if m not in mails:
+                mails.append(m)
+        if not mails:
+            return _antwort("Welche Mails?", True)
+        fertig, daneben = [], []
+        for m in mails:
+            try:
+                roh = await _graph("GET", f"/me/messages/{m['id']}/$value", roh=True)
+                schon = await google.mail_einlegen(roh.content,
+                                                   str(args.get("label") or ""))
+            except google.KeinLabel as e:
+                return _antwort(str(e), True)
+            except Exception as e:
+                daneben.append(f"{_kurz(m)} ({type(e).__name__}: {str(e)[:120]})")
+                continue
+            fertig.append(_kurz(m) + (" (lag schon dort)" if schon else ""))
+            vermerken(f"outlook_mails_nach_gmail: „{m.get('subject')}“")
+        zeilen = []
+        if fertig:
+            zeilen.append(f"{len(fertig)} im Gmail"
+                          + (f" unter {args['label']}" if args.get("label") else "")
+                          + ": " + "; ".join(fertig))
+        if daneben:
+            zeilen.append("NICHT übertragen: " + "; ".join(daneben))
+        return _antwort("\n".join(zeilen), bool(daneben))
 
     @tool(
         "outlook_anhang_holen",
@@ -677,7 +814,8 @@ def werkzeuge(protokoll=None, leuchten=None) -> list:
         return _antwort(f"Liegt im OneDrive unter {ordner}/{erg.get('name', quelle.name)}.")
 
     return [outlook_mails_ansehen, outlook_mail_lesen, outlook_mail_senden,
-            outlook_mail_verschieben, outlook_anhang_holen,
+            outlook_mail_verschieben, outlook_mails_nach_gmail,
+            outlook_anhang_holen,
             outlook_termine_ansehen, outlook_termin_anlegen,
             outlook_termin_loeschen, onedrive_suchen, onedrive_holen,
             onedrive_hochladen]

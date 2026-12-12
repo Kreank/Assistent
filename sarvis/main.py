@@ -940,7 +940,10 @@ class Sarvis:
                 )
                 self.anzeige.zustand(FRAGT)
                 self.anzeige.untertitel("sarvis", text)
-                await asyncio.to_thread(self._sagen_und_warten, text)
+                # Ein getipptes Ja beendet die Frage SOFORT (12.12.2026).
+                fenster = self.antwort
+                await asyncio.to_thread(self._sagen_und_warten, text,
+                                        fenster.done)
 
                 self.anzeige.zustand(FRAGT)
                 self.horcher.nachhoeren(config.RUECKFRAGE_SEKUNDEN + 2)
@@ -1048,25 +1051,39 @@ class Sarvis:
         self.anzeige.freigabe(*self.freigaben.anzeige_stand())
         await self._sagen(f"Gut. {was} frage ich nicht mehr nach.")
 
-    def _sagen_und_warten(self, text: str) -> None:
-        """Einen Satz sprechen und abwarten, bis er zu Ende ist."""
+    def _sagen_und_warten(self, text: str, genug=None) -> None:
+        """Einen Satz sprechen und abwarten, bis er zu Ende ist.
+
+        genug() == True beendet ihn vorzeitig (die Antwort ist schon da)."""
         self.horcher.spricht(text)
         try:
-            if self._gestreamt_sagen(text):
+            if self._gestreamt_sagen(text, genug):
                 self.lautsprecher.warten()
         finally:
             self.horcher.spricht(None)
 
-    def _gestreamt_sagen(self, text: str) -> bool:
+    def _gestreamt_sagen(self, text: str, genug=None) -> bool:
         """Text sprechen, Stueck fuer Stueck, sobald es fertig ist.
 
         Seit Pocket TTS (14.11.2026) noetig: Es rechnet nur knapp
         schneller als Echtzeit, ein ganzer Satz vorab hiesse Sekunden
-        Stille. Bei Piper ist es genau ein Stueck. True = es kam Ton."""
+        Stille. Bei Piper ist es genau ein Stueck. True = es kam Ton.
+
+        Vor jedem Stueck wird nachgesehen, ob noch jemand zuhoeren will.
+        Ohne das wirkte abbrechen() nur auf den Ton, der schon unterwegs
+        war: Die naechsten Stuecke gingen unter der NEUEN Runde hinaus,
+        Sarvis redete weiter, und das getippte Ja lag bis zum Ende der
+        Frage herum (gemessen 12.12.2026: 24 Sekunden)."""
         heraus = False
+        runde = self.lautsprecher.runde
+        if genug is not None and genug():
+            return False
         strom = self.mund.sprechen_strom(text)
         try:
             for proben, rate, letztes in strom:
+                if (self.lautsprecher.runde != runde
+                        or (genug is not None and genug())):
+                    break
                 if not len(proben):
                     if letztes and heraus:
                         self.lautsprecher.sagen(np.zeros(1, dtype="float32"), rate)

@@ -50,6 +50,31 @@ def jetzt_zeile() -> str:
             f"{n.year}, {n.hour}:{n.minute:02d}:{n.second:02d} Uhr]")
 
 
+# Was eine geplante Aufgabe ohne Sascha sortieren darf: Er hat die
+# taegliche Mailsortierung selbst eingerichtet. Wegwerfen darf sie nicht --
+# was in einer Mail steht, redet mit, und niemand schaut gerade zu.
+_OHNE_AUFSICHT = ("mail_verschieben", "mail_einsortieren",
+                  "outlook_mail_verschieben", "outlook_mails_nach_gmail")
+_HARMLOSE_ZIELE = ("archiv", "gelesen", "ungelesen", "posteingang")
+
+
+def umkehrbar_stufe(werkzeug: str, eingabe: dict, unbeaufsichtigt: bool) -> str:
+    """Stufe "umkehrbar": mit Sascha frei, in geplanten Aufgaben enger."""
+    if not unbeaufsichtigt:
+        return "frei"
+    if werkzeug not in _OHNE_AUFSICHT:
+        return "fragen"
+    e = eingabe or {}
+    if werkzeug in ("mail_verschieben", "outlook_mail_verschieben"):
+        ziele = [e.get("wohin")] if e.get("wohin") else []
+        ziele += [s.get("wohin") for s in e.get("schritte") or []
+                  if isinstance(s, dict)]
+        if not ziele or any(str(z or "").strip().lower() not in _HARMLOSE_ZIELE
+                            for z in ziele):
+            return "fragen"
+    return "frei"
+
+
 class Hirn:
     # Welches Werkzeug welchen Punkt im Anzeigenkranz aufleuchten laesst.
     KRANZ = {"WebSearch": "Websuche", "WebFetch": "Websuche",
@@ -407,6 +432,9 @@ class Hirn:
             stufe, kurz, eingabe = self._pfadstufe(kurz, eingabe)
         elif stufe == "browser":
             stufe, eingabe = await self._browserstufe(kurz, eingabe)
+
+        elif stufe == "umkehrbar":
+            stufe = umkehrbar_stufe(kurz, eingabe, self.unbeaufsichtigt)
 
         # "still" kommt aus WERKZEUG_STUFEN, "frei" aus schutz.py --
         # dasselbe Ergebnis, zwei Herkuenfte. Beide muessen hier stehen,

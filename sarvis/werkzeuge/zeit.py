@@ -802,11 +802,14 @@ def erlaubnis_pruefen(namen) -> tuple[list[str], list[str]]:
         stufe = config.WERKZEUG_STUFEN.get(name)
         if not name:
             continue
-        if name in config.FREIGABE_NIE:
+        if stufe == "umkehrbar" and name in config.FREIGABE_NIE:
+            abgelehnt.append(f"{name} (Einsortieren und Archivieren geht "
+                             "ohne Erlaubnis, Wegwerfen nie unbeaufsichtigt)")
+        elif name in config.FREIGABE_NIE:
             abgelehnt.append(f"{name} (fragt immer)")
         elif stufe == "still":
             abgelehnt.append(f"{name} (braucht keine Erlaubnis)")
-        elif stufe != "fragen":
+        elif stufe not in ("fragen", "umkehrbar"):
             abgelehnt.append(f"{name} (geht nicht pauschal)")
         elif name not in gut:
             gut.append(name)

@@ -60,6 +60,7 @@ EINGABE = {
     "projekt": "orbitum", "label": "Rechnungen", "rhythmus": "monatlich",
     "start": "2026-12-01", "bereich": "A1:B2", "werte": ["1", "2"],
     "werkzeuge": ["termin_anlegen", "mail_verschieben"],
+    "nummern": [1], "schritte": [{"wohin": "papierkorb", "nummern": [1]}],
     "element": {"art": "knopf", "text": "Weiter", "im_formular": True},
     # Ablage (07.12.2026): Ordner und Eintrag in Saschas Worten.
     "ordner": "Privat/Auto", "was": "Reifenwechsel",
@@ -81,7 +82,7 @@ VERBOTEN = [
 
 fehler = 0
 for werkzeug, stufe in config.WERKZEUG_STUFEN.items():
-    if stufe not in ("fragen", "browser"):
+    if stufe not in ("fragen", "browser", "umkehrbar"):
         continue
     frage = rueckfrage.formulieren(werkzeug, dict(EINGABE))
     # Ein Werkzeugname ohne Unterstrich ist ein gewoehnliches Wort ("anrufen",
